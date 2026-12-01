@@ -1,0 +1,21 @@
+# Mapa de Seguridad y Vivienda
+
+Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por zona/barrio para identificar las mejores zonas según la relación costo/seguridad.
+
+## Objetivos
+
+1. **Recopilación**: obtener información sobre inseguridad urbana desde múltiples fuentes (datos abiertos oficiales, estadísticas policiales, medios, reportes ciudadanos).
+2. **Normalización**: consolidar los datos en una base de datos respaldada por evidencia, donde cada dato queda vinculado a su fuente.
+3. **Visualización**: dibujar en un mapa las zonas/barrios coloreadas según su nivel de seguridad.
+4. **Vivienda**: repetir el proceso con precios de vivienda (venta y alquiler).
+5. **Cruce**: combinar ambas capas y calcular un índice costo/seguridad para recomendar zonas.
+
+## Principios
+
+- **Trazabilidad**: todo indicador debe poder rastrearse hasta su fuente original.
+- **Transparencia**: la metodología de cálculo de los índices es pública y reproducible.
+- **Cobertura honesta**: las zonas sin datos suficientes se marcan como tales, no se interpolan en silencio.
+
+## Estado
+
+🚧 En etapa inicial.
