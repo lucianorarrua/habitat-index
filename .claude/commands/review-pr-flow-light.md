@@ -3,7 +3,7 @@ name: "Review PR Flow (Light)"
 description: The full /review-pr-flow at low effort, for small, non-critical PRs; escalates risky or large PRs to the full flow at medium.
 category: Workflow
 tags: [workflow, review, pr, light]
-argument-hint: "<PR-url-or-number> [issue-url-or-number] [--no-worktree] [--exec-cleared]"
+argument-hint: "<PR-url-or-number> [issue-url-or-number] [--no-worktree] [--exec-cleared] [--explore | --no-explore] [--video]"
 ---
 
 Run `/review-pr-flow` at low effort: its stages, gates, worktree and untrusted-code rules all apply unchanged, and only the subagents' reasoning effort drops. The savings come from effort alone, so a PR that needs depth goes to the full flow.
