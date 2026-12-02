@@ -5,7 +5,7 @@
     "typecheck": {},
     "build": { "outputs": ["dist/**"] },
     "test": { "cache": false },
-    "preparar": { "cache": false },
-    "dev": { "cache": false, "persistent": true, "dependsOn": ["@habitat/pipeline#preparar"] }
+    "setup": { "cache": false },
+    "dev": { "cache": false, "persistent": true, "dependsOn": ["@habitat/pipeline#setup"] }
   }
 }

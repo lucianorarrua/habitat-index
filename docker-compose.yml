@@ -1,4 +1,5 @@
-# Perfiles: `local` (desarrollo, puerto 5440, con volumen) y `test` (harness de tests, puerto 5433, en memoria).
+# Profiles: `local` (development, port 5440, with a volume) and `test` (test harness, port 5433, in memory).
+# Ports bind to 127.0.0.1 only, so the database with its default credentials is not reachable from the network.
 x-healthcheck: &health
   test: ["CMD-SHELL", "pg_isready -U habitat"]
   interval: 2s
@@ -13,7 +14,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-habitat}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-habitat}
       POSTGRES_DB: ${POSTGRES_DB:-habitat}
-    ports: ["${POSTGRES_PORT:-5440}:5432"]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5440}:5432"]
     volumes: [db-data:/var/lib/postgresql/data]
     healthcheck: *health
 
@@ -24,7 +25,7 @@ services:
       POSTGRES_USER: habitat
       POSTGRES_PASSWORD: habitat
       POSTGRES_DB: habitat_test
-    ports: ["5433:5432"]
+    ports: ["127.0.0.1:5433:5432"]
     tmpfs: [/var/lib/postgresql/data]
     healthcheck: *health
 

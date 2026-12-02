@@ -15,6 +15,13 @@
       "when": 1796183272978,
       "tag": "0001_esqueleto",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796185356522,
+      "tag": "0002_incident_crime_type_check",
+      "breakpoints": true
     }
   ]
 }

@@ -1,13 +1,13 @@
-import type { NucleoUrbano } from "../domain/nucleo-urbano.ts";
+import type { UrbanArea } from "../domain/urban-area.ts";
 
 /**
- * Gran Santa Fe: ejido de Santa Fe (con la costa: Alto Verde, La Guardia y Colastiné) más el de
- * Santo Tomé, recortado a la mancha urbana. Trazado a mano; ver docs/nucleo-gran-santa-fe.md.
+ * Gran Santa Fe: the Santa Fe ejido (with the coastal districts Alto Verde, La Guardia and Colastiné)
+ * plus Santo Tomé's, clipped to the built-up area. Hand-drawn; see docs/nucleo-gran-santa-fe.md.
  */
-export const GRAN_SANTA_FE: NucleoUrbano = {
+export const GRAN_SANTA_FE: UrbanArea = {
   slug: "gran-santa-fe",
-  nombre: "Gran Santa Fe",
-  poligono: {
+  name: "Gran Santa Fe",
+  polygon: {
     type: "MultiPolygon",
     coordinates: [
       [

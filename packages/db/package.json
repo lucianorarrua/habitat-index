@@ -10,6 +10,7 @@
     "generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@habitat/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "postgres": "^4.2.0"
   },

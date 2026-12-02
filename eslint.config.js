@@ -6,17 +6,17 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    // Capas del pipeline: domain/ y application/ de un slice no conocen infrastructure/,
-    // ni otro slice, ni la base de datos. Solo la composición (src/composicion.ts) arma los slices.
+    // Pipeline layers: a slice's domain/ and application/ know neither infrastructure/, nor another
+    // slice, nor the database. Only the composition root (src/composition.ts) wires the slices.
     files: ["apps/pipeline/src/*/domain/**/*.ts", "apps/pipeline/src/*/application/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
-            { regex: "(^|/)infrastructure(/|$)", message: "domain/ y application/ no importan infrastructure/." },
-            { regex: "^\\.\\./\\.\\./", message: "Un slice no importa otro slice desde domain/ ni application/." },
-            { regex: "^(@habitat/db|drizzle-orm|postgres)(/|$)", message: "La base de datos vive en infrastructure/." },
+            { regex: "(^|/)infrastructure(/|$)", message: "domain/ and application/ do not import infrastructure/." },
+            { regex: "^\\.\\./\\.\\./", message: "A slice does not import another slice from domain/ or application/." },
+            { regex: "^(@habitat/db|drizzle-orm|postgres)(/|$)", message: "The database lives in infrastructure/." },
           ],
         },
       ],

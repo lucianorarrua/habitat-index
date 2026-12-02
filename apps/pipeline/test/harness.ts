@@ -1,22 +1,22 @@
 import { tmpdir } from "node:os";
-import { conectar, sql } from "@habitat/db";
+import { connect, sql } from "@habitat/db";
 import { afterAll, beforeEach } from "vitest";
-import { crearPipeline, type OpcionesDelPipeline } from "../src/composicion.ts";
-import { urlBaseDeTest } from "./entorno.ts";
+import { createPipeline, type PipelineOptions } from "../src/composition.ts";
+import { testDatabaseUrl } from "./env.ts";
 
 /**
- * Harness de casos de uso: el pipeline armado con sus adaptadores reales contra PostGIS,
- * con la base vacía antes de cada test.
+ * Use-case harness: the pipeline wired with its real adapters against PostGIS, with an empty
+ * database before each test.
  */
-export function usarPipeline({ destinoDeExportacion = tmpdir }: { destinoDeExportacion?: () => string } = {}) {
-  const { db, cerrar } = conectar(urlBaseDeTest());
-  const opciones: OpcionesDelPipeline = { directorioDeExportacion: destinoDeExportacion };
-  const pipeline = crearPipeline(db, opciones);
+export function usePipeline({ exportDirectory = tmpdir }: { exportDirectory?: () => string } = {}) {
+  const { db, close } = connect(testDatabaseUrl());
+  const options: PipelineOptions = { exportDirectory };
+  const pipeline = createPipeline(db, options);
 
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE hecho, nucleo_urbano`);
+    await db.execute(sql`TRUNCATE incident, urban_area`);
   });
-  afterAll(cerrar);
+  afterAll(close);
 
   return pipeline;
 }

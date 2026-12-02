@@ -1,15 +1,15 @@
-CREATE TABLE "hecho" (
+CREATE TABLE "incident" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"tipo" text NOT NULL,
-	"fecha" date NOT NULL,
-	"ubicacion" geometry(point, 4326) NOT NULL
+	"crime_type" text NOT NULL,
+	"occurred_on" date NOT NULL,
+	"location" geometry(point, 4326) NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "nucleo_urbano" (
+CREATE TABLE "urban_area" (
 	"slug" text PRIMARY KEY NOT NULL,
-	"nombre" text NOT NULL,
-	"poligono" geometry(MultiPolygon, 4326) NOT NULL
+	"name" text NOT NULL,
+	"polygon" geometry(MultiPolygon, 4326) NOT NULL
 );
 --> statement-breakpoint
-CREATE INDEX "hecho_ubicacion_idx" ON "hecho" USING gist ("ubicacion");--> statement-breakpoint
-CREATE INDEX "nucleo_urbano_poligono_idx" ON "nucleo_urbano" USING gist ("poligono");
+CREATE INDEX "incident_location_idx" ON "incident" USING gist ("location");--> statement-breakpoint
+CREATE INDEX "urban_area_polygon_idx" ON "urban_area" USING gist ("polygon");

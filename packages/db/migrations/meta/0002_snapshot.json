@@ -1,0 +1,125 @@
+{
+  "id": "14821526-40f1-44ab-ac3c-151c4c5e9113",
+  "prevId": "0c10aae6-1815-41c2-998f-1a2b75be6993",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.incident": {
+      "name": "incident",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "crime_type": {
+          "name": "crime_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "location": {
+          "name": "location",
+          "type": "geometry(point)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "incident_location_idx": {
+          "name": "incident_location_idx",
+          "columns": [
+            {
+              "expression": "location",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gist",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "incident_crime_type_check": {
+          "name": "incident_crime_type_check",
+          "value": "\"incident\".\"crime_type\" IN ('homicidio', 'abuso_sexual', 'herido_arma_fuego', 'robo_con_lesiones', 'secuestro', 'entradera', 'balacera_sin_heridos', 'robo_con_arma', 'lesiones', 'extorsion', 'venta_estupefacientes', 'robo', 'robo_vehiculo', 'usurpacion', 'robo_bicicleta', 'hurto', 'tentativa_robo', 'amenazas', 'danos', 'otro')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.urban_area": {
+      "name": "urban_area",
+      "schema": "",
+      "columns": {
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "polygon": {
+          "name": "polygon",
+          "type": "geometry(MultiPolygon, 4326)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "urban_area_polygon_idx": {
+          "name": "urban_area_polygon_idx",
+          "columns": [
+            {
+              "expression": "polygon",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gist",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -1,12 +1,12 @@
-import { conectar, migrar } from "@habitat/db";
-import { urlBaseDeTest } from "./entorno.ts";
+import { connect, migrate } from "@habitat/db";
+import { testDatabaseUrl } from "./env.ts";
 
-/** Aplica las migraciones una vez sobre el Postgres con PostGIS del perfil `test` de docker-compose. */
+/** Applies the migrations once on the PostGIS of docker-compose's `test` profile. */
 export default async function setup() {
-  const { db, cerrar } = conectar(urlBaseDeTest());
+  const { db, close } = connect(testDatabaseUrl());
   try {
-    await migrar(db);
+    await migrate(db);
   } finally {
-    await cerrar();
+    await close();
   }
 }

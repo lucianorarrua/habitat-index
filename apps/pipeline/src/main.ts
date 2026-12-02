@@ -1,45 +1,45 @@
 import { fileURLToPath } from "node:url";
-import { conectar, migrar } from "@habitat/db";
-import { crearPipeline } from "./composicion.ts";
-import { GRAN_SANTA_FE } from "./nucleos/index.ts";
+import { connect, migrate } from "@habitat/db";
+import { createPipeline } from "./composition.ts";
+import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
-const DIRECTORIO_DE_EXPORTACION = fileURLToPath(new URL("../../web/public/data", import.meta.url));
+const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.meta.url));
 
 const url = process.env.DATABASE_URL;
-if (!url) throw new Error("Falta DATABASE_URL (ver .env en el root).");
+if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root).");
 
-const { db, cerrar } = conectar(url);
-const pipeline = crearPipeline(db, { directorioDeExportacion: () => DIRECTORIO_DE_EXPORTACION });
+const { db, close } = connect(url);
+const pipeline = createPipeline(db, { exportDirectory: () => EXPORT_DIRECTORY });
 
-const comandos: Record<string, () => Promise<void>> = {
-  migrar: () => migrar(db),
-  /** Carga el Núcleo Gran Santa Fe y, si no hay Hechos, siembra uno en el centro de Santa Fe. */
-  async sembrar() {
-    await pipeline.cargarNucleo(GRAN_SANTA_FE);
-    if (!(await pipeline.hayHechos())) {
-      await pipeline.registrarHecho({
-        tipo: "robo_con_arma",
-        fecha: "2025-09-23",
-        ubicacion: { longitud: -60.7077, latitud: -31.6403 },
+const commands: Record<string, () => Promise<void>> = {
+  migrate: () => migrate(db),
+  /** Loads the Gran Santa Fe urban area and, when there are no Incidents, seeds one in downtown Santa Fe. */
+  async seed() {
+    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    if (!(await pipeline.hasIncidents())) {
+      await pipeline.recordIncident({
+        crimeType: "robo_con_arma",
+        occurredOn: "2025-09-23",
+        coordinates: { longitude: -60.7077, latitude: -31.6403 },
       });
     }
   },
-  async exportar() {
-    const { hechos } = await pipeline.exportarHechos(GRAN_SANTA_FE.slug);
-    console.log(`Exportados ${hechos.length} Hechos de ${GRAN_SANTA_FE.slug} en ${DIRECTORIO_DE_EXPORTACION}`);
+  async export() {
+    const { incidents } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
+    console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
   },
-  async preparar() {
-    await comandos.migrar!();
-    await comandos.sembrar!();
-    await comandos.exportar!();
+  async setup() {
+    await commands.migrate!();
+    await commands.seed!();
+    await commands.export!();
   },
 };
 
-const nombre = process.argv[2] ?? "";
-const comando = comandos[nombre];
+const name = process.argv[2] ?? "";
+const command = commands[name];
 try {
-  if (!comando) throw new Error(`Comando desconocido "${nombre}". Opciones: ${Object.keys(comandos).join(", ")}`);
-  await comando();
+  if (!command) throw new Error(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
+  await command();
 } finally {
-  await cerrar();
+  await close();
 }
