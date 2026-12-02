@@ -1,6 +1,6 @@
 # Taxonomía de Tipos de delito — v1
 
-> Estado: **aprobada (v1)**. Al armar el monorepo pasa a ser un archivo de datos versionado en `packages/shared`, y este documento queda como explicación de la metodología. Las gravedades intermedias se revisan con una prueba de sensibilidad cuando haya datos reales.
+> Estado: **aprobada (v1)**. Los códigos y gravedades viven en `packages/shared/src/taxonomy.ts`; este documento queda como explicación de la metodología. Las gravedades intermedias se revisan con una prueba de sensibilidad cuando haya datos reales.
 
 Inspirada en las categorías del SNIC (Sistema Nacional de Información Criminal), recortada a lo que importa para quien elige dónde vivir: delitos que ocurren en un lugar del espacio urbano y que dicen algo sobre la seguridad de quien vive cerca. La **Gravedad** va de 1 (leve) a 10 (máxima).
 

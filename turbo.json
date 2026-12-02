@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": ["DATABASE_URL", "TEST_DATABASE_URL"],
+  "tasks": {
+    "typecheck": {},
+    "build": { "outputs": ["dist/**"] },
+    "test": { "cache": false },
+    "setup": { "cache": false },
+    "dev": { "cache": false, "persistent": true, "dependsOn": ["@habitat/pipeline#setup"] }
+  }
+}
