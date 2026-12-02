@@ -1,0 +1,90 @@
+name: ci
+
+# Documentation-only changes don't run CI. For `pull_request` GitHub evaluates the
+# filter against the whole PR diff, so a PR that touches code always runs.
+# Caveat: a skipped run reports no status, so if this check is ever made *required*
+# in branch protection, these filters have to go.
+# The lists are duplicated on purpose: workflow files don't reliably support YAML anchors.
+on:
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "evals/**"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "evals/**"
+
+# One run in flight per ref: a newer push tests a tree that contains the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege, so a compromised dependency can't escalate through GITHUB_TOKEN.
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    # A squash-merged PR landing on main (subject ends in "(#N)") already passed its
+    # PR run on the same tree; only direct pushes to main run again.
+    if: >-
+      github.event_name != 'push' ||
+      !(contains(github.event.head_commit.message, '(#') ||
+        startsWith(github.event.head_commit.message, 'Merge pull request #'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Same image and port as the `test` profile of docker-compose, so the harness
+    # finds it through TEST_DATABASE_URL exactly as it does locally.
+    services:
+      db-test:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: habitat
+          POSTGRES_PASSWORD: habitat
+          POSTGRES_DB: habitat_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U habitat"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    env:
+      TEST_DATABASE_URL: postgres://habitat:habitat@localhost:5433/habitat_test
+      TURBO_TELEMETRY_DISABLED: 1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      # Before the tests, so a broken contract fails in seconds.
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # The PostGIS service is already up: run turbo directly instead of `pnpm test`,
+      # which would start the docker-compose `test` profile.
+      - name: Test
+        run: pnpm turbo run test --concurrency=1
+
+      - name: Build
+        run: pnpm build
