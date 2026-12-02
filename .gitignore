@@ -4,3 +4,5 @@
 untitled.*
 # Textos crudos del conjunto de evaluación (contenido de terceros, no se publica)
 evals/golden-set/textos/
+.env*
+!.env.example
