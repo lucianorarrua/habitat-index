@@ -5,7 +5,7 @@ Mapa que muestra, para un **Núcleo urbano**, cómo varían la seguridad y el co
 ## Territorio
 
 **Núcleo urbano**:
-Área urbana continua que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios.
+Área urbana continua que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
 _Avoid_: Ciudad, municipio, centro urbano
 
 **Celda**:
@@ -56,12 +56,15 @@ Origen de **Publicaciones** que la plataforma monitorea: un diario, un portal, u
 _Avoid_: Medio, feed, origen
 
 **Publicación**:
-Ítem individual emitido por una **Fuente** (nota, post, registro), guardado crudo tal como se obtuvo, sea o no un delito.
+Ítem individual emitido por una **Fuente** (nota, post, registro), guardado crudo tal como se obtuvo, sea o no un delito; puede respaldar ninguno, uno o varios **Hechos**.
 _Avoid_: Artículo, noticia, post
 
 **Hecho**:
 Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador.
 _Avoid_: Delito (para la instancia), incidente, evento, caso
+
+**Hecho pendiente de revisión**:
+**Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado o ubicación no resuelta. Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
 
 **Precisión de ubicación**:
 Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**.

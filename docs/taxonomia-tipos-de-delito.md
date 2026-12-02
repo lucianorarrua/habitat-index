@@ -1,31 +1,39 @@
-# Taxonomía de Tipos de delito — borrador v0
+# Taxonomía de Tipos de delito — v1
 
-> Estado: **borrador para revisión**. Cuando se apruebe, pasa a ser un archivo de datos versionado en `packages/shared` y este documento queda como explicación de la metodología.
+> Estado: **aprobada (v1)**. Al armar el monorepo pasa a ser un archivo de datos versionado en `packages/shared`, y este documento queda como explicación de la metodología. Las gravedades intermedias se revisan con una prueba de sensibilidad cuando haya datos reales.
 
-Inspirada en las categorías del SNIC (Sistema Nacional de Información Criminal), recortada a lo que importa para quien elige dónde vivir: delitos que ocurren en un lugar del espacio urbano y que afectan la sensación de seguridad de quien vive cerca. La **Gravedad** va de 1 (leve) a 10 (máxima).
+Inspirada en las categorías del SNIC (Sistema Nacional de Información Criminal), recortada a lo que importa para quien elige dónde vivir: delitos que ocurren en un lugar del espacio urbano y que dicen algo sobre la seguridad de quien vive cerca. La **Gravedad** va de 1 (leve) a 10 (máxima).
 
 | Código | Tipo de delito | Gravedad | Ref. SNIC | Notas |
 |---|---|---|---|---|
-| `homicidio` | Homicidio doloso | 10 | 1 | Incluye femicidios en vía pública. |
-| `abuso_sexual_con_acceso` | Abuso sexual con acceso carnal | 9 | 10 | |
-| `herido_arma_fuego` | Ataque con arma de fuego con heridos | 8 | 2 | Tentativa de homicidio, "baleado". |
-| `robo_con_lesiones` | Robo con lesiones graves | 8 | 17 | |
+| `homicidio` | Homicidio doloso | 10 | 1 | Cuenta siempre, sin importar el lugar ni la relación entre las personas: femicidios, homicidios dentro de una vivienda, etc. |
+| `abuso_sexual` | Abuso sexual | 8 | 10, 11 | Con o sin acceso carnal: los medios no lo distinguen. Los intrafamiliares se excluyen. |
+| `herido_arma_fuego` | Herido de bala | 8 | 2 | Cualquier persona herida de bala, haya robo o no. |
+| `robo_con_lesiones` | Robo con lesiones | 8 | 17 | Lesiones que no son de bala (golpes, arma blanca). |
 | `secuestro` | Secuestro o privación ilegítima de la libertad | 8 | 14, 21 | |
 | `entradera` | Robo en vivienda con moradores | 7 | 15 | Entradera, escruche con gente adentro. |
-| `otros_abusos_sexuales` | Otros abusos sexuales | 7 | 11 | |
-| `balacera_sin_heridos` | Disparos sin heridos | 6 | 22 | Balaceras intimidatorias contra frentes, tiros al aire en conflictos. |
-| `robo_con_arma` | Robo con arma | 6 | 15 | Arma de fuego o blanca. |
-| `lesiones` | Lesiones dolosas | 5 | 5 | Golpizas, riñas, apuñalados sin robo. |
+| `balacera_sin_heridos` | Disparos sin heridos | 6 | 22 | Balaceras intimidatorias contra frentes, tiros en conflictos. |
+| `robo_con_arma` | Robo con arma, sin heridos | 6 | 15 | Arma de fuego o blanca. |
+| `lesiones` | Lesiones dolosas | 5 | 5 | Golpizas, riñas, apuñalados sin robo. Las intrafamiliares se excluyen. |
 | `extorsion` | Extorsión | 5 | 21 | Amenazas a comercios con exigencia de pago. |
-| `venta_estupefacientes` | Punto de venta de drogas | 5 | 28 | Búnker, kiosco narco; se fecha con el allanamiento. |
-| `robo` | Robo sin arma | 4 | 15 | Arrebato, motochorros, con violencia o intimidación sin arma. |
-| `robo_vehiculo` | Robo o hurto de vehículo | 3 | 15, 19 | Autos, motos, bicicletas. |
+| `venta_estupefacientes` | Punto de venta de drogas | 5 | 28 | Búnker, kiosco narco. Lo revela un allanamiento o un derribo, y se fecha con el primero de esos procedimientos que se conozca. |
+| `robo` | Robo sin arma | 4 | 15 | Arrebato, motochorros, con violencia o intimidación pero sin arma. |
+| `robo_vehiculo` | Robo o hurto de auto o moto | 3 | 15, 19 | El dato opcional `vehiculo` (auto o moto) se muestra en el detalle. |
 | `usurpacion` | Usurpación | 3 | 21 | |
+| `robo_bicicleta` | Robo o hurto de bicicleta | 2 | 15, 19 | |
 | `hurto` | Hurto | 2 | 19 | Sin violencia: escruche en casa vacía, robo de cables o medidores. |
 | `tentativa_robo` | Tentativa de robo o hurto | 2 | 16, 18, 20 | |
-| `amenazas` | Amenazas | 2 | 13 | Solo las que ocurren en un lugar identificable. |
-| `danos` | Daños | 1 | 21 | Vandalismo. |
+| `amenazas` | Amenazas | 2 | 13 | Solo las que ocurren en un lugar identificable. Las intrafamiliares se excluyen. |
+| `danos` | Daños | 1 | 21 | Vandalismo, incendio intencional de vehículos. |
 | `otro` | Otro | — | — | No entra en el índice; queda **pendiente de revisión**. |
+
+## Reglas
+
+- **Un herido de bala siempre es `herido_arma_fuego`**, aunque haya habido un robo.
+- **Violencia intrafamiliar**: las lesiones, amenazas y abusos entre familiares o convivientes no son **Hechos**. El homicidio es la excepción: siempre cuenta.
+- **Búnker de drogas**: el allanamiento y el derribo de un mismo punto de venta son **Publicaciones** del mismo **Hecho** `venta_estupefacientes`. Si solo se conoce el derribo, ese derribo crea el **Hecho**. Cualquiera de los dos casos marca el lugar.
+- **Muertes con causa sin confirmar** ("hallaron muerta…", "cayó de un techo…"): se registran como **Hecho pendiente de revisión** y no entran al índice. Si una publicación posterior confirma un delito, el hecho se reclasifica y entra al índice. Si confirma un accidente o un suicidio, se descarta.
+- **Una Publicación puede respaldar varios Hechos** (por ejemplo, "una banda hizo tres entraderas en Guadalupe"). Cada uno se evalúa por separado y cuenta solo si se puede fechar y ubicar.
 
 ## Excluidos
 
@@ -33,12 +41,11 @@ No son **Hechos** aunque sean delitos, porque no dicen nada de un lugar del **N�
 
 - Accidentes viales y homicidios o lesiones culposas.
 - Suicidios.
-- Estafas telefónicas o virtuales.
+- Estafas telefónicas o virtuales y otros delitos digitales sin lugar físico relevante (por ejemplo, material de abuso sexual infantil).
 - Delitos contra el honor, la administración pública, la fe pública y el orden económico.
-- Tenencia o portación de armas detectada en un control (salvo que revele otro tipo de la tabla).
+- Tenencia de armas o de drogas detectada en un control, salvo que revele otro tipo de la tabla.
+- Lesiones, amenazas y abusos intrafamiliares.
 
-## Preguntas abiertas para la revisión
+## Motivos de descarte de una Publicación
 
-1. **Violencia intrafamiliar** (lesiones o amenazas dentro del hogar). ¿Cuenta? Es grave, pero no habla del riesgo de la calle para un vecino. Propuesta: excluir, salvo que termine en `homicidio`.
-2. ¿Las gravedades del medio (4 a 6) separan bien lo que un vecino percibe como distinto?
-3. ¿`robo_vehiculo` debería separar autos de motos y bicicletas?
+`no_delito`, `agregado` (habla de varios hechos sin fecha ni lugar propio), `estadistica`, `opinion`, `sin_hecho_ubicable` (juicios o detenciones cuyo hecho original no se puede fechar ni ubicar), `accidente_vial`, `excluido_taxonomia`, `otro`.
