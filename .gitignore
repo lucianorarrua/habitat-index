@@ -2,3 +2,5 @@
 .claude/settings.local.json
 .ignore/
 untitled.*
+# Textos crudos del conjunto de evaluación (contenido de terceros, no se publica)
+evals/golden-set/textos/

@@ -1,0 +1,85 @@
+# Habitat Index
+
+Mapa que muestra, para un **Núcleo urbano**, cómo varían la seguridad y el costo de la vivienda en su territorio, y los cruza en un **Índice de habitabilidad**.
+
+## Territorio
+
+**Núcleo urbano**:
+Área urbana continua que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios.
+_Avoid_: Ciudad, municipio, centro urbano
+
+**Celda**:
+Unidad hexagonal regular de igual área en la que se divide un **Núcleo urbano**; es la unidad sobre la que se calcula cada **Índice**.
+_Avoid_: Hexágono, cuadrante, zona
+
+**Zona**:
+Grupo de **Celdas** contiguas que caen en la misma franja de un **Índice**; se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
+_Avoid_: Barrio, cluster, región
+
+**Barrio**:
+División territorial oficial o popular del **Núcleo urbano**; es referencia visual y nivel posible de **Precisión de ubicación**, nunca unidad de cálculo.
+
+**Celda no residencial**:
+**Celda** sin viviendas según el censo (parques, río, zonas industriales); se muestra pero no participa del **Índice de habitabilidad**.
+
+**Celda con datos insuficientes**:
+**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata.
+
+## Índices
+
+**Capa**:
+Un **Índice** calculado sobre todas las **Celdas** de un **Núcleo urbano** y mostrado en el mapa.
+
+**Índice de seguridad**:
+Valor por **Celda** derivado de la cantidad y **Gravedad** de los **Hechos** cercanos, ponderados por **Peso por antigüedad**.
+_Avoid_: Índice de delito, nivel de inseguridad
+
+**Índice de costo de vivienda**:
+Valor por **Celda** derivado del precio pedido de venta por m², en USD, de los **Inmuebles** publicados.
+_Avoid_: Índice de precio
+
+**Índice de habitabilidad**:
+Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
+
+**Franja**:
+Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo.
+_Avoid_: Nivel, categoría, bucket
+
+**Peso por antigüedad**:
+Factor que reduce la influencia de un dato a medida que envejece, definido por una vida media y un corte máximo por **Capa**.
+_Avoid_: Decay, ponderación temporal
+
+## Seguridad
+
+**Fuente**:
+Origen de **Publicaciones** que la plataforma monitorea: un diario, un portal, un dataset oficial o una cuenta de red social.
+_Avoid_: Medio, feed, origen
+
+**Publicación**:
+Ítem individual emitido por una **Fuente** (nota, post, registro), guardado crudo tal como se obtuvo, sea o no un delito.
+_Avoid_: Artículo, noticia, post
+
+**Hecho**:
+Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador.
+_Avoid_: Delito (para la instancia), incidente, evento, caso
+
+**Precisión de ubicación**:
+Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**.
+
+**Tipo de delito**:
+Categoría de una taxonomía cerrada, inspirada en la del SNIC, a la que pertenece cada **Hecho**.
+_Avoid_: Categoría, clase de delito
+
+**Gravedad**:
+Peso numérico, público y versionado, asignado a cada **Tipo de delito**.
+_Avoid_: Severidad, peso del delito
+
+## Vivienda
+
+**Aviso**:
+Publicación de un inmueble en venta en un portal inmobiliario, con su precio pedido.
+_Avoid_: Listing, publicación inmobiliaria
+
+**Inmueble**:
+Propiedad real en venta, respaldada por uno o más **Avisos** de distintos portales; es lo que cuenta para el **Índice de costo de vivienda**.
+_Avoid_: Propiedad, unidad
