@@ -29,6 +29,12 @@ Every subject that lands on `main` follows Conventional Commits: `<type>(<scope>
 
 The PR title becomes the squash subject on `main`, so check it before `/pr` and before merging. When it does not conform, propose a conforming title and ask; retitle only once the user agrees. The branch carries the same type as the title (step 1 of Branches and worktrees).
 
+## Code language
+
+All code is in English, file and directory names included: identifiers, types, functions, errors, CLI commands, package and turbo scripts, DB tables and columns, exported JSON and schema fields, test names, comments, lint messages and commit messages. Only user-facing text (UI copy) is in Spanish, the app's single language for now; i18n with Spanish as the only locale may come later.
+
+Domain terms keep their Spanish names in prose and in `GLOSSARY.md`, and take an English name in code. When a glossary term has no English code name yet, pick one and add it to that entry as a `_Code_:` line (`_Code_: Cell`).
+
 ## Agent skills
 
 ### Issue tracker
