@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "docker compose --profile local up -d --wait && turbo run dev",
+    "dev": "docker compose --env-file .env $([ -f .env.local ] && echo --env-file .env.local) --profile local up -d --wait && turbo run dev",
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",
     "test": "docker compose --profile test up -d --wait && turbo run test --concurrency=1"

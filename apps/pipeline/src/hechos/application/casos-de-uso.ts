@@ -4,6 +4,8 @@ import type { DestinoDeExportacion, RepositorioDeHechos } from "./puertos.ts";
 
 export const registrarHecho = (repo: RepositorioDeHechos) => (hecho: HechoNuevo) => repo.registrar(hecho);
 
+export const hayHechos = (repo: RepositorioDeHechos) => () => repo.hayAlguno();
+
 export class ExportacionInvalida extends Error {}
 
 /**
@@ -11,13 +13,13 @@ export class ExportacionInvalida extends Error {}
  * esquema compartido antes de escribir: si no cumple, falla sin tocar el destino.
  */
 export const exportarHechos =
-  (repo: RepositorioDeHechos, destino: DestinoDeExportacion, ahora: () => Date = () => new Date()) =>
+  (repo: RepositorioDeHechos, destino: DestinoDeExportacion) =>
   async (slug: string): Promise<ExportacionHechos> => {
     const hechos = await repo.dentroDelNucleo(slug);
     const resultado = exportacionHechosSchema.safeParse({
       version: VERSION_ESQUEMA_EXPORTACION,
       nucleo: slug,
-      generadoEn: ahora().toISOString(),
+      generadoEn: new Date().toISOString(),
       hechos: hechos.map(({ id, tipo, fecha, ubicacion }) => ({
         id,
         tipo,

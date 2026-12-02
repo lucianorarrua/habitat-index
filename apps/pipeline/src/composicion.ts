@@ -1,5 +1,5 @@
 import type { Db } from "@habitat/db";
-import { destinoEnArchivos, exportarHechos, registrarHecho, repositorioDeHechosDrizzle } from "./hechos/index.ts";
+import { destinoEnArchivos, exportarHechos, hayHechos, registrarHecho, repositorioDeHechosDrizzle } from "./hechos/index.ts";
 import { cargarNucleo, perteneceAlNucleo, repositorioDeNucleosDrizzle } from "./nucleos/index.ts";
 
 export type OpcionesDelPipeline = {
@@ -15,6 +15,7 @@ export function crearPipeline(db: Db, { directorioDeExportacion }: OpcionesDelPi
     cargarNucleo: cargarNucleo(nucleos),
     perteneceAlNucleo: perteneceAlNucleo(nucleos),
     registrarHecho: registrarHecho(hechos),
+    hayHechos: hayHechos(hechos),
     exportarHechos: exportarHechos(hechos, destinoEnArchivos(directorioDeExportacion)),
   };
 }

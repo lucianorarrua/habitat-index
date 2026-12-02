@@ -32,5 +32,10 @@ export function repositorioDeHechosDrizzle(db: Db): RepositorioDeHechos {
         .orderBy(hechos.fecha, hechos.id);
       return filas.map(({ hecho }) => aHecho(hecho));
     },
+
+    async hayAlguno() {
+      const filas = await db.select({ id: hechos.id }).from(hechos).limit(1);
+      return filas.length > 0;
+    },
   };
 }

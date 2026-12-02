@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { conectar, migrar, sql } from "@habitat/db";
+import { conectar, migrar } from "@habitat/db";
 import { crearPipeline } from "./composicion.ts";
 import { GRAN_SANTA_FE } from "./nucleos/index.ts";
 
@@ -16,10 +16,7 @@ const comandos: Record<string, () => Promise<void>> = {
   /** Carga el Núcleo Gran Santa Fe y, si no hay Hechos, siembra uno en el centro de Santa Fe. */
   async sembrar() {
     await pipeline.cargarNucleo(GRAN_SANTA_FE);
-    const [{ cantidad } = { cantidad: 0 }] = await db.execute<{ cantidad: number }>(
-      sql`SELECT count(*)::int AS cantidad FROM hecho`,
-    );
-    if (cantidad === 0) {
+    if (!(await pipeline.hayHechos())) {
       await pipeline.registrarHecho({
         tipo: "robo_con_arma",
         fecha: "2025-09-23",
