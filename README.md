@@ -36,4 +36,5 @@ pnpm lint
 - `apps/web`: React, Vite y MapLibre; lee `public/data/<núcleo>/hechos.json`.
 - `packages/db`: esquema Drizzle y migraciones (`pnpm -F @habitat/db generate`).
 - `packages/shared`: taxonomía de Tipos de delito, tipos de dominio y esquema `zod` de exportación.
-- Entorno: `.env` (versionado, valores locales), `.env.local` (overrides personales) y `.env.prod`, en el root.
+- Entorno, en el root: `.env.example` (versionado, valores locales que funcionan sin copiar nada), `.env` y `.env.local` (overrides, no versionados) y `.env.prod`. Cada uno pisa al anterior.
+- CI: `.github/workflows/ci.yml` corre lint, typecheck, tests contra un PostGIS de servicio y build en cada PR y push a `main`.

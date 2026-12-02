@@ -5,8 +5,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "preparar": "node --env-file=../../.env --env-file-if-exists=../../.env.local src/main.ts preparar",
-    "pipeline": "node --env-file=../../.env --env-file-if-exists=../../.env.local src/main.ts"
+    "preparar": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts preparar",
+    "pipeline": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts"
   },
   "dependencies": {
     "@habitat/db": "workspace:*",

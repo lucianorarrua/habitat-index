@@ -11,6 +11,8 @@ on:
       - "**/*.md"
       - "docs/**"
       - "evals/**"
+  # Every push to main runs, merges included: a PR can be green on a stale base,
+  # so the merged tree is the one that has to be tested.
   push:
     branches: [main]
     paths-ignore:
@@ -29,12 +31,6 @@ permissions:
 
 jobs:
   ci:
-    # A squash-merged PR landing on main (subject ends in "(#N)") already passed its
-    # PR run on the same tree; only direct pushes to main run again.
-    if: >-
-      github.event_name != 'push' ||
-      !(contains(github.event.head_commit.message, '(#') ||
-        startsWith(github.event.head_commit.message, 'Merge pull request #'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -68,7 +64,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: package.json
           cache: pnpm
 
       - name: Install dependencies
