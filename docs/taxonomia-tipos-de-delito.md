@@ -30,9 +30,9 @@ Inspirada en las categorías del SNIC (Sistema Nacional de Información Criminal
 ## Reglas
 
 - **Un herido de bala siempre es `herido_arma_fuego`**, aunque haya habido un robo.
-- **Violencia intrafamiliar**: las lesiones, amenazas y abusos entre familiares o convivientes no son **Hechos**. El homicidio es la excepción: siempre cuenta.
+- **Violencia intrafamiliar**: las lesiones, amenazas y abusos entre familiares, convivientes, parejas o exparejas no son **Hechos**. La exclusión depende del tipo, no de la relación: cualquier otro tipo (homicidio, herido de bala, balacera, secuestro…) cuenta aunque ocurra entre familiares, porque también pone en riesgo a los vecinos.
 - **Búnker de drogas**: el allanamiento y el derribo de un mismo punto de venta son **Publicaciones** del mismo **Hecho** `venta_estupefacientes`. Si solo se conoce el derribo, ese derribo crea el **Hecho**. Cualquiera de los dos casos marca el lugar.
-- **Muertes con causa sin confirmar** ("hallaron muerta…", "cayó de un techo…"): se registran como **Hecho pendiente de revisión** y no entran al índice. Si una publicación posterior confirma un delito, el hecho se reclasifica y entra al índice. Si confirma un accidente o un suicidio, se descarta.
+- **Muertes con causa sin confirmar** ("hallaron muerta…", "cayó de un techo…"), aunque la nota no dé ningún indicio de delito: se registran como **Hecho pendiente de revisión** y no entran al índice. Si una publicación posterior confirma un delito, el hecho se reclasifica y entra al índice. Si confirma un accidente o un suicidio, se descarta.
 - **Una Publicación puede respaldar varios Hechos** (por ejemplo, "una banda hizo tres entraderas en Guadalupe"). Cada uno se evalúa por separado y cuenta solo si se puede fechar y ubicar.
 
 ## Excluidos
@@ -44,7 +44,7 @@ No son **Hechos** aunque sean delitos, porque no dicen nada de un lugar del **N�
 - Estafas telefónicas o virtuales y otros delitos digitales sin lugar físico relevante (por ejemplo, material de abuso sexual infantil).
 - Delitos contra el honor, la administración pública, la fe pública y el orden económico.
 - Tenencia de armas o de drogas detectada en un control, salvo que revele otro tipo de la tabla.
-- Lesiones, amenazas y abusos intrafamiliares.
+- Lesiones, amenazas y abusos entre familiares, convivientes, parejas o exparejas.
 
 ## Motivos de descarte de una Publicación
 
