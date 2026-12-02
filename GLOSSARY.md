@@ -7,6 +7,7 @@ Mapa que muestra, para un **Núcleo urbano**, cómo varían la seguridad y el co
 **Núcleo urbano**:
 Área urbana continua que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
 _Avoid_: Ciudad, municipio, centro urbano
+_Code_: UrbanArea
 
 **Celda**:
 Unidad hexagonal regular de igual área en la que se divide un **Núcleo urbano**; es la unidad sobre la que se calcula cada **Índice**.
@@ -62,6 +63,7 @@ _Avoid_: Artículo, noticia, post
 **Hecho**:
 Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador.
 _Avoid_: Delito (para la instancia), incidente, evento, caso
+_Code_: Incident
 
 **Hecho pendiente de revisión**:
 **Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado o ubicación no resuelta. Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
@@ -72,10 +74,12 @@ Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, interse
 **Tipo de delito**:
 Categoría de una taxonomía cerrada, inspirada en la del SNIC, a la que pertenece cada **Hecho**.
 _Avoid_: Categoría, clase de delito
+_Code_: CrimeType
 
 **Gravedad**:
 Peso numérico, público y versionado, asignado a cada **Tipo de delito**.
 _Avoid_: Severidad, peso del delito
+_Code_: severity
 
 ## Vivienda
 
