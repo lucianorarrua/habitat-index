@@ -1,0 +1,32 @@
+# Perfiles: `local` (desarrollo, puerto 5440, con volumen) y `test` (harness de tests, puerto 5433, en memoria).
+x-healthcheck: &health
+  test: ["CMD-SHELL", "pg_isready -U habitat"]
+  interval: 2s
+  timeout: 3s
+  retries: 30
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    profiles: [local]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-habitat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-habitat}
+      POSTGRES_DB: ${POSTGRES_DB:-habitat}
+    ports: ["${POSTGRES_PORT:-5440}:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck: *health
+
+  db-test:
+    image: postgis/postgis:17-3.5
+    profiles: [test]
+    environment:
+      POSTGRES_USER: habitat
+      POSTGRES_PASSWORD: habitat
+      POSTGRES_DB: habitat_test
+    ports: ["5433:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: *health
+
+volumes:
+  db-data:

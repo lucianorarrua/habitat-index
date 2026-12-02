@@ -19,3 +19,21 @@ Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por
 ## Estado
 
 🚧 En etapa inicial.
+
+## Desarrollo
+
+Requisitos: Node 24, pnpm y Docker.
+
+```sh
+pnpm install
+pnpm dev        # Postgres con PostGIS, pipeline (migra, siembra y exporta) y la web en http://localhost:5173
+pnpm test       # harness de casos de uso contra un PostGIS de test (perfil `test` de docker-compose)
+pnpm typecheck
+pnpm lint
+```
+
+- `apps/pipeline`: slices hexagonales (`domain/`, `application/`, `infrastructure/`); `src/composicion.ts` es el único lugar que inyecta adaptadores y `src/main.ts` el punto de arranque (`pnpm -F @habitat/pipeline pipeline <migrar|sembrar|exportar|preparar>`).
+- `apps/web`: React, Vite y MapLibre; lee `public/data/<núcleo>/hechos.json`.
+- `packages/db`: esquema Drizzle y migraciones (`pnpm -F @habitat/db generate`).
+- `packages/shared`: taxonomía de Tipos de delito, tipos de dominio y esquema `zod` de exportación.
+- Entorno: `.env` (versionado, valores locales), `.env.local` (overrides personales) y `.env.prod`, en el root.

@@ -6,3 +6,9 @@ untitled.*
 evals/golden-set/textos/
 .env*
 !.env.example
+
+node_modules/
+dist/
+.turbo/
+apps/web/public/data/
+*.tsbuildinfo
