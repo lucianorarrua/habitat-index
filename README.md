@@ -32,7 +32,9 @@ pnpm typecheck
 pnpm lint
 ```
 
-- `apps/pipeline`: slices hexagonales (`domain/`, `application/`, `infrastructure/`); `src/composition.ts` es el único lugar que inyecta adaptadores y `src/main.ts` el punto de arranque (`pnpm -F @habitat/pipeline pipeline <migrate|seed|export|setup>`).
+- `apps/pipeline`: slices hexagonales (`domain/`, `application/`, `infrastructure/`); `src/composition.ts` es el único lugar que inyecta adaptadores y `src/main.ts` el punto de arranque (`pnpm -F @habitat/pipeline pipeline <migrate|seed|export|setup|worker|scan>`).
+  - Ingesta: las Fuentes y sus feeds se configuran en `src/sources/infrastructure/gran-santa-fe-sources.ts`; una Fuente con RSS o sitemap no necesita código. Cada etapa es un job de `pg-boss` sobre la misma base (`src/jobs.ts`).
+  - `worker` carga las Fuentes, agenda el escaneo periódico de cada feed con su cron y procesa los jobs hasta que se lo frena. `scan [url-del-feed]` escanea una vez un feed, o todos, y guarda lo que encuentra.
 - `apps/web`: React, Vite y MapLibre; lee `public/data/<núcleo>/incidents.json`.
 - `packages/db`: esquema Drizzle y migraciones (`pnpm -F @habitat/db generate`).
 - `packages/shared`: taxonomía de Tipos de delito, tipos de dominio y esquema `zod` de exportación.
