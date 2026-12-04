@@ -138,7 +138,9 @@ describe("ingest a Source's feeds", () => {
 
     await scan(walk);
 
-    expect(http.requests).toHaveLength(3);
+    // Three IDs walked and two probes past the misses; the note itself is not fetched again.
+    expect(http.requests.filter((url) => url.endsWith("515320--x"))).toHaveLength(1);
+    expect(http.requests).toHaveLength(5);
     expect(await pipeline.publications()).toEqual([
       {
         url: "https://www.lt10.com.ar/noticia/515320--atacaron-a-tiros-a-dos-hombres-en-barrio-zaspe-hay-detenidos-",

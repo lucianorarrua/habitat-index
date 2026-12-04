@@ -29,8 +29,6 @@ export type Lt10IdWalkFeed = {
 
 export type Feed = RssFeed | SitemapFeed | Lt10IdWalkFeed;
 
-export type FeedKind = Feed["kind"];
-
 /**
  * Origin of Publications the platform monitors (Fuente): a newspaper, a portal, a radio... It is
  * read through one or more feeds, each scanned on its own cron `schedule`.

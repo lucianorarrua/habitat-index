@@ -1,4 +1,4 @@
-export type { DiscoveredPublication, Feed, FeedKind, FeedScan, FeedState, Lt10IdWalkFeed, RssFeed, SitemapFeed, Source, SourceType } from "./domain/source.ts";
+export type { DiscoveredPublication, Feed, FeedScan, FeedState, Lt10IdWalkFeed, RssFeed, SitemapFeed, Source, SourceType } from "./domain/source.ts";
 export type { FeedReader, FeedReaders, PublicationQueue, SourceRepository } from "./domain/ports.ts";
 export { FeedNotConfigured, listFeeds, loadSources, scanFeed } from "./application/use-cases.ts";
 export { drizzleSourceRepository } from "./infrastructure/drizzle-repository.ts";

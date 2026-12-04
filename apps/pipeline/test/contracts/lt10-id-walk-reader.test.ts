@@ -37,8 +37,9 @@ describe("LT10 ID walk reader contract (recorded responses)", () => {
         content: recorded("lt10-note-515320.html").toString("utf8"),
       },
     ]);
-    // 515321-515323 are three misses in a row: the walk reached the newest note.
-    expect(http.requests).toEqual([515319, 515320, 515321, 515322, 515323].map(note));
+    // 515321-515323 are three misses in a row, and nothing exists 100 or 1000 IDs further: the walk
+    // reached the newest note.
+    expect(http.requests).toEqual([515319, 515320, 515321, 515322, 515323, 515423, 516323].map(note));
     expect(scannedUntil).toBe("515320");
   });
 
@@ -67,5 +68,14 @@ describe("LT10 ID walk reader contract (recorded responses)", () => {
 
     expect(discovered).toEqual([]);
     expect(scannedUntil).toBe("515320");
+  });
+
+  it("walks past a gap of missing IDs in the history instead of taking it for the head", async () => {
+    // A note 100 IDs further on means 515321-515323 were deleted, not yet to be published.
+    http.serve(note(515423), recorded("lt10-note-515320.html"));
+
+    const { scannedUntil } = await reader.read(feed, "515320");
+
+    expect(scannedUntil).toBe("515323");
   });
 });

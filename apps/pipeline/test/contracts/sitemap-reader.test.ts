@@ -26,7 +26,7 @@ describe("sitemap reader contract (recorded responses)", () => {
   it("follows a monthly sitemap index into its gzipped sitemaps, skipping the months older than the mark", async () => {
     http.requests.length = 0;
 
-    const { discovered } = await reader.read(aire, "2026-12-02T12:00:00.000Z");
+    const { discovered } = await reader.read(aire, "2026-12-03T12:00:00.000Z");
 
     expect(http.requests).toEqual([AIRE_INDEX, AIRE_202612]);
     expect(http.requests).not.toContain(AIRE_202611);
@@ -37,23 +37,25 @@ describe("sitemap reader contract (recorded responses)", () => {
     ]);
   });
 
-  it("keeps only the URLs of the configured sections and not older than the mark, and moves the mark to the newest", async () => {
-    const { discovered, scannedUntil } = await reader.read(aire, "2026-12-02T20:00:00.000Z");
+  it("keeps only the URLs of the configured sections and not older than a day before the mark", async () => {
+    const { discovered, scannedUntil } = await reader.read(aire, "2026-12-03T20:00:00.000Z");
 
     expect(discovered.map((p) => p.url)).toEqual([
       "https://www.airedesantafe.com.ar/policiales/inseguridad-santa-fe-el-video-un-robo-que-indigno-los-vecinos-el-norte-la-ciudad-n678906",
       "https://www.airedesantafe.com.ar/santa-fe/se-espera-un-fin-semana-inestable-santa-fe-y-la-region-cuando-vuelven-las-lluvias-y-tormentas-n678896",
     ]);
-    // The newest URL of the whole sitemap, even one left out by section (deportes, 02:02).
-    expect(scannedUntil).toBe("2026-12-03T02:02:08.000Z");
+    // Every URL is older than the mark, which never moves back.
+    expect(scannedUntil).toBe("2026-12-03T20:00:00.000Z");
   });
 
-  it("starts from `since` before the first scan", async () => {
-    const { discovered } = await reader.read({ ...aire, since: "2026-12-03T00:00:00.000Z" }, null);
+  it("starts from `since` before the first scan, and moves the mark to the newest URL", async () => {
+    const { discovered, scannedUntil } = await reader.read({ ...aire, since: "2026-12-03T00:00:00.000Z" }, null);
 
     expect(discovered.map((p) => p.url)).toEqual([
       "https://www.airedesantafe.com.ar/policiales/inseguridad-santa-fe-el-video-un-robo-que-indigno-los-vecinos-el-norte-la-ciudad-n678906",
     ]);
+    // The newest URL of the whole sitemap, even one left out by section (deportes, 02:02).
+    expect(scannedUntil).toBe("2026-12-03T02:02:08.000Z");
   });
 
   it("reads a Google News sitemap's title and publication date (El Litoral)", async () => {

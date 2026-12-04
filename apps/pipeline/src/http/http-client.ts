@@ -24,6 +24,13 @@ export class HttpError extends Error {
   }
 }
 
+/** GETs a URL that must exist: an error status throws, so the job fails and pg-boss retries it. */
+export async function getOk(http: HttpClient, url: string): Promise<HttpResponse> {
+  const response = await http.get(url);
+  if (response.status >= 400) throw new HttpError(url, response.status);
+  return response;
+}
+
 /**
  * HTTP client over `fetch` that sends the project's User-Agent and waits at least `minIntervalMs`
  * between two requests to the same host, so walking a site never hammers it.

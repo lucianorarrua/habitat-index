@@ -54,7 +54,7 @@ _Avoid_: Decay, ponderación temporal
 
 **Fuente**:
 Origen de **Publicaciones** que la plataforma monitorea: un diario, un portal, un dataset oficial o una cuenta de red social.
-_Avoid_: Medio, feed, origen
+_Avoid_: Medio, origen; tampoco **Feed**, que es uno de sus canales
 _Code_: Source
 
 **Feed**:

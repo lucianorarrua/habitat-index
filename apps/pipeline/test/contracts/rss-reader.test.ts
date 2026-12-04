@@ -50,14 +50,14 @@ describe("RSS reader contract (recorded responses)", () => {
     ]);
   });
 
-  it("keeps only the items not older than the mark", async () => {
+  it("keeps only the items not older than a day before the mark, to catch late arrivals, and never moves the mark back", async () => {
     const { discovered, scannedUntil } = await reader.read(
       { kind: "rss", url: AIRE, schedule: "0 * * * *" },
-      "2026-12-03T20:51:00.000Z",
+      "2026-12-04T20:51:00.000Z",
     );
 
     expect(discovered.map((p) => p.publishedAt)).toEqual(["2026-12-03T21:08:00.000Z", "2026-12-03T20:51:00.000Z"]);
-    expect(scannedUntil).toBe("2026-12-03T21:08:00.000Z");
+    expect(scannedUntil).toBe("2026-12-04T20:51:00.000Z");
   });
 
   it("starts from `since` before the first scan, for a feed that returns its whole archive", async () => {

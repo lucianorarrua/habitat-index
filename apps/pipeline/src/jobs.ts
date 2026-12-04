@@ -39,7 +39,8 @@ export type Stages = {
 /** Runs each stage's use case for the jobs of its queue. */
 export async function startWorkers(boss: PgBoss, stages: Stages) {
   await prepareQueues(boss);
-  await boss.work<ScanFeedJob>(SCAN_FEED, async (jobs) => {
+  // Feeds scan side by side, so a long ID walk or a heavy feed does not hold back LT10's 30-minute RSS.
+  await boss.work<ScanFeedJob>(SCAN_FEED, { localConcurrency: 4 }, async (jobs) => {
     for (const { data } of jobs) await stages.scanFeed(data.feedUrl);
   });
   await boss.work<PublicationLead>(STORE_PUBLICATION, async (jobs) => {
