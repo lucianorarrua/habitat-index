@@ -109,6 +109,46 @@ describe("extract the Incidents a Publication supports", () => {
     });
   });
 
+  it("someone shot dead stays a homicide: the bullet-wound rule only overrides lesser crimes", async () => {
+    llm.script("lo mataron de un tiro", { incidents: [{ crimeType: "homicidio", gunshotWound: true }] });
+    const url = await publish("homicidio", "Lo mataron de un tiro en Barranquitas.");
+
+    await pipeline.assessPublications([url]);
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ crimeType: "homicidio" }]);
+  });
+
+  it("a Publication the model cannot answer for is marked failed, and the rest of the batch goes on", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    llm.script("ilegible", { incidents: [{}], extractionFails: "refusal" });
+    const theft = await publish("arrebato", "Un arrebato en el centro.");
+    const unreadable = await publish("ilegible", "Un robo ilegible.");
+
+    const result = await pipeline.assessPublications([theft, unreadable]);
+
+    expect(result.assessed).toEqual([
+      { url: theft, outcome: "extracted", incidents: 1 },
+      { url: unreadable, outcome: "failed", failure: "refusal" },
+    ]);
+    // Both extraction calls were paid for, including the refused one; a sweep does not retry it.
+    expect((await pipeline.spendByStage()).find((s) => s.stage === "extract")).toMatchObject({ calls: 2 });
+    expect((await pipeline.assessPending()).assessed).toEqual([]);
+  });
+
+  it("a provider outage fails the run but still records what the calls already made cost", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    llm.script("caída", { outage: true });
+    const theft = await publish("arrebato", "Un arrebato en el centro.");
+    const outage = await publish("caida", "Otro robo, durante la caída.");
+
+    await expect(pipeline.assessPublications([theft, outage])).rejects.toThrow(/outage/);
+
+    expect((await pipeline.spendByStage()).find((s) => s.stage === "classify")).toMatchObject({ calls: 1 });
+    // Neither was concluded: once the provider is back, the sweep assesses both.
+    llm.reset();
+    expect((await pipeline.assessPending()).assessed.map((a) => a.url).sort()).toEqual([theft, outage].sort());
+  });
+
   it("a Publication whose only crimes the taxonomy excludes is discarded", async () => {
     llm.script("su pareja", { incidents: [{ crimeType: "amenazas", domestic: true }] });
     const threats = await publish("amenazas", "Amenazó a su pareja con un cuchillo.");

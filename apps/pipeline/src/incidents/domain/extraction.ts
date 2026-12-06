@@ -120,7 +120,7 @@ export function neutralTitle(title: string): string {
 
 /**
  * Applies taxonomy v1's rules to what an extractor reported for one Publication: the type is closed to
- * the taxonomy (anything else is `otro`), a bullet wound is always `herido_arma_fuego`, a drug sale
+ * the taxonomy (anything else is `otro`), a bullet wound is `herido_arma_fuego` unless someone died, a drug sale
  * point is `venta_estupefacientes`, domestic lesions, threats and abuse are dropped, and `otro` or a
  * death with an unconfirmed cause stay pending review.
  */
@@ -128,7 +128,8 @@ export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string)
   return drafts.flatMap((draft): ExtractedIncident[] => {
     let crimeType: CrimeType = isCrimeType(draft.crimeType) ? draft.crimeType : "otro";
     if (draft.drugSalePoint) crimeType = "venta_estupefacientes";
-    if (draft.gunshotWound) crimeType = "herido_arma_fuego";
+    // A bullet wound outranks a robbery or lesser crime, never a homicide.
+    if (draft.gunshotWound && crimeType !== "homicidio") crimeType = "herido_arma_fuego";
     if (draft.domestic && DOMESTIC_EXCLUDED.has(crimeType)) return [];
 
     const reviewReason: ReviewReason | null =

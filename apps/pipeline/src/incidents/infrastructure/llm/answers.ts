@@ -1,10 +1,9 @@
 import { DISCARD_REASONS, type DiscardReason, type IncidentDraft } from "../../domain/extraction.ts";
 import type { Classification, Extraction, LlmUsage } from "../../domain/ports.ts";
 
-/**
- * Turns a model's JSON answer into the domain's shapes without trusting it: missing or mistyped fields
- * fall back to the cautious value, and the domain's taxonomy rules close every code to its allowed set.
- */
+// Turns a model's JSON answer into the domain's shapes without trusting it: missing or mistyped fields
+// fall back to the cautious value, and the domain's taxonomy rules close every code to its allowed set.
+
 type Json = Record<string, unknown>;
 
 const asObject = (value: unknown): Json => (value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});

@@ -61,6 +61,7 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
             publicationId: publication.id,
             outcome: assessment.outcome,
             discardReason: assessment.outcome === "discarded" ? assessment.discardReason : null,
+            failure: assessment.outcome === "failed" ? assessment.failure : null,
             provenance: assessment.provenance,
           })
           .onConflictDoNothing()

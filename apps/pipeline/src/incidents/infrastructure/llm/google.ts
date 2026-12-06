@@ -1,7 +1,7 @@
 import { parseJson, type Price, priceOf, usageCost } from "./answers.ts";
 import { publicationPrompt } from "./prompts.ts";
 import { type StructuredCall, structuredStages } from "./structured-stages.ts";
-import { callJson, type LlmTransport, LlmUnusableAnswer, mapConcurrently } from "./transport.ts";
+import { callEach, callJson, type LlmTransport, LlmUnusableAnswer } from "./transport.ts";
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -23,8 +23,8 @@ export type GoogleOptions = { model: string; transport: LlmTransport; apiKey: ()
 export function googleModels({ model, transport, apiKey, concurrency = 4 }: GoogleOptions) {
   const price = priceOf(GOOGLE_PRICES, model, "Google");
 
-  const call: StructuredCall = async (publications, task) => {
-    const results = await mapConcurrently(publications, concurrency, async (publication) => {
+  const call: StructuredCall = (publications, task) =>
+    callEach(publications, concurrency, async (publication) => {
       const response = await callJson<GenerateContentResponse>(transport, {
         method: "POST",
         url: `${API}/models/${model}:generateContent`,
@@ -35,18 +35,21 @@ export function googleModels({ model, transport, apiKey, concurrency = 4 }: Goog
           generationConfig: { responseMimeType: "application/json", responseJsonSchema: task.schema },
         },
       });
-      const candidate = response.candidates?.[0];
-      const text = candidate?.content?.parts?.map((part) => part.text ?? "").join("");
-      if (!text || (candidate?.finishReason && candidate.finishReason !== "STOP")) {
-        throw new LlmUnusableAnswer(`${model} stopped with "${candidate?.finishReason ?? "no candidate"}" on ${publication.url}.`);
-      }
       const meta = response.usageMetadata ?? {};
       // Thinking tokens are billed as output.
       const output = (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0);
-      return { answer: parseJson(text), usage: usageCost(model, price, meta.promptTokenCount ?? 0, output) };
+      const usage = usageCost(model, price, meta.promptTokenCount ?? 0, output);
+      const candidate = response.candidates?.[0];
+      const text = candidate?.content?.parts?.map((part) => part.text ?? "").join("");
+      if (!text || (candidate?.finishReason && candidate.finishReason !== "STOP")) {
+        throw new LlmUnusableAnswer(`${model} stopped with "${candidate?.finishReason ?? "no candidate"}" on ${publication.url}.`, usage);
+      }
+      try {
+        return { answer: parseJson(text), usage };
+      } catch {
+        throw new LlmUnusableAnswer(`${model} answered invalid JSON on ${publication.url}.`, usage);
+      }
     });
-    return { answers: results.map((r) => r.answer), usage: results.map((r) => r.usage) };
-  };
 
   return structuredStages(`google/${model}`, call);
 }

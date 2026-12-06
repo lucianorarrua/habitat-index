@@ -6,6 +6,7 @@ import {
   googleModels,
   type LlmRequest,
   type LlmResponse,
+  LlmStageError,
   openAiDecisions,
   type PublicationText,
   typeSafeJev,
@@ -86,11 +87,28 @@ describe("Anthropic adapter contract", () => {
     expect(extractor.name).toBe("anthropic/claude-sonnet-5-5");
   });
 
-  it("rejects a refusal instead of reading it as an answer", async () => {
+  it("reports a refusal as that Publication's failure instead of reading it as an answer, and still bills it", async () => {
     const api = fakeTransport({ ...claudeMessage({}), stop_reason: "refusal", content: [] });
     const classifier = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).classifier();
 
-    await expect(classifier.classify([robbery])).rejects.toThrow(/refusal/);
+    const { answers, usage } = await classifier.classify([robbery]);
+
+    expect(answers).toEqual([{ failed: expect.stringMatching(/refusal/) }]);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("an API error fails the stage, carrying what the calls that went through cost", async () => {
+    const calls = { n: 0 };
+    const transport = async (): Promise<LlmResponse> =>
+      ++calls.n === 1
+        ? { status: 200, body: JSON.stringify(claudeMessage({ reportsIncident: true, discardReason: null })) }
+        : { status: 401, body: '{"type":"error","error":{"type":"authentication_error"}}' };
+    const classifier = anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: key, concurrency: 1 }).classifier();
+
+    const failure = await classifier.classify([robbery, robbery]).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(LlmStageError);
+    expect((failure as LlmStageError).usage).toHaveLength(1);
   });
 
   it("in batch mode sends one Message Batch, waits for it and matches results by id at half price", async () => {
@@ -143,7 +161,7 @@ describe("Google adapter contract", () => {
       headers: { "x-goog-api-key": "test-key" },
       body: { generationConfig: { responseMimeType: "application/json" } },
     });
-    expect(answers[0]!.incidents).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ incidents: [expect.objectContaining({ crimeType: "robo_con_arma" })] });
     // 1000 input at $0.10/M and 500 output at $0.40/M.
     expect(usage).toEqual([{ model: "gemini-2.5-flash-lite", inputTokens: 1000, outputTokens: 500, costUsd: 0.0003 }]);
   });

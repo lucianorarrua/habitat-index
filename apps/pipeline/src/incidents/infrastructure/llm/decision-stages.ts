@@ -1,7 +1,7 @@
 import { DISCARD_REASONS, type DiscardReason, type PublicationText } from "../../domain/extraction.ts";
-import type { Classification, LlmUsage, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
+import type { Classification, LlmUsage, PublicationClassifier, PublicationFilter, StageResult } from "../../domain/ports.ts";
 import { CONTEXT, DISCARD_REASON_GUIDE, FILTER_QUESTION, PROMPT_VERSION, REPORTS_INCIDENT_OPTION } from "./prompts.ts";
-import { mapConcurrently } from "./transport.ts";
+import { callEach } from "./transport.ts";
 
 /** The value of the classification choice that means the Publication reports an Incident. */
 export const INCIDENT_CHOICE = "incident";
@@ -28,31 +28,28 @@ export type Decide = (
  * than a model call.
  */
 export function decisionStages(name: string, decide: Decide, { threshold = 0.15, concurrency = 8 } = {}) {
-  const run = async (publications: PublicationText[], question: "filter" | "classify") => {
-    const answers = await mapConcurrently(publications, concurrency, (publication) => decide(publication, question));
-    return { answers, usage: answers.map((answer) => answer.usage) };
-  };
+  const run = <A>(
+    publications: PublicationText[],
+    question: "filter" | "classify",
+    read: (decision: { probability?: number; choice?: string }) => A,
+  ): Promise<StageResult<A>> =>
+    callEach(publications, concurrency, async (publication) => {
+      const { usage, ...decision } = await decide(publication, question);
+      return { answer: read(decision), usage };
+    });
   return {
     filter: (): PublicationFilter => ({
       name: `${name}@${PROMPT_VERSION}`,
-      async filter(publications) {
-        const { answers, usage } = await run(publications, "filter");
-        return { answers: answers.map(({ probability }) => ({ passes: (probability ?? 1) >= threshold })), usage };
-      },
+      filter: (publications) => run(publications, "filter", ({ probability }) => ({ passes: (probability ?? 1) >= threshold })),
     }),
     classifier: (): PublicationClassifier => ({
       name: `${name}@${PROMPT_VERSION}`,
-      async classify(publications) {
-        const { answers, usage } = await run(publications, "classify");
-        return {
-          answers: answers.map(({ choice }): Classification => {
-            if (choice === undefined || choice === INCIDENT_CHOICE) return { reportsIncident: true };
-            const reason = (DISCARD_REASONS as readonly string[]).includes(choice) ? (choice as DiscardReason) : "other";
-            return { reportsIncident: false, discardReason: reason };
-          }),
-          usage,
-        };
-      },
+      classify: (publications) =>
+        run(publications, "classify", ({ choice }): Classification => {
+          if (choice === undefined || choice === INCIDENT_CHOICE) return { reportsIncident: true };
+          const reason = (DISCARD_REASONS as readonly string[]).includes(choice) ? (choice as DiscardReason) : "other";
+          return { reportsIncident: false, discardReason: reason };
+        }),
     }),
   };
 }

@@ -27,24 +27,41 @@ export type LlmUsage = { model: string; inputTokens: number; outputTokens: numbe
 /** The stage of the pipeline that spent on a model. */
 export type SpendStage = "filter" | "classify" | "extract";
 
+/** A Publication the model could not give a usable answer for (a refusal, a truncated answer): retrying will not help. */
+export type CallFailure = { failed: string };
+
 /**
- * The cheap check that runs before any LLM stage and must not lose Incidents. `usage` lists what the
- * calls behind the answers cost, empty for a free filter. Answers come in the order of the input.
+ * What a stage answered, in the order of its input, and every call it paid for: `usage` covers the
+ * calls whose answer was a failure too.
  */
+export type StageResult<A> = { answers: (A | CallFailure)[]; usage: LlmUsage[] };
+
+/**
+ * A stage call that could not finish (the provider is down, the key is wrong): the run fails and is
+ * retried, but `usage` holds what the calls made before it cost, so the budget still sees them.
+ */
+export class LlmStageError extends Error {
+  readonly usage: LlmUsage[];
+
+  constructor(message: string, usage: LlmUsage[], options?: ErrorOptions) {
+    super(message, options);
+    this.usage = usage;
+  }
+}
+
+/** The cheap check that runs before any LLM stage and must not lose Incidents; a free filter reports no usage. */
 export interface PublicationFilter {
   /** Name and version, recorded in each Incident's provenance. */
   readonly name: string;
-  filter(publications: PublicationText[]): Promise<FilterResult>;
+  filter(publications: PublicationText[]): Promise<StageResult<{ passes: boolean }>>;
 }
-
-export type FilterResult = { answers: { passes: boolean }[]; usage: LlmUsage[] };
 
 export type Classification = { reportsIncident: true } | { reportsIncident: false; discardReason: DiscardReason };
 
 /** Decides whether a Publication reports at least one concrete crime, or why not. */
 export interface PublicationClassifier {
   readonly name: string;
-  classify(publications: PublicationText[]): Promise<{ answers: Classification[]; usage: LlmUsage[] }>;
+  classify(publications: PublicationText[]): Promise<StageResult<Classification>>;
 }
 
 export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardReason | null };
@@ -53,7 +70,7 @@ export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardRea
 export interface IncidentExtractor {
   readonly name: string;
   readonly promptVersion: string;
-  extract(publications: PublicationText[]): Promise<{ answers: Extraction[]; usage: LlmUsage[] }>;
+  extract(publications: PublicationText[]): Promise<StageResult<Extraction>>;
 }
 
 /** Where the spend on models is recorded, per stage. */
@@ -71,7 +88,8 @@ export type StageSpend = { stage: SpendStage; model: string; calls: number; inpu
 export type Assessment =
   | { outcome: "filtered_out"; provenance: Provenance }
   | { outcome: "discarded"; discardReason: DiscardReason; provenance: Provenance }
-  | { outcome: "extracted"; incidents: ExtractedIncident[]; provenance: Provenance };
+  | { outcome: "extracted"; incidents: ExtractedIncident[]; provenance: Provenance }
+  | { outcome: "failed"; failure: string; provenance: Provenance };
 
 /** The Publications still waiting for the LLM stages and what came out of them. */
 export interface AssessmentRepository {

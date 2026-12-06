@@ -18,6 +18,7 @@ CREATE TABLE "publication_assessment" (
 	"publication_id" uuid PRIMARY KEY NOT NULL,
 	"outcome" text NOT NULL,
 	"discard_reason" text,
+	"failure" text,
 	"provenance" jsonb NOT NULL,
 	"assessed_at" timestamp with time zone DEFAULT now() NOT NULL
 );

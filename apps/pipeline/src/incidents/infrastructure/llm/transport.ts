@@ -1,3 +1,5 @@
+import { type CallFailure, LlmStageError, type LlmUsage, type StageResult } from "../../domain/ports.ts";
+
 /** A request to a model provider's HTTP API. */
 export type LlmRequest = { method: "GET" | "POST"; url: string; headers: Record<string, string>; body?: unknown };
 
@@ -18,8 +20,15 @@ export class LlmApiError extends Error {
   }
 }
 
-/** The model declined to answer, or ran out of tokens: its output cannot be trusted. */
-export class LlmUnusableAnswer extends Error {}
+/** The model declined to answer, or ran out of tokens: its output cannot be trusted. `usage` is what the call cost. */
+export class LlmUnusableAnswer extends Error {
+  readonly usage: LlmUsage | undefined;
+
+  constructor(message: string, usage?: LlmUsage) {
+    super(message);
+    this.usage = usage;
+  }
+}
 
 /** Sends the request and parses the JSON answer; an error status throws, so the job fails and is retried. */
 export async function callJson<T>(transport: LlmTransport, request: LlmRequest): Promise<T> {
@@ -53,7 +62,7 @@ export function fetchLlmTransport({ timeoutMs = 120_000, retries = 4 } = {}): Ll
 }
 
 /** Runs `task` over the items with at most `limit` at a time, keeping their order. */
-export async function mapConcurrently<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+async function mapConcurrently<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
   const worker = async () => {
@@ -64,6 +73,35 @@ export async function mapConcurrently<T, R>(items: T[], limit: number, task: (it
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
+}
+
+type Settled<A> = { answer: A | CallFailure; usage?: LlmUsage } | { error: unknown };
+
+/**
+ * Makes one call per item, at most `concurrency` at a time, and gathers a stage's result. An unusable
+ * answer becomes that item's failure; any other error (the provider is down, the key is wrong) waits
+ * for the other calls and then throws an `LlmStageError` carrying what they cost.
+ */
+export async function callEach<T, A>(
+  items: T[],
+  concurrency: number,
+  call: (item: T) => Promise<{ answer: A; usage: LlmUsage }>,
+): Promise<StageResult<A>> {
+  const settled = await mapConcurrently(items, concurrency, async (item): Promise<Settled<A>> => {
+    try {
+      return await call(item);
+    } catch (error) {
+      if (error instanceof LlmUnusableAnswer) return { answer: { failed: error.message }, usage: error.usage };
+      return { error };
+    }
+  });
+  const usage = settled.flatMap((s) => ("usage" in s && s.usage ? [s.usage] : []));
+  const broken = settled.find((s): s is { error: unknown } => "error" in s);
+  if (broken) {
+    const message = broken.error instanceof Error ? broken.error.message : String(broken.error);
+    throw new LlmStageError(message, usage, { cause: broken.error });
+  }
+  return { answers: settled.map((s) => (s as { answer: A | CallFailure }).answer), usage };
 }
 
 /** An API key from the environment, read when a call needs it, so commands that do not use the provider run without it. */

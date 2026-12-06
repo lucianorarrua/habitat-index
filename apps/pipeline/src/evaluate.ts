@@ -5,13 +5,14 @@ import { readGoldenSet } from "./evaluation/golden-set.ts";
 import { classifierMetrics, costOf, extractorMetrics, filterMetrics } from "./evaluation/metrics.ts";
 import {
   applyTaxonomyRules,
+  type CallFailure,
   classifierFrom,
   type Classification,
   extractorFrom,
   type ExtractedIncident,
   filterFrom,
-  type LlmUsage,
   type PublicationText,
+  type StageResult,
 } from "./incidents/index.ts";
 
 /**
@@ -38,20 +39,30 @@ const specs = (list: string) => list.split(",").map((s) => s.trim()).filter(Bool
 /** Publications per call to a stage, so batch-capable adapters get them together. */
 const CHUNK = 20;
 
-async function inChunks<A>(
+/**
+ * Runs a stage over the Publications in chunks. A Publication the model could not answer for counts as
+ * the stage's worst answer for it (`onFailure`), and the failures are reported.
+ */
+async function inChunks<A extends object>(
   publications: PublicationText[],
-  run: (chunk: PublicationText[]) => Promise<{ answers: A[]; usage: LlmUsage[] }>,
+  run: (chunk: PublicationText[]) => Promise<StageResult<A>>,
+  onFailure: A,
 ) {
   const answers: A[] = [];
-  const usage: LlmUsage[] = [];
+  const usage: StageResult<A>["usage"] = [];
+  let failures = 0;
   for (let i = 0; i < publications.length; i += CHUNK) {
     const result = await run(publications.slice(i, i + CHUNK));
-    answers.push(...result.answers);
+    for (const answer of result.answers) {
+      const failed = "failed" in answer;
+      if (failed) failures++;
+      answers.push(failed ? onFailure : (answer as Exclude<A | CallFailure, CallFailure>));
+    }
     usage.push(...result.usage);
     process.stderr.write(`  ${Math.min(i + CHUNK, publications.length)}/${publications.length}\r`);
   }
   process.stderr.write("\n");
-  return { answers, usage };
+  return { answers, usage, failures };
 }
 
 const percent = (value: number | null) => (value === null ? "—" : `${(value * 100).toFixed(1)}%`);
@@ -66,21 +77,37 @@ console.log(`Golden set: ${gold.length} Publications, ${withIncidents.length} wi
 for (const spec of specs(values.filter)) {
   console.error(`filter ${spec}`);
   const filter = filterFrom(spec);
-  const { answers, usage } = await inChunks(gold.map((g) => g.publication), (chunk) => filter.filter(chunk));
-  report.filter!.push({ spec, name: filter.name, ...filterMetrics(gold, answers), cost: costOf(usage, gold.length) });
+  const { answers, usage, failures } = await inChunks(gold.map((g) => g.publication), (chunk) => filter.filter(chunk), {
+    passes: false,
+  });
+  report.filter!.push({ spec, name: filter.name, ...filterMetrics(gold, answers), failures, cost: costOf(usage, gold.length) });
 }
 
 for (const spec of specs(values.classifier)) {
   console.error(`classifier ${spec}`);
   const classifier = classifierFrom(spec);
-  const { answers, usage } = await inChunks<Classification>(gold.map((g) => g.publication), (chunk) => classifier.classify(chunk));
-  report.classifier!.push({ spec, name: classifier.name, ...classifierMetrics(gold, answers), cost: costOf(usage, gold.length) });
+  const { answers, usage, failures } = await inChunks<Classification>(
+    gold.map((g) => g.publication),
+    (chunk) => classifier.classify(chunk),
+    { reportsIncident: false, discardReason: "other" },
+  );
+  report.classifier!.push({
+    spec,
+    name: classifier.name,
+    ...classifierMetrics(gold, answers),
+    failures,
+    cost: costOf(usage, gold.length),
+  });
 }
 
 for (const spec of specs(values.extractor)) {
   console.error(`extractor ${spec}`);
   const extractor = extractorFrom(spec);
-  const { answers, usage } = await inChunks(withIncidents.map((g) => g.publication), (chunk) => extractor.extract(chunk));
+  const { answers, usage, failures } = await inChunks(
+    withIncidents.map((g) => g.publication),
+    (chunk) => extractor.extract(chunk),
+    { incidents: [], discardReason: null },
+  );
   const extracted: ExtractedIncident[][] = answers.map((answer, i) =>
     applyTaxonomyRules(answer.incidents, withIncidents[i]!.publication.publishedOn),
   );
@@ -88,19 +115,22 @@ for (const spec of specs(values.extractor)) {
     spec,
     name: extractor.name,
     ...extractorMetrics(withIncidents, extracted),
+    failures,
     cost: costOf(usage, withIncidents.length),
   });
 }
 
-type Row = Record<string, unknown> & { spec: string; cost: ReturnType<typeof costOf> };
+type Row = Record<string, unknown> & { spec: string; failures: number; cost: ReturnType<typeof costOf> };
 const table = (title: string, rows: Row[], columns: [string, (row: Row) => string][]) => {
   if (rows.length === 0) return;
   console.log(`## ${title}\n`);
-  console.log(`| model | ${columns.map(([name]) => name).join(" | ")} | cost | per 1000 |`);
-  console.log(`|---|${columns.map(() => "---").join("|")}|---|---|`);
+  console.log(`| model | ${columns.map(([name]) => name).join(" | ")} | failed calls | cost | per 1000 |`);
+  console.log(`|---|${columns.map(() => "---").join("|")}|---|---|---|`);
   for (const row of rows) {
     const cells = columns.map(([, cell]) => cell(row));
-    console.log(`| ${row.spec} | ${cells.join(" | ")} | ${usd(row.cost.usd)} | ${usd(row.cost.usdPer1000Publications)} |`);
+    console.log(
+      `| ${row.spec} | ${cells.join(" | ")} | ${row.failures} | ${usd(row.cost.usd)} | ${usd(row.cost.usdPer1000Publications)} |`,
+    );
   }
   console.log();
 };

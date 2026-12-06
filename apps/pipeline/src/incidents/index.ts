@@ -8,8 +8,10 @@ export type {
   PublicationText,
 } from "./domain/extraction.ts";
 export { applyTaxonomyRules, DISCARD_REASONS, LOCATION_PRECISIONS } from "./domain/extraction.ts";
+export { LlmStageError } from "./domain/ports.ts";
 export type {
   AssessmentRepository,
+  CallFailure,
   Classification,
   ExportTarget,
   ExtractedIncidentRecord,
@@ -21,6 +23,7 @@ export type {
   PublicationFilter,
   SpendLedger,
   SpendStage,
+  StageResult,
   StageSpend,
 } from "./domain/ports.ts";
 export {

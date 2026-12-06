@@ -1,16 +1,25 @@
-import type {
-  Classification,
-  DiscardReason,
-  IncidentDraft,
-  IncidentExtractor,
-  LlmUsage,
-  PublicationClassifier,
-  PublicationFilter,
-  PublicationText,
+import {
+  type Classification,
+  type DiscardReason,
+  type IncidentDraft,
+  type IncidentExtractor,
+  LlmStageError,
+  type LlmUsage,
+  type PublicationClassifier,
+  type PublicationFilter,
+  type PublicationText,
 } from "../src/incidents/index.ts";
 
 /** What the fake models answer for one Publication, keyed by a word its text contains. */
-type Script = { passes?: boolean; discardReason?: DiscardReason; incidents?: Partial<IncidentDraft>[] };
+type Script = {
+  passes?: boolean;
+  discardReason?: DiscardReason;
+  incidents?: Partial<IncidentDraft>[];
+  /** The extractor's call for this Publication is paid for but its answer is unusable, for this reason. */
+  extractionFails?: string;
+  /** The provider is down when the classifier reaches this Publication: the calls before it were paid. */
+  outage?: boolean;
+};
 
 /** A draft with every field filled the way a careful extractor would, so a test only states what it is about. */
 export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
@@ -59,6 +68,8 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     name: "fake/classifier",
     async classify(publications) {
       seen.classify.push(...publications.map((p) => p.url));
+      const down = publications.findIndex((p) => scriptOf(p).outage);
+      if (down >= 0) throw new LlmStageError("provider outage", usage("fake/classifier", publications.slice(0, down)));
       const answers = publications.map((p): Classification => {
         const { discardReason, incidents } = scriptOf(p);
         if (discardReason || !incidents) return { reportsIncident: false, discardReason: discardReason ?? "not_crime" };
@@ -73,6 +84,8 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     async extract(publications) {
       seen.extract.push(...publications.map((p) => p.url));
       const answers = publications.map((p) => {
+        const { extractionFails } = scriptOf(p);
+        if (extractionFails) return { failed: extractionFails };
         const incidents = (scriptOf(p).incidents ?? []).map(draft);
         return { incidents, discardReason: incidents.length === 0 ? ("no_locatable_incident" as const) : null };
       });

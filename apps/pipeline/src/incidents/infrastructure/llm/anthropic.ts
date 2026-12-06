@@ -1,9 +1,9 @@
 import type { PublicationText } from "../../domain/extraction.ts";
-import type { LlmUsage } from "../../domain/ports.ts";
+import { type CallFailure, LlmStageError, type LlmUsage } from "../../domain/ports.ts";
 import { parseJson, type Price, priceOf, usageCost } from "./answers.ts";
 import { publicationPrompt } from "./prompts.ts";
 import { type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
-import { callJson, type LlmTransport, LlmUnusableAnswer, mapConcurrently } from "./transport.ts";
+import { callEach, callJson, type LlmTransport, LlmUnusableAnswer } from "./transport.ts";
 
 const API = "https://api.anthropic.com/v1";
 const API_VERSION = "2026-10-21";
@@ -70,27 +70,31 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
     return usageCost(model, price, input, output_tokens, discount);
   };
 
-  const answerOf = (message: Message, url: string) => {
+  /** The message's JSON answer; a refusal or a truncated answer is unusable, though still paid for. */
+  const answerOf = (message: Message, url: string, usage: LlmUsage) => {
     if (message.stop_reason === "refusal" || message.stop_reason === "max_tokens") {
-      throw new LlmUnusableAnswer(`${model} stopped with "${message.stop_reason}" on ${url}.`);
+      throw new LlmUnusableAnswer(`${model} stopped with "${message.stop_reason}" on ${url}.`, usage);
     }
     const text = message.content.find((block) => block.type === "text")?.text;
-    if (text === undefined) throw new LlmUnusableAnswer(`${model} gave no text for ${url}.`);
-    return parseJson(text);
+    if (text === undefined) throw new LlmUnusableAnswer(`${model} gave no text for ${url}.`, usage);
+    try {
+      return parseJson(text);
+    } catch {
+      throw new LlmUnusableAnswer(`${model} answered invalid JSON on ${url}.`, usage);
+    }
   };
 
-  const oneByOne: StructuredCall = async (publications, task) => {
-    const results = await mapConcurrently(publications, concurrency, async (publication) => {
+  const oneByOne: StructuredCall = (publications, task) =>
+    callEach(publications, concurrency, async (publication) => {
       const message = await callJson<Message>(transport, {
         method: "POST",
         url: `${API}/messages`,
         headers: headers(),
         body: params(publication, task),
       });
-      return { answer: answerOf(message, publication.url), usage: usageOf(message, 1) };
+      const usage = usageOf(message, 1);
+      return { answer: answerOf(message, publication.url, usage), usage };
     });
-    return { answers: results.map((r) => r.answer), usage: results.map((r) => r.usage) };
-  };
 
   const batched: StructuredCall = async (publications, task) => {
     let current = await callJson<Batch>(transport, {
@@ -114,14 +118,25 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
       const { custom_id, result } = JSON.parse(line) as BatchResult;
       results.set(custom_id, result);
     }
-    const answers = publications.map((publication, i) => {
+    const usage: LlmUsage[] = [];
+    const answers = publications.map((publication, i): Record<string, unknown> | CallFailure => {
       const result = results.get(`p${i}`);
-      if (result?.type !== "succeeded") {
-        throw new LlmUnusableAnswer(`Batch ${current.id} did not succeed for ${publication.url}: ${result?.type ?? "missing"}.`);
+      if (result?.type !== "succeeded") return { failed: "" };
+      const cost = usageOf(result.message, 0.5);
+      usage.push(cost);
+      try {
+        return answerOf(result.message, publication.url, cost);
+      } catch (error) {
+        if (error instanceof LlmUnusableAnswer) return { failed: error.message };
+        throw error;
       }
-      return { answer: answerOf(result.message, publication.url), usage: usageOf(result.message, 0.5) };
     });
-    return { answers: answers.map((a) => a.answer), usage: answers.map((a) => a.usage) };
+    // A request that errored or expired in the batch may succeed on a retry: the run fails, keeping what it cost.
+    const lost = publications.filter((_, i) => results.get(`p${i}`)?.type !== "succeeded");
+    if (lost.length > 0) {
+      throw new LlmStageError(`Batch ${current.id} did not succeed for ${lost.map((p) => p.url).join(", ")}.`, usage);
+    }
+    return { answers, usage };
   };
 
   return structuredStages(`anthropic/${model}${batch ? "+batch" : ""}`, batch ? batched : oneByOne);

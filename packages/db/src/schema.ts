@@ -130,10 +130,12 @@ export const publicationAssessments = pgTable("publication_assessment", {
   publicationId: uuid("publication_id")
     .primaryKey()
     .references(() => publications.id, { onDelete: "cascade" }),
-  /** filtered_out, discarded or extracted. */
+  /** filtered_out, discarded, extracted or failed. */
   outcome: text("outcome").notNull(),
   /** Taxonomy v1's discard reason, when discarded. */
   discardReason: text("discard_reason"),
+  /** Why the model gave no usable answer, when failed; such a Publication is reprocessed by hand. */
+  failure: text("failure"),
   provenance: jsonb("provenance").$type<Record<string, string>>().notNull(),
   assessedAt: timestamp("assessed_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 });

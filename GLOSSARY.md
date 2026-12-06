@@ -19,6 +19,7 @@ _Avoid_: Barrio, cluster, región
 
 **Barrio**:
 División territorial oficial o popular del **Núcleo urbano**; es referencia visual y nivel posible de **Precisión de ubicación**, nunca unidad de cálculo.
+_Code_: neighborhood
 
 **Celda no residencial**:
 **Celda** sin viviendas según el censo (parques, río, zonas industriales); se muestra pero no participa del **Índice de habitabilidad**.

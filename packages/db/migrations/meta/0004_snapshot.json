@@ -1,5 +1,5 @@
 {
-  "id": "cd3e320d-7683-49c9-be6a-6cfe2d5a69b9",
+  "id": "bd3cd30f-c418-4b9c-a6b7-44e48985f152",
   "prevId": "d40c88c6-7907-4bd2-96eb-27c19cf0a950",
   "version": "7",
   "dialect": "postgresql",
@@ -359,6 +359,12 @@
         },
         "discard_reason": {
           "name": "discard_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
           "type": "text",
           "primaryKey": false,
           "notNull": false
