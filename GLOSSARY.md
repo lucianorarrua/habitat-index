@@ -73,9 +73,11 @@ _Code_: Incident
 
 **Hecho pendiente de revisión**:
 **Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado o ubicación no resuelta. Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
+_Code_: status `pending_review`
 
 **Precisión de ubicación**:
 Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**.
+_Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`)
 
 **Tipo de delito**:
 Categoría de una taxonomía cerrada, inspirada en la del SNIC, a la que pertenece cada **Hecho**.

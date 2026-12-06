@@ -6,6 +6,16 @@ import type { FeedState, PublicationQueue } from "./sources/index.ts";
 /** Each pipeline stage is a pg-boss queue. */
 export const SCAN_FEED = "scan-feed";
 export const STORE_PUBLICATION = "store-publication";
+export const ASSESS_PUBLICATION = "assess-publication";
+/** Sweeps the Publications still unassessed: those deferred by the budget or whose job gave up. */
+export const ASSESS_PENDING = "assess-pending";
+
+type AssessPublicationJob = { url: string };
+
+/** Hourly, at minute 20: cheap when there is nothing to do, and it picks up deferred Publications the day budget returns. */
+const ASSESS_PENDING_CRON = "20 * * * *";
+/** Publications assessed per batch, so a provider with a batch API gets them together. */
+const ASSESS_BATCH = 20;
 
 type ScanFeedJob = { feedUrl: string };
 
@@ -20,7 +30,13 @@ const scheduleKey = (feedUrl: string) => createHash("sha256").update(feedUrl).di
  * running and one waiting, so a long ID walk never overlaps the next tick of its cron reading the
  * same mark, and a request for a feed that already has a scan waiting is dropped.
  */
-const QUEUE_POLICIES: Record<string, QueuePolicy> = { [SCAN_FEED]: "stately", [STORE_PUBLICATION]: "standard" };
+const QUEUE_POLICIES: Record<string, QueuePolicy> = {
+  [SCAN_FEED]: "stately",
+  [STORE_PUBLICATION]: "standard",
+  [ASSESS_PUBLICATION]: "standard",
+  // One sweep at a time: two would pick the same Publications.
+  [ASSESS_PENDING]: "singleton",
+};
 
 /**
  * Creates the stage queues that do not exist yet. pg-boss cannot change a queue's policy, so a queue
@@ -47,7 +63,9 @@ export function pgBossPublicationQueue(boss: PgBoss): PublicationQueue {
 
 export type Stages = {
   scanFeed: (feedUrl: string) => Promise<unknown>;
-  storePublication: (lead: PublicationLead) => Promise<unknown>;
+  storePublication: (lead: PublicationLead) => Promise<{ stored: boolean; url: string }>;
+  assessPublications: (urls: string[]) => Promise<unknown>;
+  assessPending: () => Promise<unknown>;
 };
 
 /** Runs each stage's use case for the jobs of its queue. */
@@ -58,8 +76,23 @@ export async function startWorkers(boss: PgBoss, stages: Stages) {
     for (const { data } of jobs) await stages.scanFeed(data.feedUrl);
   });
   await boss.work<PublicationLead>(STORE_PUBLICATION, async (jobs) => {
-    for (const { data } of jobs) await stages.storePublication(data);
+    for (const { data } of jobs) {
+      const { stored, url } = await stages.storePublication(data);
+      if (stored) await boss.send(ASSESS_PUBLICATION, { url } satisfies AssessPublicationJob);
+    }
   });
+  await boss.work<AssessPublicationJob>(ASSESS_PUBLICATION, { batchSize: ASSESS_BATCH }, async (jobs) => {
+    await stages.assessPublications(jobs.map(({ data }) => data.url));
+  });
+  await boss.work(ASSESS_PENDING, async () => {
+    await stages.assessPending();
+  });
+}
+
+/** Makes pg-boss's cron sweep the unassessed Publications every hour. */
+export async function scheduleAssessmentSweep(boss: PgBoss) {
+  await prepareQueues(boss);
+  await boss.schedule(ASSESS_PENDING, ASSESS_PENDING_CRON, {}, { tz: TIME_ZONE });
 }
 
 /** Asks for a scan of a feed now: the same job its cron sends. Returns `null` when the feed already has a scan waiting. */

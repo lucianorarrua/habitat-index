@@ -1,0 +1,101 @@
+import type {
+  Classification,
+  DiscardReason,
+  IncidentDraft,
+  IncidentExtractor,
+  LlmUsage,
+  PublicationClassifier,
+  PublicationFilter,
+  PublicationText,
+} from "../src/incidents/index.ts";
+
+/** What the fake models answer for one Publication, keyed by a word its text contains. */
+type Script = { passes?: boolean; discardReason?: DiscardReason; incidents?: Partial<IncidentDraft>[] };
+
+/** A draft with every field filled the way a careful extractor would, so a test only states what it is about. */
+export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
+  return {
+    crimeType: "robo_con_arma",
+    occurredOn: null,
+    daysBeforePublication: 0,
+    dateApproximate: false,
+    locationText: "Bv. Gálvez y Rivadavia",
+    localityHint: "Santa Fe",
+    neighborhood: "Candioti",
+    locationPrecision: "intersection",
+    title: "Robo a mano armada en un kiosco",
+    vehicle: null,
+    gunshotWound: false,
+    domestic: false,
+    drugSalePoint: false,
+    unconfirmedCause: false,
+    ...overrides,
+  };
+}
+
+/**
+ * Fake LLM stages: each Publication gets the answers scripted for the first key its text contains (ignoring case);
+ * unscripted Publications pass the filter and report no crime. Every model call costs `costPerCall`
+ * USD, and the Publications each stage saw are recorded.
+ */
+export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) {
+  const scripts = new Map<string, Script>();
+  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[] };
+  let cost = costPerCall;
+
+  const scriptOf = (publication: PublicationText) =>
+    [...scripts].find(([key]) => publication.text.toLowerCase().includes(key.toLowerCase()))?.[1] ?? {};
+  const usage = (model: string, publications: PublicationText[]): LlmUsage[] =>
+    publications.map(() => ({ model, inputTokens: 1000, outputTokens: 100, costUsd: cost }));
+
+  const filter: PublicationFilter = {
+    name: "fake-filter",
+    async filter(publications) {
+      seen.filter.push(...publications.map((p) => p.url));
+      return { answers: publications.map((p) => ({ passes: scriptOf(p).passes ?? true })), usage: [] };
+    },
+  };
+  const classifier: PublicationClassifier = {
+    name: "fake/classifier",
+    async classify(publications) {
+      seen.classify.push(...publications.map((p) => p.url));
+      const answers = publications.map((p): Classification => {
+        const { discardReason, incidents } = scriptOf(p);
+        if (discardReason || !incidents) return { reportsIncident: false, discardReason: discardReason ?? "not_crime" };
+        return { reportsIncident: true };
+      });
+      return { answers, usage: usage("fake/classifier", publications) };
+    },
+  };
+  const extractor: IncidentExtractor = {
+    name: "fake/extractor",
+    promptVersion: "test-v1",
+    async extract(publications) {
+      seen.extract.push(...publications.map((p) => p.url));
+      const answers = publications.map((p) => {
+        const incidents = (scriptOf(p).incidents ?? []).map(draft);
+        return { incidents, discardReason: incidents.length === 0 ? ("no_locatable_incident" as const) : null };
+      });
+      return { answers, usage: usage("fake/extractor", publications) };
+    },
+  };
+
+  return {
+    stages: { filter, classifier, extractor },
+    seen,
+    script(key: string, script: Script) {
+      scripts.set(key, script);
+    },
+    /** Changes what each later model call costs. */
+    costEachCall(usd: number) {
+      cost = usd;
+    },
+    reset() {
+      scripts.clear();
+      cost = costPerCall;
+      for (const list of Object.values(seen)) list.length = 0;
+    },
+  };
+}
+
+export type FakeLlm = ReturnType<typeof fakeLlm>;

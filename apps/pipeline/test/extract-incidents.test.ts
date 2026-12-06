@@ -1,0 +1,280 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { fakeHttp, rss } from "./fake-http.ts";
+import { fakeLlm } from "./fake-llm.ts";
+import { usePipeline } from "./harness.ts";
+
+const llm = fakeLlm();
+const pipeline = usePipeline({ llm: llm.stages });
+
+const BASE = "https://www.airedesantafe.com.ar/policiales";
+
+/** Stores a Publication from Aire whose body is `body`, published at noon in Santa Fe on `day`. */
+async function publish(slug: string, body: string, day = "2026-12-01") {
+  const url = `${BASE}/${slug}`;
+  await pipeline.storePublication({
+    url,
+    sourceSlug: "aire",
+    title: slug,
+    publishedAt: `${day}T15:00:00.000Z`,
+    content: `<!doctype html><html><head><title>${slug}</title></head><body><article><h1>${slug}</h1><p>${body}</p></article></body></html>`,
+  });
+  return url;
+}
+
+beforeEach(async () => {
+  llm.reset();
+  await pipeline.loadSources([{ slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] }]);
+});
+
+describe("extract the Incidents a Publication supports", () => {
+  it("a Publication with several crimes yields several Incidents, and one that is not a crime yields none", async () => {
+    llm.script("tres entraderas", {
+      incidents: [
+        { crimeType: "entradera", locationText: "Javier de la Rosa al 400", locationPrecision: "address" },
+        { crimeType: "entradera", locationText: "Regimiento 12 al 1500", locationPrecision: "address" },
+        { crimeType: "entradera", locationText: "barrio Guadalupe", locationPrecision: "neighborhood" },
+      ],
+    });
+    llm.script("muestra de arte", { discardReason: "not_crime" });
+    const gang = await publish("banda-guadalupe", "Una banda hizo tres entraderas en Guadalupe.");
+    const art = await publish("muestra", "Inauguran una muestra de arte en el Rosedal.");
+
+    const result = await pipeline.assessPublications([gang, art]);
+
+    expect(result).toEqual({
+      assessed: [
+        { url: gang, outcome: "extracted", incidents: 3 },
+        { url: art, outcome: "discarded", discardReason: "not_crime" },
+      ],
+      deferred: [],
+    });
+    const incidents = await pipeline.extractedIncidents();
+    expect(incidents.map((i) => [i.crimeType, i.locationText, i.publicationUrls])).toEqual(
+      expect.arrayContaining([
+        ["entradera", "Javier de la Rosa al 400", [gang]],
+        ["entradera", "Regimiento 12 al 1500", [gang]],
+        ["entradera", "barrio Guadalupe", [gang]],
+      ]),
+    );
+    expect(incidents).toHaveLength(3);
+  });
+
+  it("a Publication the filter drops never reaches a model", async () => {
+    llm.script("pronóstico", { passes: false });
+    const weather = await publish("lluvias", "El pronóstico anuncia lluvias para el fin de semana.");
+
+    const result = await pipeline.assessPublications([weather]);
+
+    expect(result.assessed).toEqual([{ url: weather, outcome: "filtered_out" }]);
+    expect(llm.seen.classify).toEqual([]);
+    expect(llm.seen.extract).toEqual([]);
+  });
+
+  it("a crime type outside taxonomy v1 is stored as otro, pending review", async () => {
+    llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio" }] });
+    const scam = await publish("estafa", "Una estafa a una jubilada en Candioti.");
+
+    await pipeline.assessPublications([scam]);
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([
+      { crimeType: "otro", status: "pending_review", reviewReason: "other_type" },
+    ]);
+  });
+
+  it("applies taxonomy v1's rules: bullet wounds, búnkers, domestic exclusion by type and unconfirmed deaths", async () => {
+    llm.script("le dispararon", { incidents: [{ crimeType: "robo_con_arma", gunshotWound: true, locationText: "robo" }] });
+    llm.script("derribaron", { incidents: [{ crimeType: "otro", drugSalePoint: true, locationText: "búnker" }] });
+    llm.script("expareja", {
+      incidents: [
+        { crimeType: "lesiones", domestic: true, locationText: "golpes" },
+        { crimeType: "secuestro", domestic: true, locationText: "privación" },
+      ],
+    });
+    llm.script("hallaron muerta", { incidents: [{ crimeType: "homicidio", unconfirmedCause: true, locationText: "muerte" }] });
+    const urls = [
+      await publish("robo-baleado", "Le dispararon a un repartidor para robarle la moto."),
+      await publish("bunker", "Derribaron un búnker en barrio Santa Rosa de Lima."),
+      await publish("expareja", "Golpeó a su expareja y la mantuvo encerrada."),
+      await publish("muerta", "Hallaron muerta a una mujer en su casa."),
+    ];
+
+    await pipeline.assessPublications(urls);
+
+    const incidents = await pipeline.extractedIncidents();
+    expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.crimeType, i.status, i.reviewReason]]))).toEqual({
+      robo: ["herido_arma_fuego", "confirmed", null],
+      búnker: ["venta_estupefacientes", "confirmed", null],
+      privación: ["secuestro", "confirmed", null],
+      muerte: ["homicidio", "pending_review", "unconfirmed_cause"],
+    });
+  });
+
+  it("a Publication whose only crimes the taxonomy excludes is discarded", async () => {
+    llm.script("su pareja", { incidents: [{ crimeType: "amenazas", domestic: true }] });
+    const threats = await publish("amenazas", "Amenazó a su pareja con un cuchillo.");
+
+    const result = await pipeline.assessPublications([threats]);
+
+    expect(result.assessed).toEqual([{ url: threats, outcome: "discarded", discardReason: "excluded_by_taxonomy" }]);
+    expect(await pipeline.extractedIncidents()).toEqual([]);
+  });
+
+  it("resolves relative dates against the Publication's day and, without a date, uses that day marked approximate", async () => {
+    llm.script("anoche", {
+      incidents: [
+        { locationText: "anoche", occurredOn: null, daysBeforePublication: 1 },
+        { locationText: "el martes", occurredOn: "2026-11-24", daysBeforePublication: null },
+        { locationText: "sin fecha", occurredOn: null, daysBeforePublication: null },
+        { locationText: "fecha futura", occurredOn: "2026-12-25", daysBeforePublication: null },
+      ],
+    });
+    // 23:30 in Santa Fe on November 30 is already December 1 in UTC: the Publication's day is Santa Fe's.
+    const url = `${BASE}/anoche`;
+    await pipeline.storePublication({
+      url,
+      sourceSlug: "aire",
+      publishedAt: "2026-12-01T02:30:00.000Z",
+      content: "<article><p>Anoche robaron en Candioti, y el martes también.</p></article>",
+    });
+
+    await pipeline.assessPublications([url]);
+
+    const incidents = await pipeline.extractedIncidents();
+    expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.occurredOn, i.occurredOnApproximate]]))).toEqual({
+      anoche: ["2026-11-29", false],
+      "el martes": ["2026-11-24", false],
+      "sin fecha": ["2026-11-30", true],
+      "fecha futura": ["2026-11-30", true],
+    });
+  });
+
+  it("keeps each Incident's place, neutral title, vehicle and provenance", async () => {
+    llm.script("motochorros", {
+      incidents: [
+        {
+          crimeType: "robo_vehiculo",
+          vehicle: "motorcycle",
+          title: "Le robaron la moto a un joven de 19 años en Guadalupe",
+          locationText: "Javier de la Rosa y Regimiento 12",
+          localityHint: "Santa Fe",
+          neighborhood: "Guadalupe",
+          locationPrecision: "intersection",
+        },
+      ],
+    });
+    const url = await publish("moto", "Motochorros le robaron la moto en Guadalupe.");
+
+    await pipeline.assessPublications([url]);
+
+    expect(await pipeline.extractedIncidents()).toEqual([
+      {
+        id: expect.any(String),
+        crimeType: "robo_vehiculo",
+        occurredOn: "2026-12-01",
+        occurredOnApproximate: false,
+        locationText: "Javier de la Rosa y Regimiento 12",
+        localityHint: "Santa Fe",
+        neighborhood: "Guadalupe",
+        locationPrecision: "intersection",
+        title: "Le robaron la moto a un joven en Guadalupe",
+        vehicle: "motorcycle",
+        status: "confirmed",
+        reviewReason: null,
+        provenance: { filter: "fake-filter", classifier: "fake/classifier", extractor: "fake/extractor", promptVersion: "test-v1" },
+        publicationUrls: [url],
+      },
+    ]);
+  });
+
+  it("assessing a Publication again changes nothing and calls no model", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    const url = await publish("arrebato", "Un arrebato en el centro.");
+    await pipeline.assessPublications([url]);
+    llm.reset();
+
+    const again = await pipeline.assessPublications([url]);
+
+    expect(again).toEqual({ assessed: [], deferred: [] });
+    expect(llm.seen.filter).toEqual([]);
+    expect(await pipeline.extractedIncidents()).toHaveLength(1);
+  });
+
+});
+
+describe("spend on models", () => {
+  it("records what each stage spent, per model", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    llm.script("muestra", { discardReason: "not_crime" });
+    const theft = await publish("arrebato", "Un arrebato en el centro.");
+    const art = await publish("muestra", "Una muestra en el Rosedal.");
+
+    await pipeline.assessPublications([theft, art]);
+
+    expect(await pipeline.spendByStage()).toEqual([
+      { stage: "classify", model: "fake/classifier", calls: 2, inputTokens: 2000, outputTokens: 200, costUsd: 0.002 },
+      { stage: "extract", model: "fake/extractor", calls: 1, inputTokens: 1000, outputTokens: 100, costUsd: 0.001 },
+    ]);
+  });
+
+  it("stops at the monthly ceiling of 20 USD: what still needs a model waits, untouched, for next month", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    llm.costEachCall(20);
+    const first = await publish("arrebato-1", "Un arrebato en el centro.");
+    const second = await publish("arrebato-2", "Otro arrebato en el centro.");
+
+    // Classifying the first one spends the whole month's budget, so its extraction waits.
+    const result = await pipeline.assessPublications([first]);
+    const later = await pipeline.assessPublications([second]);
+
+    expect(result).toEqual({ assessed: [], deferred: [first] });
+    expect(later).toEqual({ assessed: [], deferred: [second] });
+    expect(llm.seen.extract).toEqual([]);
+    expect(llm.seen.classify).toEqual([first]);
+    expect(await pipeline.extractedIncidents()).toEqual([]);
+  });
+});
+
+describe("the monthly ceiling resets with the month", () => {
+  const llm = fakeLlm();
+  let today = new Date("2026-12-15T12:00:00Z");
+  const pipeline = usePipeline({ llm: llm.stages, now: () => today });
+
+  it("deferred Publications are assessed once a new month starts", async () => {
+    await pipeline.loadSources([{ slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] }]);
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    llm.costEachCall(25);
+    await pipeline.storePublication({ url: `${BASE}/a`, sourceSlug: "aire", content: "<p>Un arrebato.</p>" });
+    await pipeline.storePublication({ url: `${BASE}/b`, sourceSlug: "aire", content: "<p>Otro arrebato.</p>" });
+    expect((await pipeline.assessPending()).deferred).toHaveLength(2);
+
+    today = new Date("2027-01-02T12:00:00Z");
+    llm.costEachCall(0.001);
+    const nextMonth = await pipeline.assessPending();
+
+    expect(nextMonth.assessed.map((a) => a.outcome)).toEqual(["extracted", "extracted"]);
+  });
+});
+
+describe("the assessment stage in the job pipeline", () => {
+  const http = fakeHttp();
+  const llm = fakeLlm();
+  const pipeline = usePipeline({ http: http.client, llm: llm.stages });
+
+  it("each Publication a scan stores is assessed by its own job", async () => {
+    const feed = `${BASE}/rss.xml`;
+    const note = { url: `${BASE}/balacera-n1`, title: "Balacera en Barranquitas", publishedAt: "2026-12-02T10:00:00.000Z" };
+    http.serve(feed, rss([note]));
+    http.serve(note.url, "<article><p>Una balacera contra un frente en Barranquitas.</p></article>");
+    llm.script("balacera", { incidents: [{ crimeType: "balacera_sin_heridos", locationText: "Barranquitas" }] });
+    await pipeline.loadSources([
+      { slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [{ kind: "rss", url: feed, schedule: "0 * * * *" }] },
+    ]);
+
+    await pipeline.scanFeed(feed);
+    await pipeline.drainJobs();
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([
+      { crimeType: "balacera_sin_heridos", locationText: "Barranquitas", publicationUrls: [note.url] },
+    ]);
+  });
+});

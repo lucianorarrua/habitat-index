@@ -1,0 +1,116 @@
+import { CRIME_TYPE_CODES, CRIME_TYPES } from "@habitat/shared";
+import { DISCARD_REASONS, LOCATION_PRECISIONS, type PublicationText, VEHICLES } from "../../domain/extraction.ts";
+
+/**
+ * Version of the prompts and schemas below, recorded in each Incident's provenance. Bump it whenever
+ * their wording or shape changes, so Incidents can be reprocessed selectively.
+ */
+export const PROMPT_VERSION = "extract-v1";
+
+const TAXONOMY = CRIME_TYPE_CODES.map((code) => `- ${code}: ${CRIME_TYPES[code].label}`).join("\n");
+
+export const CONTEXT = `You read local crime news from Gran Santa Fe, Argentina (Santa Fe city, Santo Tomé and nearby towns), written in Rioplatense Spanish.
+An Incident (Hecho) is one concrete crime that happened at a given time and place.
+
+Crime types (taxonomy v1; use only these codes):
+${TAXONOMY}
+
+Local slang: "entradera" is a robbery in an occupied home; "escruche" a burglary of an empty one; "motochorros" robbers on a motorcycle; "arrebato" a snatch theft; "búnker" or "kiosco narco" a drug sale point; "balacera" shots fired; "faca" a knife; "tiratiros" a shooter.
+
+Not Incidents, even when they are crimes: road accidents and negligent homicides or injuries; suicides; phone or online scams and other digital crimes with no relevant physical place; crimes against honor, public administration, public trust or the economic order; possession of weapons or drugs found at a checkpoint (unless it reveals another type above); and lesions, threats or sexual abuse between relatives, people living together, partners or former partners.`;
+
+/** Each discard reason, explained for a model; decision models get them as the options of a choice. */
+export const DISCARD_REASON_GUIDE: Record<(typeof DISCARD_REASONS)[number], string> = {
+  not_crime: "Not about a crime (includes deaths already ruled an accident or a suicide, missing people found, fires with no sign of arson).",
+  aggregate: "Talks about several crimes with no date or place of their own.",
+  statistics: "Crime figures or reports.",
+  opinion: "An opinion piece or column.",
+  no_locatable_incident: "Trials, arrests or hearings whose original crime cannot be dated and placed.",
+  road_accident: "A traffic accident.",
+  excluded_by_taxonomy: "A crime the taxonomy excludes (see the list of what is not an Incident).",
+  other: "Any other reason.",
+};
+
+/** The yes/no question the decision models answer as a filter. */
+export const FILTER_QUESTION =
+  "Might this news item report at least one concrete crime that happened at an identifiable time and place?";
+
+/** The option of the classification choice that means the Publication reports an Incident. */
+export const REPORTS_INCIDENT_OPTION = "Reports at least one Incident: a concrete crime of the taxonomy with its own date and place.";
+
+const DISCARD_GUIDE = `Discard reasons:\n${Object.entries(DISCARD_REASON_GUIDE)
+  .map(([reason, meaning]) => `- ${reason}: ${meaning}`)
+  .join("\n")}`;
+
+export const FILTER_SYSTEM = `${CONTEXT}
+
+Decide whether the news item might report at least one concrete crime that happened at an identifiable time and place. When in doubt, answer true: a later step makes the final decision, and missing an Incident is much worse than a false alarm.`;
+
+export const CLASSIFIER_SYSTEM = `${CONTEXT}
+
+Decide whether the news item reports at least one Incident. When it does not, give the reason.
+
+${DISCARD_GUIDE}`;
+
+export const EXTRACTOR_SYSTEM = `${CONTEXT}
+
+List every Incident the news item reports. One item can report several (for example, three home robberies by one gang): each one with its own date and place is a separate Incident. Something mentioned with neither a date nor a place is not an Incident. A drug raid with addresses per property gives one Incident per property; with only neighborhoods, one per neighborhood.
+
+For each Incident:
+- crimeType: the taxonomy code. A person wounded by a bullet is always herido_arma_fuego, even in a robbery. A drug sale point revealed by a raid or a demolition is venta_estupefacientes. Use otro only when nothing fits.
+- Dates: give occurredOn (YYYY-MM-DD) only when the text states the date or a weekday you can resolve against the publication date; otherwise give daysBeforePublication for relative dates ("hoy" 0, "anoche" or "ayer" 1, "el sábado" counted back from the publication date). Leave both null when there is no date. Set dateApproximate when the date is vague ("el fin de semana", "días atrás").
+- locationText: the place as the text words it (street and number, intersection, street, neighborhood or landmark). localityHint: the town (Santa Fe, Santo Tomé, Recreo...). neighborhood: the barrio, when named.
+- locationPrecision: address (street and number), intersection, street, neighborhood (a barrio or a landmark with no street) or none.
+- title: a short neutral title in Spanish, with no names, nicknames or ages of the people involved.
+- vehicle: car or motorcycle for robo_vehiculo; null otherwise.
+- gunshotWound: someone was wounded by a bullet.
+- domestic: the crime happened between relatives, people living together, partners or former partners.
+- drugSalePoint: it is a drug sale point (búnker) revealed by a raid or a demolition.
+- unconfirmedCause: a death whose cause is not confirmed yet ("hallaron muerta", "cayó de un techo"), even if the text gives no sign of a crime; use the most likely crime type.
+
+When there is no Incident, return an empty list and the discard reason; otherwise discardReason is null.
+
+${DISCARD_GUIDE}`;
+
+/** The user turn: the publication date first, so relative dates resolve against it. */
+export const publicationPrompt = ({ url, publishedOn, text }: PublicationText) =>
+  `Publication date: ${publishedOn}\nURL: ${url}\n\n${text}`;
+
+const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
+const object = (properties: Record<string, unknown>) => ({
+  type: "object",
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+});
+
+export const FILTER_SCHEMA = object({ mightReportCrime: { type: "boolean" } });
+
+export const CLASSIFIER_SCHEMA = object({
+  reportsIncident: { type: "boolean" },
+  discardReason: nullable({ type: "string", enum: [...DISCARD_REASONS] }),
+});
+
+/** The type is an enum of taxonomy v1's codes, so a model with structured outputs cannot answer anything else. */
+export const EXTRACTOR_SCHEMA = object({
+  discardReason: nullable({ type: "string", enum: [...DISCARD_REASONS] }),
+  incidents: {
+    type: "array",
+    items: object({
+      crimeType: { type: "string", enum: [...CRIME_TYPE_CODES] },
+      occurredOn: nullable({ type: "string", format: "date" }),
+      daysBeforePublication: nullable({ type: "integer" }),
+      dateApproximate: { type: "boolean" },
+      locationText: nullable({ type: "string" }),
+      localityHint: nullable({ type: "string" }),
+      neighborhood: nullable({ type: "string" }),
+      locationPrecision: { type: "string", enum: [...LOCATION_PRECISIONS] },
+      title: { type: "string" },
+      vehicle: nullable({ type: "string", enum: [...VEHICLES] }),
+      gunshotWound: { type: "boolean" },
+      domestic: { type: "boolean" },
+      drugSalePoint: { type: "boolean" },
+      unconfirmedCause: { type: "boolean" },
+    }),
+  },
+});

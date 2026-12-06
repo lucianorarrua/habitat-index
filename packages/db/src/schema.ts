@@ -1,6 +1,21 @@
 import { CRIME_TYPE_CODES } from "@habitat/shared";
 import { sql } from "drizzle-orm";
-import { check, customType, date, geometry, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  customType,
+  date,
+  geometry,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** SQL list of the taxonomy codes, derived from @habitat/shared so the CHECK never drifts from it by hand. */
 const crimeTypeCodes = sql.raw(CRIME_TYPE_CODES.map((code) => `'${code}'`).join(", "));
@@ -26,12 +41,32 @@ export const incidents = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     crimeType: text("crime_type").notNull(),
     occurredOn: date("occurred_on").notNull(),
-    location: geometry("location", { type: "point", mode: "tuple", srid: 4326 }).notNull(),
+    /** Null until the Incident is geocoded. */
+    location: geometry("location", { type: "point", mode: "tuple", srid: 4326 }),
+    occurredOnApproximate: boolean("occurred_on_approximate").notNull().default(false),
+    /** The place as the Publication words it. */
+    locationText: text("location_text"),
+    /** The locality the Publication names, a hint for the geocoder. */
+    localityHint: text("locality_hint"),
+    neighborhood: text("neighborhood"),
+    /** address, intersection, street, neighborhood or none. */
+    locationPrecision: text("location_precision"),
+    /** Neutral title: no names, nicknames or ages. */
+    title: text("title"),
+    /** car or motorcycle, for robo_vehiculo only. */
+    vehicle: text("vehicle"),
+    /** confirmed or pending_review. */
+    status: text("status").notNull().default("confirmed"),
+    /** Why it is pending review: other_type or unconfirmed_cause. */
+    reviewReason: text("review_reason"),
+    /** What produced it: filter, classifier, extractor and prompt version. */
+    provenance: jsonb("provenance").$type<Record<string, string>>(),
   },
   (t) => [
     index("incident_location_idx").using("gist", t.location),
     // Changing the taxonomy codes changes this constraint: regenerate the migration with `pnpm -F @habitat/db generate`.
     check("incident_crime_type_check", sql`${t.crimeType} IN (${crimeTypeCodes})`),
+    check("incident_status_check", sql`${t.status} IN ('confirmed', 'pending_review')`),
   ],
 );
 
@@ -74,4 +109,47 @@ export const publications = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },
   (t) => [index("publication_discovered_url_idx").on(t.discoveredUrl)],
+);
+
+/** The Publications that support each Incident. */
+export const incidentPublications = pgTable(
+  "incident_publication",
+  {
+    incidentId: uuid("incident_id")
+      .notNull()
+      .references(() => incidents.id, { onDelete: "cascade" }),
+    publicationId: uuid("publication_id")
+      .notNull()
+      .references(() => publications.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.incidentId, t.publicationId] }), index("incident_publication_publication_idx").on(t.publicationId)],
+);
+
+/** How the LLM stages ended for a Publication; a Publication without a row is still waiting for them. */
+export const publicationAssessments = pgTable("publication_assessment", {
+  publicationId: uuid("publication_id")
+    .primaryKey()
+    .references(() => publications.id, { onDelete: "cascade" }),
+  /** filtered_out, discarded or extracted. */
+  outcome: text("outcome").notNull(),
+  /** Taxonomy v1's discard reason, when discarded. */
+  discardReason: text("discard_reason"),
+  provenance: jsonb("provenance").$type<Record<string, string>>().notNull(),
+  assessedAt: timestamp("assessed_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+});
+
+/** Every model call's spend, by pipeline stage. */
+export const llmSpend = pgTable(
+  "llm_spend",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** filter, classify or extract. */
+    stage: text("stage").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+    spentAt: timestamp("spent_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  },
+  (t) => [index("llm_spend_spent_at_idx").on(t.spentAt)],
 );

@@ -4,23 +4,24 @@ import { canonicalUrlIn, normalizeUrl, type PublicationLead } from "../domain/pu
 /**
  * Stores a Publication raw, keyed by its normalized canonical URL: the one its page declares, or the
  * one it was fetched from. Idempotent: a Publication already stored, under its key or under the URL a
- * feed listed it with, is neither fetched nor stored again.
+ * feed listed it with, is neither fetched nor stored again. Returns the Publication's key.
  */
 export const storePublication =
   (repo: PublicationRepository, fetcher: PageFetcher) =>
-  async ({ url, sourceSlug, title, publishedAt, content }: PublicationLead): Promise<{ stored: boolean }> => {
+  async ({ url, sourceSlug, title, publishedAt, content }: PublicationLead): Promise<{ stored: boolean; url: string }> => {
     const discoveredUrl = normalizeUrl(url);
-    if (await repo.isKnown(discoveredUrl)) return { stored: false };
+    if (await repo.isKnown(discoveredUrl)) return { stored: false, url: discoveredUrl };
     const page = content === undefined ? await fetcher.fetch(url) : { url, content };
+    const key = normalizeUrl(canonicalUrlIn(page.content, page.url) ?? page.url);
     const stored = await repo.save({
-      url: normalizeUrl(canonicalUrlIn(page.content, page.url) ?? page.url),
+      url: key,
       discoveredUrl,
       sourceSlug,
       title: title ?? null,
       publishedAt: publishedAt ?? null,
       content: page.content,
     });
-    return { stored };
+    return { stored, url: key };
   };
 
 export const listPublications = (repo: PublicationRepository) => () => repo.list();
