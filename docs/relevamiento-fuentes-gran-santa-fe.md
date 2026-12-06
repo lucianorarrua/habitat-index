@@ -4,6 +4,8 @@ Relevamiento de las **Fuentes** que la plataforma puede monitorear para obtener 
 
 Recordatorios del MVP: habrá un adaptador RSS genérico y uno de sitemap genérico, y los scrapers a medida quedan para cuando ninguno de los dos sirva. El backfill objetivo es de 24 meses (desde 2024-12). Una misma **Fuente** puede exponer varios feeds (por ejemplo, Aire tiene un feed de policiales y otro de Santa Fe). El adaptador tiene que aceptar N URLs por Fuente y deduplicar **Publicaciones** por URL.
 
+El pipeline no lee robots.txt: lo que dice cada uno se revisó a mano y está anotado abajo. Hay que volver a revisarlo al agregar una **Fuente** o cuando cambian las rutas que se leen de una.
+
 ## Resumen priorizado
 
 | Fuente | Tipo | Adaptador (diario / backfill) | Backfill 24 m | Notas de delitos/día sobre el núcleo (est.) | Prioridad |

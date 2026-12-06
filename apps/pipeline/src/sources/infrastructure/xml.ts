@@ -38,8 +38,11 @@ const LATE_ARRIVAL_GRACE_MS = 24 * 60 * 60 * 1000;
  * costs nothing but lookups, since the URL key skips what is already stored, and catches items that
  * show up late with an earlier date.
  */
-export const scanStart = (mark: string | null, since?: string): string | null =>
-  mark ? new Date(Date.parse(mark) - LATE_ARRIVAL_GRACE_MS).toISOString() : (since ?? null);
+export function scanStart(mark: string | null, since: string): string;
+export function scanStart(mark: string | null, since?: string): string | null;
+export function scanStart(mark: string | null, since?: string): string | null {
+  return mark ? new Date(Date.parse(mark) - LATE_ARRIVAL_GRACE_MS).toISOString() : (since ?? null);
+}
 
 /** Keeps the entries dated from the scan start on, plus those with no date, and moves the mark to the newest date seen. */
 export function sinceMark<T extends { date?: string }>(entries: T[], mark: string | null, since?: string) {

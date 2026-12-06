@@ -20,12 +20,20 @@ function urlEntries(document: XmlNode): SitemapEntry[] {
   });
 }
 
-const sectionInUrl = (url: string) => new URL(url).pathname.split("/")[1] ?? "";
+/** The URL's first path segment; `undefined` for a `<loc>` that is not a URL, which is skipped rather than failing the scan. */
+function sectionInUrl(url: string): string | undefined {
+  try {
+    return new URL(url).pathname.split("/")[1] ?? "";
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Generic sitemap reader. In a sitemap index it only follows the sitemaps modified from a day before
- * the mark on (or from `since`, before the first scan), and of their URLs keeps the ones in that
- * window and in the configured sections. The mark moves to the newest URL date seen.
+ * the mark on (or from `since`, before the first scan); once there is a mark, a sitemap with no
+ * `<lastmod>` is not followed, since nothing says it holds anything new. Of their URLs it keeps the
+ * ones in that window and in the configured sections. The mark moves to the newest URL date seen.
  */
 export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
   async function fetchXml(url: string) {
@@ -44,14 +52,17 @@ export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
       for (const child of children) {
         const loc = textOf(child.loc);
         const modified = isoDate(textOf(child.lastmod));
-        if (!loc || (from && modified && modified < from)) continue;
+        if (!loc || (modified ? modified < from : scannedUntil !== null)) continue;
         entries.push(...urlEntries(await fetchXml(loc)));
       }
       const { kept, scannedUntil: mark } = sinceMark(entries, scannedUntil, feed.since);
       const sections = feed.sections;
       return {
         discovered: kept
-          .filter(({ url }) => !sections || sections.includes(sectionInUrl(url)))
+          .filter(({ url }) => {
+            const section = sectionInUrl(url);
+            return section !== undefined && (!sections || sections.includes(section));
+          })
           .map(({ url, title, publishedAt }) => ({ url, title, publishedAt })),
         scannedUntil: mark,
       };

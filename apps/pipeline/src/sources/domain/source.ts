@@ -7,9 +7,10 @@ export type RssFeed = { kind: "rss"; url: string; schedule: string; since?: stri
 /**
  * A generic sitemap, or a sitemap index whose sitemaps it follows. `sections` keeps only the URLs
  * whose first path segment is one of them (`/policiales/...`), so no page is fetched just to discard
- * it; `since` is where the first scan starts, for a historical load.
+ * it; `since` is where the first scan starts. It is required, so a new sitemap never downloads a
+ * site's whole history by omission.
  */
-export type SitemapFeed = { kind: "sitemap"; url: string; schedule: string; sections?: string[]; since?: string };
+export type SitemapFeed = { kind: "sitemap"; url: string; schedule: string; sections?: string[]; since: string };
 
 /**
  * LT10's notes walked by sequential ID, for the history its sitemap and RSS do not reach. `url` is

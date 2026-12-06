@@ -38,6 +38,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
         url: "https://www.ellitoral.com/sitemaps/sitemap_google_news.xml",
         schedule: "10 * * * *",
         sections: ["sucesos", "area-metropolitana"],
+        since: HISTORY_SINCE,
       },
       // One sitemap per third of a month since 2004; 1-20 Dec 2024 is missing on their side.
       {

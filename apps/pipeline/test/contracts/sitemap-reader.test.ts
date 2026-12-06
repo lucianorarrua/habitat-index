@@ -7,6 +7,12 @@ const AIRE_INDEX = "https://www.airedesantafe.com.ar/sitemap/news-full/sitemap-i
 const AIRE_202612 = "https://www.airedesantafe.com.ar/sitemap/news-full/sitemap-202612.xml.gz";
 const AIRE_202611 = "https://www.airedesantafe.com.ar/sitemap/news-full/sitemap-202611.xml.gz";
 const EL_LITORAL = "https://www.ellitoral.com/sitemaps/sitemap_google_news.xml";
+const EL_LITORAL_INDEX = "https://www.ellitoral.com/sitemaps/index_news.xml";
+const elLitoralNews = (name: string) => `https://www.ellitoral.com/sitemaps/news-${name}.xml`;
+/** Before every URL of the recorded Google News sitemap, which covers the last ~48 h. */
+const GOOGLE_NEWS_SINCE = "2026-12-01T00:00:00.000Z";
+
+const EMPTY_URLSET = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>';
 
 describe("sitemap reader contract (recorded responses)", () => {
   const http = fakeHttp();
@@ -60,7 +66,7 @@ describe("sitemap reader contract (recorded responses)", () => {
 
   it("reads a Google News sitemap's title and publication date (El Litoral)", async () => {
     const { discovered } = await reader.read(
-      { kind: "sitemap", url: EL_LITORAL, schedule: "0 * * * *", sections: ["sucesos", "area-metropolitana"] },
+      { kind: "sitemap", url: EL_LITORAL, schedule: "0 * * * *", sections: ["sucesos", "area-metropolitana"], since: GOOGLE_NEWS_SINCE },
       null,
     );
 
@@ -84,8 +90,59 @@ describe("sitemap reader contract (recorded responses)", () => {
   });
 
   it("without sections, keeps every URL", async () => {
-    const { discovered } = await reader.read({ kind: "sitemap", url: EL_LITORAL, schedule: "0 * * * *" }, null);
+    const { discovered } = await reader.read({ kind: "sitemap", url: EL_LITORAL, schedule: "0 * * * *", since: GOOGLE_NEWS_SINCE }, null);
 
     expect(discovered).toHaveLength(5);
+  });
+
+  it("follows only the El Litoral thirds of a month modified from a day before the mark on", async () => {
+    const http = fakeHttp();
+    http.serve(EL_LITORAL_INDEX, recorded("ellitoral-index-news.xml"));
+    for (const name of ["2026-12-0", "2026-11-0", "2026-11-1"]) http.serve(elLitoralNews(name), EMPTY_URLSET);
+    const feed: SitemapFeed = { kind: "sitemap", url: EL_LITORAL_INDEX, schedule: "45 5 * * *", since: "2024-12-01T03:00:00.000Z" };
+
+    await sitemapReader(http.client).read(feed, "2026-11-15T12:00:00.000Z");
+
+    // Every child of the real index carries a <lastmod>; 2026-11-2 (to the 10th) is older than the mark.
+    expect(http.requests).toEqual([EL_LITORAL_INDEX, elLitoralNews("2026-12-0"), elLitoralNews("2026-11-0"), elLitoralNews("2026-11-1")]);
+  });
+
+  it("once there is a mark, does not follow a sitemap with no <lastmod>; before the first scan it does", async () => {
+    const index = "https://example.com/sitemap-index.xml";
+    const undated = "https://example.com/sitemap-undated.xml";
+    const http = fakeHttp();
+    http.serve(
+      index,
+      `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${undated}</loc></sitemap></sitemapindex>`,
+    );
+    http.serve(undated, EMPTY_URLSET);
+    const reader = sitemapReader(http.client);
+    const feed: SitemapFeed = { kind: "sitemap", url: index, schedule: "0 5 * * *", since: "2026-12-01T00:00:00.000Z" };
+
+    await reader.read(feed, "2026-12-03T00:00:00.000Z");
+    expect(http.requests).toEqual([index]);
+
+    http.requests.length = 0;
+    await reader.read(feed, null);
+    expect(http.requests).toEqual([index, undated]);
+  });
+
+  it("skips a <loc> that is not a URL instead of failing the scan, and still moves the mark", async () => {
+    const sitemap = "https://example.com/sitemap.xml";
+    const good = "https://example.com/policiales/nota-1";
+    const http = fakeHttp();
+    http.serve(
+      sitemap,
+      `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <url><loc>not a url</loc><lastmod>2026-12-03T10:00:00Z</lastmod></url>
+        <url><loc>${good}</loc><lastmod>2026-12-03T09:00:00Z</lastmod></url>
+      </urlset>`,
+    );
+    const feed: SitemapFeed = { kind: "sitemap", url: sitemap, schedule: "0 * * * *", sections: ["policiales"], since: "2026-12-01T00:00:00.000Z" };
+
+    const { discovered, scannedUntil } = await sitemapReader(http.client).read(feed, null);
+
+    expect(discovered.map((p) => p.url)).toEqual([good]);
+    expect(scannedUntil).toBe("2026-12-03T10:00:00.000Z");
   });
 });

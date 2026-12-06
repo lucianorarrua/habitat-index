@@ -74,4 +74,23 @@ describe("periodic scans", () => {
 
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([url]);
   });
+
+  it("a feed with a scan already waiting does not get a second one, so two scans never read the same mark", async () => {
+    const url = "https://www.lt10.com.ar/noticia/515320--atacaron-a-tiros";
+    http.serve(LT10_RSS, rss([{ url, title: "Atacaron a tiros", publishedAt: "2026-12-01T23:39:00.000Z" }]));
+    http.serve(url, page("Atacaron a tiros"));
+    const otherRss = "https://www.lt10.com.ar/otro.rss";
+    http.serve(otherRss, rss([]));
+    await pipeline.loadSources([{ ...LT10, feeds: [LT10.feeds[0]!, { kind: "rss", url: otherRss, schedule: "0 * * * *" }] }]);
+
+    const first = await pipeline.requestScan(LT10_RSS);
+    const second = await pipeline.requestScan(LT10_RSS);
+    const otherFeed = await pipeline.requestScan(otherRss);
+
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+    expect(otherFeed).not.toBeNull();
+    await pipeline.drainJobs();
+    expect(http.requests.filter((request) => request === LT10_RSS)).toHaveLength(1);
+  });
 });

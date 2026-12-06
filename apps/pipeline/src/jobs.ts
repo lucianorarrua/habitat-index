@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { PgBoss } from "pg-boss";
+import type { PgBoss, QueuePolicy } from "pg-boss";
 import type { PublicationLead } from "./publications/index.ts";
 import type { FeedState, PublicationQueue } from "./sources/index.ts";
 
@@ -15,10 +15,24 @@ const TIME_ZONE = "America/Argentina/Buenos_Aires";
 /** A schedule key may not hold a URL's `:` or `{}`, so each feed's schedule is keyed by its URL's hash. */
 const scheduleKey = (feedUrl: string) => createHash("sha256").update(feedUrl).digest("hex").slice(0, 32);
 
-/** Creates the stage queues that do not exist yet. */
+/**
+ * Each queue's pg-boss policy. Scans are `stately` and keyed by feed URL: a feed has at most one scan
+ * running and one waiting, so a long ID walk never overlaps the next tick of its cron reading the
+ * same mark, and a request for a feed that already has a scan waiting is dropped.
+ */
+const QUEUE_POLICIES: Record<string, QueuePolicy> = { [SCAN_FEED]: "stately", [STORE_PUBLICATION]: "standard" };
+
+/**
+ * Creates the stage queues that do not exist yet. pg-boss cannot change a queue's policy, so a queue
+ * created with another one is dropped and created again; that loses its waiting jobs and schedules,
+ * which the crons and `scheduleScans` send again.
+ */
 export async function prepareQueues(boss: PgBoss) {
-  for (const name of [SCAN_FEED, STORE_PUBLICATION]) {
-    if (!(await boss.getQueue(name))) await boss.createQueue(name);
+  for (const [name, policy] of Object.entries(QUEUE_POLICIES)) {
+    const queue = await boss.getQueue(name);
+    if (queue && (queue.policy ?? "standard") === policy) continue;
+    if (queue) await boss.deleteQueue(name);
+    await boss.createQueue(name, { policy });
   }
 }
 
@@ -48,10 +62,10 @@ export async function startWorkers(boss: PgBoss, stages: Stages) {
   });
 }
 
-/** Asks for a scan of a feed now: the same job its cron sends. */
-export async function requestScan(boss: PgBoss, feedUrl: string) {
+/** Asks for a scan of a feed now: the same job its cron sends. Returns `null` when the feed already has a scan waiting. */
+export async function requestScan(boss: PgBoss, feedUrl: string): Promise<string | null> {
   await prepareQueues(boss);
-  await boss.send(SCAN_FEED, { feedUrl } satisfies ScanFeedJob);
+  return boss.send(SCAN_FEED, { feedUrl } satisfies ScanFeedJob, { singletonKey: feedUrl });
 }
 
 /**
@@ -65,7 +79,11 @@ export async function scheduleScans(boss: PgBoss, feeds: FeedState[]) {
     if (!configured.has(key)) await boss.unschedule(SCAN_FEED, key);
   }
   for (const { url, schedule } of feeds) {
-    await boss.schedule(SCAN_FEED, schedule, { feedUrl: url } satisfies ScanFeedJob, { key: scheduleKey(url), tz: TIME_ZONE });
+    await boss.schedule(SCAN_FEED, schedule, { feedUrl: url } satisfies ScanFeedJob, {
+      key: scheduleKey(url),
+      tz: TIME_ZONE,
+      singletonKey: url,
+    });
   }
 }
 
