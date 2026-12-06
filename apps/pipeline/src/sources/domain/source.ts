@@ -1,0 +1,54 @@
+/** What kind of origin a Source is. */
+export type SourceType = "newspaper" | "portal" | "radio";
+
+/** A generic RSS 2.0 feed; `since` is where the first scan starts, for a feed that returns its whole archive. */
+export type RssFeed = { kind: "rss"; url: string; schedule: string; since?: string };
+
+/**
+ * A generic sitemap, or a sitemap index whose sitemaps it follows. `sections` keeps only the URLs
+ * whose first path segment is one of them (`/policiales/...`), so no page is fetched just to discard
+ * it; `since` is where the first scan starts. It is required, so a new sitemap never downloads a
+ * site's whole history by omission.
+ */
+export type SitemapFeed = { kind: "sitemap"; url: string; schedule: string; sections?: string[]; since: string };
+
+/**
+ * LT10's notes walked by sequential ID, for the history its sitemap and RSS do not reach. `url` is
+ * the note URL with an `{id}` placeholder; each scan walks up to `batchSize` IDs after the mark and
+ * stops early after `maxMisses` missing IDs in a row, which means it reached the newest note. Only
+ * the notes of `sections` are kept.
+ */
+export type Lt10IdWalkFeed = {
+  kind: "lt10-id-walk";
+  url: string;
+  schedule: string;
+  startId: number;
+  batchSize: number;
+  maxMisses: number;
+  sections: string[];
+};
+
+export type Feed = RssFeed | SitemapFeed | Lt10IdWalkFeed;
+
+/**
+ * Origin of Publications the platform monitors (Fuente): a newspaper, a portal, a radio... It is
+ * read through one or more feeds, each scanned on its own cron `schedule`.
+ */
+export type Source = { slug: string; name: string; type: SourceType; feeds: Feed[] };
+
+/**
+ * A configured feed and how far it has been scanned. `scannedUntil` is opaque outside the feed's
+ * reader: a timestamp for RSS and sitemaps, the last ID for an ID walk; `null` before the first scan.
+ */
+export type FeedState = Feed & { sourceSlug: string; scannedUntil: string | null };
+
+/** A Publication as a feed reports it; `content` is set when reading the feed already fetched the page. */
+export type DiscoveredPublication = {
+  url: string;
+  title?: string;
+  publishedAt?: string;
+  content?: string;
+};
+
+/** What a scan found: the new Publications and the feed's mark after it. */
+export type FeedScan = { discovered: DiscoveredPublication[]; scannedUntil: string | null };

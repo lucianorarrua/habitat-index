@@ -54,11 +54,17 @@ _Avoid_: Decay, ponderación temporal
 
 **Fuente**:
 Origen de **Publicaciones** que la plataforma monitorea: un diario, un portal, un dataset oficial o una cuenta de red social.
-_Avoid_: Medio, feed, origen
+_Avoid_: Medio, origen; tampoco **Feed**, que es uno de sus canales
+_Code_: Source
+
+**Feed**:
+Canal por el que se lee una **Fuente**: un RSS, un sitemap o un recorrido de notas por ID. Una Fuente tiene uno o más, y cada uno guarda su propia marca de "escaneado hasta" (`scannedUntil`), para que cada escaneo pida solo lo nuevo.
+_Code_: Feed
 
 **Publicación**:
-Ítem individual emitido por una **Fuente** (nota, post, registro), guardado crudo tal como se obtuvo, sea o no un delito; puede respaldar ninguno, uno o varios **Hechos**.
+Ítem individual emitido por una **Fuente** (nota, post, registro), guardado crudo tal como se obtuvo, sea o no un delito; puede respaldar ninguno, uno o varios **Hechos**. Su clave es su URL canónica normalizada.
 _Avoid_: Artículo, noticia, post
+_Code_: Publication
 
 **Hecho**:
 Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador.

@@ -18,6 +18,8 @@ describe("pipeline layering rule", () => {
     ["incidents/domain/incident.ts", "../../urban-areas/domain/ports.ts"],
     ["incidents/application/use-cases.ts", "../../urban-areas/index.ts"],
     ["incidents/domain/incident.ts", "@habitat/db"],
+    ["sources/application/use-cases.ts", "../../publications/index.ts"],
+    ["publications/domain/ports.ts", "../../http/http-client.ts"],
   ])("in %s rejects importing %s", async (file, source) => {
     expect(await importErrors(file, source)).toHaveLength(1);
   });

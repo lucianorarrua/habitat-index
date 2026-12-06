@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Source } from "../src/sources/index.ts";
+import { fakeHttp, page, rss } from "./fake-http.ts";
+import { recorded } from "./contracts/fixtures.ts";
+import { usePipeline } from "./harness.ts";
+
+const http = fakeHttp();
+const pipeline = usePipeline({ http: http.client });
+
+const FEED = "https://www.airedesantafe.com.ar/rss/pages/policiales.xml";
+const AIRE: Source = {
+  slug: "aire",
+  name: "Aire de Santa Fe",
+  type: "portal",
+  feeds: [{ kind: "rss", url: FEED, schedule: "0 * * * *" }],
+};
+
+const robbery = {
+  url: "https://www.airedesantafe.com.ar/policiales/robo-en-candioti-n1",
+  title: "Robo en Candioti",
+  publishedAt: "2026-12-01T10:00:00.000Z",
+};
+const shooting = {
+  url: "https://www.airedesantafe.com.ar/policiales/balacera-en-barranquitas-n2",
+  title: "Balacera en Barranquitas",
+  publishedAt: "2026-12-02T10:00:00.000Z",
+};
+
+beforeEach(() => http.reset());
+
+async function scan(feedUrl: string) {
+  await pipeline.scanFeed(feedUrl);
+  await pipeline.drainJobs();
+}
+
+describe("ingest a Source's feeds", () => {
+  it("a Source with an RSS feed only needs configuring: scanning stores each Publication raw", async () => {
+    http.serve(FEED, rss([robbery, shooting]));
+    http.serve(robbery.url, page("Robo en Candioti"));
+    http.serve(shooting.url, page("Balacera en Barranquitas"));
+    await pipeline.loadSources([AIRE]);
+
+    await scan(FEED);
+
+    expect(await pipeline.publications()).toEqual([
+      {
+        url: robbery.url,
+        sourceSlug: "aire",
+        title: "Robo en Candioti",
+        publishedAt: robbery.publishedAt,
+        content: page("Robo en Candioti"),
+        fetchedAt: expect.any(String),
+      },
+      {
+        url: shooting.url,
+        sourceSlug: "aire",
+        title: "Balacera en Barranquitas",
+        publishedAt: shooting.publishedAt,
+        content: page("Balacera en Barranquitas"),
+        fetchedAt: expect.any(String),
+      },
+    ]);
+  });
+
+  it("scanning the same feed again stores no duplicates, fetches only what is new and advances the mark", async () => {
+    const arrest = {
+      url: "https://www.airedesantafe.com.ar/policiales/detenido-en-santo-tome-n3",
+      title: "Detenido en Santo Tomé",
+      publishedAt: "2026-12-03T10:00:00.000Z",
+    };
+    http.serve(robbery.url, page("Robo en Candioti"));
+    http.serve(shooting.url, page("Balacera en Barranquitas"));
+    http.serve(arrest.url, page("Detenido en Santo Tomé"));
+    await pipeline.loadSources([AIRE]);
+    http.serve(FEED, rss([robbery, shooting]));
+    await scan(FEED);
+    expect(await pipeline.feeds()).toMatchObject([{ url: FEED, scannedUntil: shooting.publishedAt }]);
+
+    http.requests.length = 0;
+    http.serve(FEED, rss([robbery, shooting, arrest]));
+    await scan(FEED);
+
+    expect(http.requests).toEqual([FEED, arrest.url]);
+    expect((await pipeline.publications()).map((p) => p.url)).toEqual([robbery.url, shooting.url, arrest.url]);
+    expect(await pipeline.feeds()).toMatchObject([{ url: FEED, scannedUntil: arrest.publishedAt }]);
+  });
+
+  it("keys each Publication by its normalized canonical URL, so the variants of one URL are one Publication", async () => {
+    const lt10Rss = "https://www.lt10.com.ar/lt10.rss";
+    const lt10Home = "https://www.lt10.com.ar/lt10-home.rss";
+    const canonical = "https://www.lt10.com.ar/noticia/515320--atacaron-a-tiros";
+    await pipeline.loadSources([
+      {
+        slug: "lt10",
+        name: "LT10",
+        type: "radio",
+        feeds: [
+          { kind: "rss", url: lt10Rss, schedule: "*/30 * * * *" },
+          { kind: "rss", url: lt10Home, schedule: "0 * * * *" },
+        ],
+      },
+    ]);
+    const item = { title: "Atacaron a tiros", publishedAt: "2026-12-01T23:39:00.000Z" };
+    http.serve(lt10Rss, rss([{ ...item, url: "https://lt10.com.ar:443/noticia/515320--atacaron-a-tiros" }]));
+    http.serve(lt10Home, rss([{ ...item, url: `${canonical}?utm_source=rss&utm_medium=feed#comentarios` }]));
+    http.serve("https://lt10.com.ar:443/noticia/515320--atacaron-a-tiros", page("Atacaron a tiros", canonical));
+    http.serve(`${canonical}?utm_source=rss&utm_medium=feed#comentarios`, page("Atacaron a tiros", canonical));
+
+    await scan(lt10Rss);
+    await scan(lt10Home);
+
+    expect((await pipeline.publications()).map((p) => p.url)).toEqual([canonical]);
+  });
+
+  it("stores the page an ID walk already fetched, keyed by its canonical URL, without fetching it again", async () => {
+    const walk = "https://www.lt10.com.ar/noticia/{id}--x";
+    await pipeline.loadSources([
+      {
+        slug: "lt10",
+        name: "LT10",
+        type: "radio",
+        feeds: [
+          {
+            kind: "lt10-id-walk",
+            url: walk,
+            schedule: "*/10 * * * *",
+            startId: 515320,
+            batchSize: 5,
+            maxMisses: 2,
+            sections: ["locales"],
+          },
+        ],
+      },
+    ]);
+    http.serve("https://www.lt10.com.ar/noticia/515320--x", recorded("lt10-note-515320.html"));
+    http.serve("https://www.lt10.com.ar/noticia/515321--x", recorded("lt10-not-found.html"));
+    http.serve("https://www.lt10.com.ar/noticia/515322--x", recorded("lt10-not-found.html"));
+
+    await scan(walk);
+
+    // Three IDs walked and two probes past the misses; the note itself is not fetched again.
+    expect(http.requests.filter((url) => url.endsWith("515320--x"))).toHaveLength(1);
+    expect(http.requests).toHaveLength(5);
+    expect(await pipeline.publications()).toEqual([
+      {
+        url: "https://www.lt10.com.ar/noticia/515320--atacaron-a-tiros-a-dos-hombres-en-barrio-zaspe-hay-detenidos-",
+        sourceSlug: "lt10",
+        title: "Atacaron a tiros a dos hombres en barrio Zaspe: hay detenidos",
+        publishedAt: "2026-12-01T23:39:00.000Z",
+        content: recorded("lt10-note-515320.html").toString("utf8"),
+        fetchedAt: expect.any(String),
+      },
+    ]);
+    expect(await pipeline.feeds()).toMatchObject([{ url: walk, scannedUntil: "515320" }]);
+  });
+
+  it("loading the configuration again keeps each feed's mark and drops the feeds no longer configured", async () => {
+    const santaFe = "https://www.airedesantafe.com.ar/rss/pages/santa-fe.xml";
+    await pipeline.loadSources([
+      { ...AIRE, feeds: [...AIRE.feeds, { kind: "rss", url: santaFe, schedule: "0 * * * *" }] },
+    ]);
+    http.serve(FEED, rss([robbery]));
+    http.serve(robbery.url, page("Robo en Candioti"));
+    await scan(FEED);
+
+    await pipeline.loadSources([AIRE]);
+
+    expect(await pipeline.feeds()).toEqual([
+      { kind: "rss", url: FEED, schedule: "0 * * * *", sourceSlug: "aire", scannedUntil: robbery.publishedAt },
+    ]);
+  });
+});
