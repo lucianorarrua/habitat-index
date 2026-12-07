@@ -76,6 +76,10 @@ _Code_: Incident
 **Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado o ubicación no resuelta. Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
 _Code_: status `pending_review`
 
+**Motivo de descarte**:
+Razón por la que una **Publicación** no respalda ningún **Hecho**, de una lista cerrada de la taxonomía v1 (`docs/taxonomia-tipos-de-delito.md`).
+_Code_: DiscardReason (`no_delito` → `not_crime`, `agregado` → `aggregate`, `estadistica` → `statistics`, `opinion` → `opinion`, `sin_hecho_ubicable` → `no_locatable_incident`, `accidente_vial` → `road_accident`, `excluido_taxonomia` → `excluded_by_taxonomy`, `otro` → `other`)
+
 **Precisión de ubicación**:
 Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**.
 _Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`)
