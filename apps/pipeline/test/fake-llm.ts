@@ -1,4 +1,5 @@
 import {
+  callFailure,
   type Classification,
   type DiscardReason,
   type IncidentDraft,
@@ -79,13 +80,12 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     },
   };
   const extractor: IncidentExtractor = {
-    name: "fake/extractor",
-    promptVersion: "test-v1",
+    name: "fake/extractor@test-v1",
     async extract(publications) {
       seen.extract.push(...publications.map((p) => p.url));
       const answers = publications.map((p) => {
         const { extractionFails } = scriptOf(p);
-        if (extractionFails) return { failed: extractionFails };
+        if (extractionFails) return callFailure(extractionFails);
         const incidents = (scriptOf(p).incidents ?? []).map(draft);
         return { incidents, discardReason: incidents.length === 0 ? ("no_locatable_incident" as const) : null };
       });

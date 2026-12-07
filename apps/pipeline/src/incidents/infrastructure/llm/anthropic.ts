@@ -1,5 +1,5 @@
 import type { PublicationText } from "../../domain/extraction.ts";
-import { type CallFailure, LlmStageError, type LlmUsage } from "../../domain/ports.ts";
+import { type CallFailure, callFailure, LlmStageError, type LlmUsage } from "../../domain/ports.ts";
 import { parseJson, type Price, priceOf, usageCost } from "./answers.ts";
 import { publicationPrompt } from "./prompts.ts";
 import { type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
@@ -119,23 +119,25 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
       results.set(custom_id, result);
     }
     const usage: LlmUsage[] = [];
-    const answers = publications.map((publication, i): Record<string, unknown> | CallFailure => {
+    const answers: (Record<string, unknown> | CallFailure)[] = [];
+    const lost: string[] = [];
+    publications.forEach((publication, i) => {
       const result = results.get(`p${i}`);
-      if (result?.type !== "succeeded") return { failed: "" };
+      if (result?.type !== "succeeded") {
+        lost.push(publication.url);
+        return;
+      }
       const cost = usageOf(result.message, 0.5);
       usage.push(cost);
       try {
-        return answerOf(result.message, publication.url, cost);
+        answers.push(answerOf(result.message, publication.url, cost));
       } catch (error) {
-        if (error instanceof LlmUnusableAnswer) return { failed: error.message };
-        throw error;
+        if (!(error instanceof LlmUnusableAnswer)) throw error;
+        answers.push(callFailure(error.message));
       }
     });
     // A request that errored or expired in the batch may succeed on a retry: the run fails, keeping what it cost.
-    const lost = publications.filter((_, i) => results.get(`p${i}`)?.type !== "succeeded");
-    if (lost.length > 0) {
-      throw new LlmStageError(`Batch ${current.id} did not succeed for ${lost.map((p) => p.url).join(", ")}.`, usage);
-    }
+    if (lost.length > 0) throw new LlmStageError(`Batch ${current.id} did not succeed for ${lost.join(", ")}.`, usage);
     return { answers, usage };
   };
 

@@ -22,12 +22,20 @@ export type Decide = (
 ) => Promise<{ probability?: number; choice?: string; usage: LlmUsage }>;
 
 /**
+ * The probability from which the filter passes a Publication. Provisional: picked by hand, not yet
+ * measured; the evaluation against the golden set (`evaluate`) must settle it before a decision model
+ * filters in production.
+ */
+const PROVISIONAL_THRESHOLD = 0.15;
+
+/**
  * The filter and classifier of a decision model (OpenAI's Decisions API, TypeSafe's Jev): models that
  * pick answers instead of writing text, so they cannot extract. The filter passes a Publication when the
  * probability that it reports a crime reaches `threshold`, kept low because a lost Incident costs more
  * than a model call.
  */
-export function decisionStages(name: string, decide: Decide, { threshold = 0.15, concurrency = 8 } = {}) {
+export function decisionStages(adapter: string, decide: Decide, { threshold = PROVISIONAL_THRESHOLD, concurrency = 8 } = {}) {
+  const name = `${adapter}@${PROMPT_VERSION}`;
   const run = <A>(
     publications: PublicationText[],
     question: "filter" | "classify",
@@ -39,11 +47,11 @@ export function decisionStages(name: string, decide: Decide, { threshold = 0.15,
     });
   return {
     filter: (): PublicationFilter => ({
-      name: `${name}@${PROMPT_VERSION}`,
+      name,
       filter: (publications) => run(publications, "filter", ({ probability }) => ({ passes: (probability ?? 1) >= threshold })),
     }),
     classifier: (): PublicationClassifier => ({
-      name: `${name}@${PROMPT_VERSION}`,
+      name,
       classify: (publications) =>
         run(publications, "classify", ({ choice }): Classification => {
           if (choice === undefined || choice === INCIDENT_CHOICE) return { reportsIncident: true };

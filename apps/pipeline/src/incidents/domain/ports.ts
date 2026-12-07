@@ -27,8 +27,17 @@ export type LlmUsage = { model: string; inputTokens: number; outputTokens: numbe
 /** The stage of the pipeline that spent on a model. */
 export type SpendStage = "filter" | "classify" | "extract";
 
-/** A Publication the model could not give a usable answer for (a refusal, a truncated answer): retrying will not help. */
-export type CallFailure = { failed: string };
+/**
+ * A Publication the model could not give a usable answer for (a refusal, a truncated answer, a request
+ * the API rejects as invalid): retrying will not help.
+ */
+export type CallFailure = { kind: "failed"; reason: string };
+
+export const callFailure = (reason: string): CallFailure => ({ kind: "failed", reason });
+
+/** Tells a stage's failure for a Publication from its answer. */
+export const isCallFailure = (answer: object): answer is CallFailure =>
+  "kind" in answer && answer.kind === "failed" && "reason" in answer && typeof answer.reason === "string";
 
 /**
  * What a stage answered, in the order of its input, and every call it paid for: `usage` covers the
@@ -51,7 +60,10 @@ export class LlmStageError extends Error {
 
 /** The cheap check that runs before any LLM stage and must not lose Incidents; a free filter reports no usage. */
 export interface PublicationFilter {
-  /** Name and version, recorded in each Incident's provenance. */
+  /**
+   * Adapter and version, recorded in each Incident's provenance: `<adapter>@<prompt version>` for a
+   * stage that prompts a model (`anthropic/claude-haiku-5-5@extract-v1`), the same for all three stages.
+   */
   readonly name: string;
   filter(publications: PublicationText[]): Promise<StageResult<{ passes: boolean }>>;
 }
@@ -69,14 +81,13 @@ export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardRea
 /** Lists the Incidents a Publication supports. */
 export interface IncidentExtractor {
   readonly name: string;
-  readonly promptVersion: string;
   extract(publications: PublicationText[]): Promise<StageResult<Extraction>>;
 }
 
 /** Where the spend on models is recorded, per stage. */
 export interface SpendLedger {
   record(stage: SpendStage, usage: LlmUsage[], at: Date): Promise<void>;
-  /** USD spent since the start of the calendar month (UTC) that `now` falls in. */
+  /** USD spent since the start of the calendar month that `now` falls in, in the project's time zone. */
   spentInMonth(now: Date): Promise<number>;
   /** Totals per stage and model, over all time. */
   byStage(): Promise<StageSpend[]>;
@@ -95,8 +106,8 @@ export type Assessment =
 export interface AssessmentRepository {
   /** The given Publications that exist and have not been assessed yet, as plain text. */
   unassessed(urls: string[]): Promise<PublicationText[]>;
-  /** Up to `limit` Publications not assessed yet, oldest first. */
-  pending(limit: number): Promise<PublicationText[]>;
+  /** Up to `limit` Publications not assessed yet, oldest first, leaving out the URLs in `excluding`. */
+  pending(limit: number, excluding?: ReadonlySet<string>): Promise<PublicationText[]>;
   /** Stores the outcome and the Incidents it produced, each linked to the Publication, at once. */
   save(url: string, assessment: Assessment): Promise<void>;
 }

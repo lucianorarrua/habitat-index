@@ -1,4 +1,4 @@
-import { type CallFailure, LlmStageError, type LlmUsage, type StageResult } from "../../domain/ports.ts";
+import { type CallFailure, callFailure, LlmStageError, type LlmUsage, type StageResult } from "../../domain/ports.ts";
 
 /** A request to a model provider's HTTP API. */
 export type LlmRequest = { method: "GET" | "POST"; url: string; headers: Record<string, string>; body?: unknown };
@@ -40,6 +40,13 @@ export async function callJson<T>(transport: LlmTransport, request: LlmRequest):
 const RETRIABLE = new Set([408, 429, 500, 502, 503, 504, 529]);
 
 /**
+ * Statuses that reject one request for what it carries (malformed, too large, unprocessable): the same
+ * Publication fails again on a retry, while the others go through. Any other error status (a wrong key,
+ * a missing model, an outage that outlived the retries) concerns every call, so it fails the stage.
+ */
+const REJECTS_REQUEST = new Set([400, 413, 422]);
+
+/**
  * Transport over `fetch`. Rate limits and overloads are retried with exponential backoff, honoring
  * `retry-after`; other errors are returned for the adapter to throw.
  */
@@ -79,7 +86,8 @@ type Settled<A> = { answer: A | CallFailure; usage?: LlmUsage } | { error: unkno
 
 /**
  * Makes one call per item, at most `concurrency` at a time, and gathers a stage's result. An unusable
- * answer becomes that item's failure; any other error (the provider is down, the key is wrong) waits
+ * answer, or a request the API rejects for its content (400, 413, 422), becomes that item's failure, so
+ * the calls already paid for are kept; any other error (the provider is down, the key is wrong) waits
  * for the other calls and then throws an `LlmStageError` carrying what they cost.
  */
 export async function callEach<T, A>(
@@ -91,7 +99,8 @@ export async function callEach<T, A>(
     try {
       return await call(item);
     } catch (error) {
-      if (error instanceof LlmUnusableAnswer) return { answer: { failed: error.message }, usage: error.usage };
+      if (error instanceof LlmUnusableAnswer) return { answer: callFailure(error.message), usage: error.usage };
+      if (error instanceof LlmApiError && REJECTS_REQUEST.has(error.status)) return { answer: callFailure(error.message) };
       return { error };
     }
   });

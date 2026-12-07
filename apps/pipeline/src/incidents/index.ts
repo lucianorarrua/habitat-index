@@ -8,7 +8,7 @@ export type {
   PublicationText,
 } from "./domain/extraction.ts";
 export { applyTaxonomyRules, DISCARD_REASONS, LOCATION_PRECISIONS } from "./domain/extraction.ts";
-export { LlmStageError } from "./domain/ports.ts";
+export { callFailure, isCallFailure, LlmStageError } from "./domain/ports.ts";
 export type {
   AssessmentRepository,
   CallFailure,
@@ -54,6 +54,7 @@ export {
   extractorFrom,
   filterFrom,
   llmStagesFromEnv,
+  type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";
 export { anthropicModels } from "./infrastructure/llm/anthropic.ts";
 export { googleModels } from "./infrastructure/llm/google.ts";

@@ -1,4 +1,5 @@
 import { type Db, schema, sql } from "@habitat/db";
+import { TIME_ZONE } from "@habitat/shared";
 import type { SpendLedger, SpendStage } from "../domain/ports.ts";
 
 const { llmSpend } = schema;
@@ -30,12 +31,14 @@ export function drizzleSpendLedger(db: Db): SpendLedger {
     },
 
     async spentInMonth(now) {
-      const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-      const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+      // The month starts at midnight of its first day in Santa Fe, not in UTC.
+      const month = sql`date_trunc('month', ${now.toISOString()}::timestamptz AT TIME ZONE ${TIME_ZONE})`;
       const [row] = await db
         .select({ total: sql<string>`coalesce(sum(${llmSpend.costUsd}), 0)` })
         .from(llmSpend)
-        .where(sql`${llmSpend.spentAt} >= ${start.toISOString()} AND ${llmSpend.spentAt} < ${end.toISOString()}`);
+        .where(
+          sql`${llmSpend.spentAt} >= (${month} AT TIME ZONE ${TIME_ZONE}) AND ${llmSpend.spentAt} < ((${month} + interval '1 month') AT TIME ZONE ${TIME_ZONE})`,
+        );
       return Number(row?.total ?? 0);
     },
   };

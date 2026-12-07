@@ -5,12 +5,12 @@ import { readGoldenSet } from "./evaluation/golden-set.ts";
 import { classifierMetrics, costOf, extractorMetrics, filterMetrics } from "./evaluation/metrics.ts";
 import {
   applyTaxonomyRules,
-  type CallFailure,
   classifierFrom,
   type Classification,
   extractorFrom,
   type ExtractedIncident,
   filterFrom,
+  isCallFailure,
   type PublicationText,
   type StageResult,
 } from "./incidents/index.ts";
@@ -54,9 +54,12 @@ async function inChunks<A extends object>(
   for (let i = 0; i < publications.length; i += CHUNK) {
     const result = await run(publications.slice(i, i + CHUNK));
     for (const answer of result.answers) {
-      const failed = "failed" in answer;
-      if (failed) failures++;
-      answers.push(failed ? onFailure : (answer as Exclude<A | CallFailure, CallFailure>));
+      if (isCallFailure(answer)) {
+        failures++;
+        answers.push(onFailure);
+      } else {
+        answers.push(answer);
+      }
     }
     usage.push(...result.usage);
     process.stderr.write(`  ${Math.min(i + CHUNK, publications.length)}/${publications.length}\r`);

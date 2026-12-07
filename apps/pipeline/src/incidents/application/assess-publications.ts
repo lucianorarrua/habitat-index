@@ -2,8 +2,8 @@ import { applyTaxonomyRules, type DiscardReason, type Provenance, type Publicati
 import {
   type Assessment,
   type AssessmentRepository,
-  type CallFailure,
   type IncidentExtractor,
+  isCallFailure,
   LlmStageError,
   type PublicationClassifier,
   type PublicationFilter,
@@ -31,8 +31,6 @@ export type AssessmentSummary = { assessed: AssessedPublication[]; deferred: str
 
 export type AssessOptions = { monthlyBudgetUsd?: number; now?: () => Date };
 
-const isFailure = (answer: object): answer is CallFailure => "failed" in answer;
-
 /**
  * Runs the LLM stages over Publications not assessed yet: the cheap filter, then the classifier, then
  * the extractor, whose Incidents go through taxonomy v1's rules before they are stored with their
@@ -52,12 +50,7 @@ export const assessPublications =
     { monthlyBudgetUsd = MONTHLY_BUDGET_USD, now = () => new Date() }: AssessOptions = {},
   ) =>
   async (urls: string[]): Promise<AssessmentSummary> => {
-    const provenance: Provenance = {
-      filter: filter.name,
-      classifier: classifier.name,
-      extractor: extractor.name,
-      promptVersion: extractor.promptVersion,
-    };
+    const provenance: Provenance = { filter: filter.name, classifier: classifier.name, extractor: extractor.name };
     const assessed: AssessedPublication[] = [];
     const publications = await repo.unassessed(urls);
     const order = new Map(publications.map((p, i) => [p.url, i]));
@@ -95,8 +88,8 @@ export const assessPublications =
       for (const [i, publication] of waiting.entries()) {
         const answer = result.answers[i];
         if (answer === undefined) throw new Error(`The ${name} stage gave no answer for ${publication.url}.`);
-        if (isFailure(answer)) {
-          const failure = answer.failed;
+        if (isCallFailure(answer)) {
+          const failure = answer.reason;
           await conclude(publication.url, { outcome: "failed", failure, provenance }, { url: publication.url, outcome: "failed", failure });
         } else if (await settle(publication, answer)) {
           next.push(publication);
@@ -132,8 +125,12 @@ export const assessPublications =
     return summary(extracted === "deferred" ? reporting : []);
   };
 
-/** Assesses the oldest Publications still waiting, such as those deferred when the budget ran out. */
+/**
+ * Assesses the oldest Publications still waiting, such as those deferred when the budget ran out.
+ * `busy` names the Publications something else is about to assess or is assessing (their own job), so
+ * the sweep leaves them to it instead of paying for them twice.
+ */
 export const assessPending =
-  (repo: AssessmentRepository, assess: (urls: string[]) => Promise<AssessmentSummary>) =>
+  (repo: AssessmentRepository, assess: (urls: string[]) => Promise<AssessmentSummary>, busy: () => Promise<ReadonlySet<string>>) =>
   async (limit = PENDING_SWEEP): Promise<AssessmentSummary> =>
-    assess((await repo.pending(limit)).map((publication) => publication.url));
+    assess((await repo.pending(limit, await busy())).map((publication) => publication.url));

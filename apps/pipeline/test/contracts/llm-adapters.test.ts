@@ -4,6 +4,7 @@ import {
   extractorFrom,
   filterFrom,
   googleModels,
+  llmStagesFromEnv,
   type LlmRequest,
   type LlmResponse,
   LlmStageError,
@@ -84,7 +85,7 @@ describe("Anthropic adapter contract", () => {
     expect(answers).toEqual([{ discardReason: null, incidents: [expect.objectContaining({ crimeType: "robo_con_arma", daysBeforePublication: 1 })] }]);
     // 2000 input tokens (cache reads counted as input) at $2/M and 300 output at $10/M.
     expect(usage).toEqual([{ model: "claude-sonnet-5-5", inputTokens: 2000, outputTokens: 300, costUsd: 0.007 }]);
-    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5");
+    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5@extract-v1");
   });
 
   it("reports a refusal as that Publication's failure instead of reading it as an answer, and still bills it", async () => {
@@ -93,7 +94,21 @@ describe("Anthropic adapter contract", () => {
 
     const { answers, usage } = await classifier.classify([robbery]);
 
-    expect(answers).toEqual([{ failed: expect.stringMatching(/refusal/) }]);
+    expect(answers).toEqual([{ kind: "failed", reason: expect.stringMatching(/refusal/) }]);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("reports a request the API rejects as invalid as that Publication's failure, keeping the others", async () => {
+    const other = { ...robbery, url: "https://www.unosantafe.com.ar/policiales/muestra-n2.html" };
+    const transport = async ({ body }: LlmRequest): Promise<LlmResponse> =>
+      JSON.stringify(body).includes(robbery.url)
+        ? { status: 400, body: '{"type":"error","error":{"type":"invalid_request_error"}}' }
+        : { status: 200, body: JSON.stringify(claudeMessage({ reportsIncident: true, discardReason: null })) };
+    const classifier = anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: key }).classifier();
+
+    const { answers, usage } = await classifier.classify([robbery, other]);
+
+    expect(answers).toEqual([{ kind: "failed", reason: expect.stringMatching(/answered 400/) }, { reportsIncident: true }]);
     expect(usage).toHaveLength(1);
   });
 
@@ -236,5 +251,29 @@ describe("TypeSafe Jev adapter contract", () => {
 describe("choosing the adapters at the composition root", () => {
   it("refuses a model whose price is unknown, so no spend goes unrecorded", () => {
     expect(() => filterFrom("anthropic:claude-unknown-1")).toThrow(/No price is known/);
+  });
+
+  it("names every stage after its adapter and prompt version, the same way", () => {
+    const stages = llmStagesFromEnv({ LLM_FILTER: "jev", LLM_CLASSIFIER: "google:gemini-2.5-flash-lite" });
+
+    expect([stages.filter.name, stages.classifier.name, stages.extractor.name]).toEqual([
+      "typesafe/jev-latest@extract-v1",
+      "google/gemini-2.5-flash-lite@extract-v1",
+      "anthropic/claude-sonnet-5-5@extract-v1",
+    ]);
+  });
+
+  it("keeps Message Batches out of the jobs, which expire long before a batch may end, but lets assess use them", () => {
+    const env = { LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" };
+
+    expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/LLM_EXTRACTOR="anthropic:claude-sonnet-5-5:batch" cannot run in the pipeline's jobs/);
+    expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v1");
+  });
+
+  it("keeps OpenAI Decisions out of the jobs until its price is published", () => {
+    const env = { LLM_FILTER: "openai-decisions" };
+
+    expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/price/);
+    expect(llmStagesFromEnv(env, "command").filter.name).toBe("openai-decisions/gpt-6-luna@extract-v1");
   });
 });

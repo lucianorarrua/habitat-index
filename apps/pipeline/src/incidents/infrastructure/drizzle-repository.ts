@@ -1,6 +1,6 @@
 import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType } from "@habitat/shared";
-import type { LocationPrecision, Provenance, ReviewReason, Vehicle } from "../domain/extraction.ts";
+import type { IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
 import type { Incident } from "../domain/incident.ts";
 import type { IncidentRepository } from "../domain/ports.ts";
 
@@ -58,9 +58,10 @@ export function drizzleIncidentRepository(db: Db): IncidentRepository {
         locationPrecision: (row.locationPrecision ?? "none") as LocationPrecision,
         title: row.title ?? "",
         vehicle: row.vehicle as Vehicle | null,
-        status: row.status as "confirmed" | "pending_review",
+        status: row.status as IncidentStatus,
         reviewReason: row.reviewReason as ReviewReason | null,
-        provenance: row.provenance as Provenance,
+        // Only extracted Incidents are read here, and they are always stored with their provenance.
+        provenance: row.provenance!,
         publicationUrls: urls,
       }));
     },

@@ -1,10 +1,11 @@
 import type { PublicationText } from "../../domain/extraction.ts";
-import type {
-  CallFailure,
-  IncidentExtractor,
-  PublicationClassifier,
-  PublicationFilter,
-  StageResult,
+import {
+  type CallFailure,
+  type IncidentExtractor,
+  isCallFailure,
+  type PublicationClassifier,
+  type PublicationFilter,
+  type StageResult,
 } from "../../domain/ports.ts";
 import { parseClassification, parseExtraction, parseFilterAnswer } from "./answers.ts";
 import {
@@ -35,28 +36,28 @@ export type StructuredCall = (publications: PublicationText[], task: StructuredT
 
 /** Parses each answer into the stage's shape, leaving failures as they are. */
 const mapAnswers = <A>({ answers, usage }: StageResult<Record<string, unknown>>, parse: (answer: Record<string, unknown>) => A) => ({
-  answers: answers.map((answer): A | CallFailure => ("failed" in answer && typeof answer.failed === "string" ? { failed: answer.failed } : parse(answer))),
+  answers: answers.map((answer): A | CallFailure => (isCallFailure(answer) ? answer : parse(answer))),
   usage,
 });
 
 /** The three LLM stages of a provider whose models answer JSON against a schema (Anthropic, Google). */
-export function structuredStages(name: string, call: StructuredCall) {
+export function structuredStages(adapter: string, call: StructuredCall) {
+  const name = `${adapter}@${PROMPT_VERSION}`;
   return {
     filter: (): PublicationFilter => ({
-      name: `${name}@${PROMPT_VERSION}`,
+      name,
       async filter(publications) {
         return mapAnswers(await call(publications, TASKS.filter), parseFilterAnswer);
       },
     }),
     classifier: (): PublicationClassifier => ({
-      name: `${name}@${PROMPT_VERSION}`,
+      name,
       async classify(publications) {
         return mapAnswers(await call(publications, TASKS.classify), parseClassification);
       },
     }),
     extractor: (): IncidentExtractor => ({
       name,
-      promptVersion: PROMPT_VERSION,
       async extract(publications) {
         return mapAnswers(await call(publications, TASKS.extract), parseExtraction);
       },

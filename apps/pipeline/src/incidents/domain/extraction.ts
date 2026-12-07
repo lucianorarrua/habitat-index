@@ -1,5 +1,7 @@
 import { CRIME_TYPE_CODES, type CrimeType } from "@habitat/shared";
 
+export type { Provenance } from "@habitat/shared";
+
 /** A stored Publication as the LLM stages read it: plain text, already stripped of its HTML. */
 export type PublicationText = {
   url: string;
@@ -77,9 +79,6 @@ export type ExtractedIncident = {
   reviewReason: ReviewReason | null;
 };
 
-/** What produced an Incident, so it can be reprocessed selectively and models compared. */
-export type Provenance = { filter: string; classifier: string; extractor: string; promptVersion: string };
-
 /** Lesions, threats and sexual abuse between relatives or partners are not Incidents; every other type counts. */
 const DOMESTIC_EXCLUDED: ReadonlySet<CrimeType> = new Set(["lesiones", "amenazas", "abuso_sexual"]);
 
@@ -121,13 +120,14 @@ export function neutralTitle(title: string): string {
 /**
  * Applies taxonomy v1's rules to what an extractor reported for one Publication: the type is closed to
  * the taxonomy (anything else is `otro`), a bullet wound is `herido_arma_fuego` unless someone died, a drug sale
- * point is `venta_estupefacientes`, domestic lesions, threats and abuse are dropped, and `otro` or a
+ * point is `venta_estupefacientes` unless someone was killed, domestic lesions, threats and abuse are dropped, and `otro` or a
  * death with an unconfirmed cause stay pending review.
  */
 export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string): ExtractedIncident[] {
   return drafts.flatMap((draft): ExtractedIncident[] => {
     let crimeType: CrimeType = isCrimeType(draft.crimeType) ? draft.crimeType : "otro";
-    if (draft.drugSalePoint) crimeType = "venta_estupefacientes";
+    // A búnker found while investigating a killing does not make the killing a drug sale point.
+    if (draft.drugSalePoint && crimeType !== "homicidio") crimeType = "venta_estupefacientes";
     // A bullet wound outranks a robbery or lesser crime, never a homicide.
     if (draft.gunshotWound && crimeType !== "homicidio") crimeType = "herido_arma_fuego";
     if (draft.domestic && DOMESTIC_EXCLUDED.has(crimeType)) return [];

@@ -13,6 +13,7 @@ import { fakeLlm } from "./fake-llm.ts";
  * Use-case harness: the pipeline wired with its real adapters against PostGIS, including the pg-boss
  * job queues, with an empty database before each test. Only the outside world is fake: tests pass a
  * fake `http` that serves recorded or hand-written responses and fake `llm` stages with scripted answers.
+ * `jobs` is the pg-boss instance, for a test that needs a job in a given state.
  */
 export function usePipeline({
   exportDirectory = tmpdir,
@@ -39,5 +40,5 @@ export function usePipeline({
     await close();
   });
 
-  return pipeline;
+  return Object.assign(pipeline, { jobs });
 }

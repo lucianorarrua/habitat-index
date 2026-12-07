@@ -1,4 +1,5 @@
 import { type Db, schema, sql } from "@habitat/db";
+import { TIME_ZONE } from "@habitat/shared";
 import type { PublicationText } from "../domain/extraction.ts";
 import type { AssessmentRepository } from "../domain/ports.ts";
 import { articleText } from "./html-text.ts";
@@ -6,8 +7,6 @@ import { articleText } from "./html-text.ts";
 const { incidents, incidentPublications, publications, publicationAssessments } = schema;
 
 /** Publication days are Santa Fe's: a note published at 23:30 there is that day's, though UTC says the next. */
-const TIME_ZONE = "America/Argentina/Buenos_Aires";
-
 const columns = {
   url: publications.url,
   title: publications.title,
@@ -41,11 +40,11 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
       });
     },
 
-    async pending(limit) {
+    async pending(limit, excluding = new Set()) {
       const rows = await db
         .select(columns)
         .from(publications)
-        .where(notAssessed)
+        .where(excluding.size === 0 ? notAssessed : sql`${notAssessed} AND ${publications.url} NOT IN ${[...excluding]}`)
         .orderBy(sql`coalesce(${publications.publishedAt}, ${publications.fetchedAt})`, publications.url)
         .limit(limit);
       return rows.map(toText);

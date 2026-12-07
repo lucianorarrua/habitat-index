@@ -17,6 +17,7 @@ import {
 } from "./incidents/index.ts";
 import {
   pgBossPublicationQueue,
+  publicationsBeingAssessed,
   requestScan,
   scheduledScans,
   scheduleAssessmentSweep,
@@ -75,7 +76,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, asses
     storePublication: storePublication(publications, httpPageFetcher(http)),
     assessPublications: assessPublications(assessments, spend, llm, assessment),
   };
-  const sweep = assessPending(assessments, stages.assessPublications);
+  // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
+  const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs));
 
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),

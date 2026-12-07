@@ -1,4 +1,4 @@
-import { CRIME_TYPE_CODES } from "@habitat/shared";
+import { CRIME_TYPE_CODES, type Provenance } from "@habitat/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -59,14 +59,21 @@ export const incidents = pgTable(
     status: text("status").notNull().default("confirmed"),
     /** Why it is pending review: other_type or unconfirmed_cause. */
     reviewReason: text("review_reason"),
-    /** What produced it: filter, classifier, extractor and prompt version. */
-    provenance: jsonb("provenance").$type<Record<string, string>>(),
+    /** What produced it: filter, classifier and extractor, each with its prompt version. */
+    provenance: jsonb("provenance").$type<Provenance>(),
   },
   (t) => [
     index("incident_location_idx").using("gist", t.location),
     // Changing the taxonomy codes changes this constraint: regenerate the migration with `pnpm -F @habitat/db generate`.
     check("incident_crime_type_check", sql`${t.crimeType} IN (${crimeTypeCodes})`),
     check("incident_status_check", sql`${t.status} IN ('confirmed', 'pending_review')`),
+    // The pipeline's own codes (apps/pipeline/src/incidents/domain/extraction.ts): changing them changes these.
+    check(
+      "incident_location_precision_check",
+      sql`${t.locationPrecision} IN ('address', 'intersection', 'street', 'neighborhood', 'none')`,
+    ),
+    check("incident_vehicle_check", sql`${t.vehicle} IN ('car', 'motorcycle')`),
+    check("incident_review_reason_check", sql`${t.reviewReason} IN ('other_type', 'unconfirmed_cause')`),
   ],
 );
 
@@ -126,19 +133,29 @@ export const incidentPublications = pgTable(
 );
 
 /** How the LLM stages ended for a Publication; a Publication without a row is still waiting for them. */
-export const publicationAssessments = pgTable("publication_assessment", {
-  publicationId: uuid("publication_id")
-    .primaryKey()
-    .references(() => publications.id, { onDelete: "cascade" }),
-  /** filtered_out, discarded, extracted or failed. */
-  outcome: text("outcome").notNull(),
-  /** Taxonomy v1's discard reason, when discarded. */
-  discardReason: text("discard_reason"),
-  /** Why the model gave no usable answer, when failed; such a Publication is reprocessed by hand. */
-  failure: text("failure"),
-  provenance: jsonb("provenance").$type<Record<string, string>>().notNull(),
-  assessedAt: timestamp("assessed_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
-});
+export const publicationAssessments = pgTable(
+  "publication_assessment",
+  {
+    publicationId: uuid("publication_id")
+      .primaryKey()
+      .references(() => publications.id, { onDelete: "cascade" }),
+    /** filtered_out, discarded, extracted or failed. */
+    outcome: text("outcome").notNull(),
+    /** Taxonomy v1's discard reason, when discarded. */
+    discardReason: text("discard_reason"),
+    /** Why the model gave no usable answer, when failed; such a Publication is reprocessed by hand. */
+    failure: text("failure"),
+    provenance: jsonb("provenance").$type<Provenance>().notNull(),
+    assessedAt: timestamp("assessed_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("publication_assessment_outcome_check", sql`${t.outcome} IN ('filtered_out', 'discarded', 'extracted', 'failed')`),
+    check(
+      "publication_assessment_discard_reason_check",
+      sql`${t.discardReason} IN ('not_crime', 'aggregate', 'statistics', 'opinion', 'no_locatable_incident', 'road_accident', 'excluded_by_taxonomy', 'other')`,
+    ),
+  ],
+);
 
 /** Every model call's spend, by pipeline stage. */
 export const llmSpend = pgTable(
@@ -153,5 +170,8 @@ export const llmSpend = pgTable(
     costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
     spentAt: timestamp("spent_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },
-  (t) => [index("llm_spend_spent_at_idx").on(t.spentAt)],
+  (t) => [
+    index("llm_spend_spent_at_idx").on(t.spentAt),
+    check("llm_spend_stage_check", sql`${t.stage} IN ('filter', 'classify', 'extract')`),
+  ],
 );

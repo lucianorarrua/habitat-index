@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { TIME_ZONE } from "@habitat/shared";
 import type { PgBoss, QueuePolicy } from "pg-boss";
 import type { PublicationLead } from "./publications/index.ts";
 import type { FeedState, PublicationQueue } from "./sources/index.ts";
@@ -18,9 +19,6 @@ const ASSESS_PENDING_CRON = "20 * * * *";
 const ASSESS_BATCH = 20;
 
 type ScanFeedJob = { feedUrl: string };
-
-/** Feed schedules are read in Santa Fe's time, so "30 4 * * *" means 04:30 there. */
-const TIME_ZONE = "America/Argentina/Buenos_Aires";
 
 /** A schedule key may not hold a URL's `:` or `{}`, so each feed's schedule is keyed by its URL's hash. */
 const scheduleKey = (feedUrl: string) => createHash("sha256").update(feedUrl).digest("hex").slice(0, 32);
@@ -89,6 +87,27 @@ export async function startWorkers(boss: PgBoss, stages: Stages) {
   });
 }
 
+/** Job states in which an assess-publication job still holds its Publication: waiting, running or about to retry. */
+const HOLDING_STATES: ReadonlySet<string> = new Set(["created", "retry", "active"]);
+const FIND_PAGE = 1000;
+
+/**
+ * The Publications an assess-publication job is waiting to assess, assessing or retrying, so a sweep
+ * leaves them to their job instead of paying for them twice. A job that gave up (failed) no longer
+ * holds its Publication: the sweep is what picks it up.
+ */
+export async function publicationsBeingAssessed(boss: PgBoss): Promise<Set<string>> {
+  await prepareQueues(boss);
+  const urls = new Set<string>();
+  let after: string | undefined;
+  for (;;) {
+    const page = await boss.findJobs<AssessPublicationJob>(ASSESS_PUBLICATION, { limit: FIND_PAGE, ...(after ? { after } : {}) });
+    for (const job of page) if (HOLDING_STATES.has(job.state)) urls.add(job.data.url);
+    if (page.length < FIND_PAGE) return urls;
+    after = page.at(-1)!.id;
+  }
+}
+
 /** Makes pg-boss's cron sweep the unassessed Publications every hour. */
 export async function scheduleAssessmentSweep(boss: PgBoss) {
   await prepareQueues(boss);
@@ -103,7 +122,8 @@ export async function requestScan(boss: PgBoss, feedUrl: string): Promise<string
 
 /**
  * Makes pg-boss's cron send a scan job for each feed on the feed's own schedule, one schedule per
- * feed, and drops the schedules of feeds no longer configured.
+ * feed, and drops the schedules of feeds no longer configured. Schedules are read in Santa Fe's time,
+ * so "30 4 * * *" means 04:30 there.
  */
 export async function scheduleScans(boss: PgBoss, feeds: FeedState[]) {
   await prepareQueues(boss);

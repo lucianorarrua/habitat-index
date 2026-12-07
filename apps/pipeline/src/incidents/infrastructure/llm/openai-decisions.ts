@@ -7,8 +7,8 @@ const API = "https://api.openai.com/v1";
 
 /**
  * USD per million tokens. OpenAI had not published the Decisions API's prices when this was written;
- * this placeholder is deliberately high so the budget errs on the safe side. Replace it with the
- * published price before choosing it.
+ * this placeholder is deliberately high so the budget errs on the safe side. Until the published price
+ * replaces it, the worker refuses this adapter (`llmStagesFromEnv`); `evaluate` and `assess` may use it.
  */
 export const OPENAI_DECISIONS_PRICES: Record<string, Price> = {
   "gpt-6-luna": { input: 2.5, output: 10 },

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { anthropicModels, type LlmRequest } from "../src/incidents/index.ts";
+import { ASSESS_PUBLICATION } from "../src/jobs.ts";
 import { fakeHttp, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
@@ -107,6 +109,15 @@ describe("extract the Incidents a Publication supports", () => {
       privación: ["secuestro", "confirmed", null],
       muerte: ["homicidio", "pending_review", "unconfirmed_cause"],
     });
+  });
+
+  it("a killing at a búnker stays a homicide: the drug-sale-point rule only retypes lesser crimes", async () => {
+    llm.script("búnker", { incidents: [{ crimeType: "homicidio", drugSalePoint: true }] });
+    const url = await publish("bunker-homicidio", "Mataron a un hombre en la puerta de un búnker.");
+
+    await pipeline.assessPublications([url]);
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ crimeType: "homicidio" }]);
   });
 
   it("someone shot dead stays a homicide: the bullet-wound rule only overrides lesser crimes", async () => {
@@ -220,10 +231,23 @@ describe("extract the Incidents a Publication supports", () => {
         vehicle: "motorcycle",
         status: "confirmed",
         reviewReason: null,
-        provenance: { filter: "fake-filter", classifier: "fake/classifier", extractor: "fake/extractor", promptVersion: "test-v1" },
+        provenance: { filter: "fake-filter", classifier: "fake/classifier", extractor: "fake/extractor@test-v1" },
         publicationUrls: [url],
       },
     ]);
+  });
+
+  it("the sweep leaves a Publication to the job about to assess it, so it is not paid for twice", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    const queued = await publish("arrebato-1", "Un arrebato en el centro.");
+    const forgotten = await publish("arrebato-2", "Otro arrebato en el centro.");
+    // Its job waits, as one does behind a busy queue.
+    await pipeline.jobs.send(ASSESS_PUBLICATION, { url: queued }, { startAfter: 3600 });
+
+    const result = await pipeline.assessPending();
+
+    expect(result.assessed.map((a) => a.url)).toEqual([forgotten]);
+    expect(llm.seen.classify).toEqual([forgotten]);
   });
 
   it("assessing a Publication again changes nothing and calls no model", async () => {
@@ -292,6 +316,60 @@ describe("the monthly ceiling resets with the month", () => {
     const nextMonth = await pipeline.assessPending();
 
     expect(nextMonth.assessed.map((a) => a.outcome)).toEqual(["extracted", "extracted"]);
+  });
+});
+
+describe("the month of the budget is Santa Fe's", () => {
+  const llm = fakeLlm();
+  let now = new Date("2026-11-30T22:00:00Z");
+  const pipeline = usePipeline({ llm: llm.stages, now: () => now });
+
+  it("spend at 22:00 on November 30 in Santa Fe, already December in UTC, still counts for November", async () => {
+    await pipeline.loadSources([{ slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] }]);
+    llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+    llm.costEachCall(25);
+    const url = await publish("arrebato", "Un arrebato en el centro.");
+    // 19:00 on November 30 in Santa Fe: classifying spends November's budget.
+    expect((await pipeline.assessPending()).deferred).toEqual([url]);
+    llm.costEachCall(0.001);
+
+    now = new Date("2026-12-01T01:00:00Z"); // 22:00 on November 30 in Santa Fe
+    expect((await pipeline.assessPending()).deferred).toEqual([url]);
+
+    now = new Date("2026-12-01T03:30:00Z"); // 00:30 on December 1 in Santa Fe
+    expect((await pipeline.assessPending()).assessed).toEqual([{ url, outcome: "extracted", incidents: 1 }]);
+  });
+});
+
+describe("a request the model's API rejects", () => {
+  const llm = fakeLlm();
+  const answer = (reportsIncident: boolean) => ({
+    content: [{ type: "text", text: JSON.stringify({ reportsIncident, discardReason: reportsIncident ? null : "not_crime" }) }],
+    stop_reason: "end_turn",
+    usage: { input_tokens: 1000, output_tokens: 10 },
+  });
+  // Anthropic's classifier over a fake API that rejects, as invalid, the request carrying one Publication.
+  const transport = async ({ body }: LlmRequest) =>
+    JSON.stringify(body).includes("ilegible")
+      ? { status: 400, body: '{"type":"error","error":{"type":"invalid_request_error","message":"bad input"}}' }
+      : { status: 200, body: JSON.stringify(answer(false)) };
+  const classifier = anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: () => "test-key" }).classifier();
+  const pipeline = usePipeline({ llm: { ...llm.stages, classifier } });
+
+  it("marks only that Publication failed: the others go on and the calls paid for are kept", async () => {
+    await pipeline.loadSources([{ slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] }]);
+    const unreadable = await publish("ilegible", "Un texto ilegible.");
+    const art = await publish("muestra", "Una muestra en el Rosedal.");
+
+    const result = await pipeline.assessPublications([unreadable, art]);
+
+    expect(result.assessed).toEqual([
+      { url: unreadable, outcome: "failed", failure: expect.stringMatching(/answered 400/) },
+      { url: art, outcome: "discarded", discardReason: "not_crime" },
+    ]);
+    expect(await pipeline.spendByStage()).toMatchObject([{ stage: "classify", calls: 1 }]);
+    // Failed for good: the sweep does not pay for it again.
+    expect((await pipeline.assessPending()).assessed).toEqual([]);
   });
 });
 

@@ -1,5 +1,5 @@
 {
-  "id": "bd3cd30f-c418-4b9c-a6b7-44e48985f152",
+  "id": "14e3118c-5d76-4ebf-8cb6-eb644e7faef5",
   "prevId": "d40c88c6-7907-4bd2-96eb-27c19cf0a950",
   "version": "7",
   "dialect": "postgresql",
@@ -264,6 +264,18 @@
         "incident_status_check": {
           "name": "incident_status_check",
           "value": "\"incident\".\"status\" IN ('confirmed', 'pending_review')"
+        },
+        "incident_location_precision_check": {
+          "name": "incident_location_precision_check",
+          "value": "\"incident\".\"location_precision\" IN ('address', 'intersection', 'street', 'neighborhood', 'none')"
+        },
+        "incident_vehicle_check": {
+          "name": "incident_vehicle_check",
+          "value": "\"incident\".\"vehicle\" IN ('car', 'motorcycle')"
+        },
+        "incident_review_reason_check": {
+          "name": "incident_review_reason_check",
+          "value": "\"incident\".\"review_reason\" IN ('other_type', 'unconfirmed_cause')"
         }
       },
       "isRLSEnabled": false
@@ -338,7 +350,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "llm_spend_stage_check": {
+          "name": "llm_spend_stage_check",
+          "value": "\"llm_spend\".\"stage\" IN ('filter', 'classify', 'extract')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.publication_assessment": {
@@ -402,7 +419,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "publication_assessment_outcome_check": {
+          "name": "publication_assessment_outcome_check",
+          "value": "\"publication_assessment\".\"outcome\" IN ('filtered_out', 'discarded', 'extracted', 'failed')"
+        },
+        "publication_assessment_discard_reason_check": {
+          "name": "publication_assessment_discard_reason_check",
+          "value": "\"publication_assessment\".\"discard_reason\" IN ('not_crime', 'aggregate', 'statistics', 'opinion', 'no_locatable_incident', 'road_accident', 'excluded_by_taxonomy', 'other')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.publication": {
