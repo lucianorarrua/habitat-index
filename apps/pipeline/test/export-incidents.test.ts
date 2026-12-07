@@ -68,6 +68,7 @@ describe("export an urban area's Incidents", () => {
     const repoWithInvalidData: IncidentRepository = {
       record: () => Promise.reject(new Error("not used")),
       hasAny: () => Promise.resolve(true),
+      extracted: () => Promise.resolve([]),
       withinUrbanArea: () =>
         Promise.resolve([
           {

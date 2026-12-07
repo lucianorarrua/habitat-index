@@ -1,0 +1,161 @@
+import { CRIME_TYPE_CODES, type CrimeType } from "@habitat/shared";
+
+export type { Provenance } from "@habitat/shared";
+
+/** A stored Publication as the LLM stages read it: plain text, already stripped of its HTML. */
+export type PublicationText = {
+  url: string;
+  title: string | null;
+  text: string;
+  /** Day the Publication came out, in Santa Fe's time (YYYY-MM-DD): relative dates resolve against it. */
+  publishedOn: string;
+};
+
+/** Level of detail at which an Incident's place is known (Precisión de ubicación). */
+export const LOCATION_PRECISIONS = ["address", "intersection", "street", "neighborhood", "none"] as const;
+export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
+
+export const VEHICLES = ["car", "motorcycle"] as const;
+export type Vehicle = (typeof VEHICLES)[number];
+
+export type IncidentStatus = "confirmed" | "pending_review";
+
+/** Why an Incident is pending review (Hecho pendiente de revisión). */
+export type ReviewReason = "other_type" | "unconfirmed_cause";
+
+/** Why a Publication supports no Incident: taxonomy v1's discard reasons. */
+export const DISCARD_REASONS = [
+  "not_crime",
+  "aggregate",
+  "statistics",
+  "opinion",
+  "no_locatable_incident",
+  "road_accident",
+  "excluded_by_taxonomy",
+  "other",
+] as const;
+export type DiscardReason = (typeof DISCARD_REASONS)[number];
+
+/**
+ * One Incident as an extractor reports it, before taxonomy v1's rules apply. `crimeType` is a plain
+ * string on purpose: whatever the model answers is checked against the taxonomy here, not trusted.
+ */
+export type IncidentDraft = {
+  crimeType: string;
+  /** Absolute date of the Incident when the text gives one (YYYY-MM-DD). */
+  occurredOn: string | null;
+  /** Days before the Publication for a relative date ("anoche" = 1, "hoy" = 0). */
+  daysBeforePublication: number | null;
+  /** The date is a guess ("el fin de semana"). */
+  dateApproximate: boolean;
+  locationText: string | null;
+  localityHint: string | null;
+  neighborhood: string | null;
+  locationPrecision: string;
+  title: string;
+  vehicle: string | null;
+  /** Someone was wounded by a bullet. */
+  gunshotWound: boolean;
+  /** Between relatives, people living together, partners or former partners. */
+  domestic: boolean;
+  /** A drug sale point (búnker) revealed by a raid or a demolition. */
+  drugSalePoint: boolean;
+  /** A death whose cause is not confirmed yet (it could be an accident or a suicide). */
+  unconfirmedCause: boolean;
+};
+
+/** An Incident after taxonomy v1's rules: what gets stored. */
+export type ExtractedIncident = {
+  crimeType: CrimeType;
+  occurredOn: string;
+  occurredOnApproximate: boolean;
+  locationText: string | null;
+  localityHint: string | null;
+  neighborhood: string | null;
+  locationPrecision: LocationPrecision;
+  title: string;
+  vehicle: Vehicle | null;
+  status: IncidentStatus;
+  reviewReason: ReviewReason | null;
+};
+
+/** Lesions, threats and sexual abuse between relatives or partners are not Incidents; every other type counts. */
+const DOMESTIC_EXCLUDED: ReadonlySet<CrimeType> = new Set(["lesiones", "amenazas", "abuso_sexual"]);
+
+const isCrimeType = (value: string): value is CrimeType => (CRIME_TYPE_CODES as readonly string[]).includes(value);
+const isIsoDate = (value: string | null): value is string =>
+  value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+
+function daysBefore(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The Incident's date: the absolute one the text gives, else the relative one resolved against the
+ * Publication's day, else the Publication's day marked approximate. An Incident cannot happen after it
+ * is reported, so a later date falls back to the Publication's day, approximate.
+ */
+function resolveDate(draft: IncidentDraft, publishedOn: string): { occurredOn: string; approximate: boolean } {
+  if (isIsoDate(draft.occurredOn) && draft.occurredOn <= publishedOn) {
+    return { occurredOn: draft.occurredOn, approximate: draft.dateApproximate };
+  }
+  const days = draft.daysBeforePublication;
+  if (draft.occurredOn === null && days !== null && Number.isInteger(days) && days >= 0) {
+    return { occurredOn: daysBefore(publishedOn, days), approximate: draft.dateApproximate };
+  }
+  return { occurredOn: publishedOn, approximate: true };
+}
+
+/** Ages ("de 23 años", "(23)") are personal data: a neutral title carries none. Names are the prompt's job. */
+export function neutralTitle(title: string): string {
+  return title
+    .replace(/,?\s*\b(?:de\s+)?\d{1,3}\s+años(?:\s+de\s+edad)?\b/gi, "")
+    .replace(/\s*\(\d{1,3}\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/**
+ * Applies taxonomy v1's rules to what an extractor reported for one Publication: the type is closed to
+ * the taxonomy (anything else is `otro`), a bullet wound is `herido_arma_fuego` unless someone died, a drug sale
+ * point is `venta_estupefacientes` unless someone was killed, domestic lesions, threats and abuse are dropped, and `otro` or a
+ * death with an unconfirmed cause stay pending review.
+ */
+export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string): ExtractedIncident[] {
+  return drafts.flatMap((draft): ExtractedIncident[] => {
+    let crimeType: CrimeType = isCrimeType(draft.crimeType) ? draft.crimeType : "otro";
+    // A búnker found while investigating a killing does not make the killing a drug sale point.
+    if (draft.drugSalePoint && crimeType !== "homicidio") crimeType = "venta_estupefacientes";
+    // A bullet wound outranks a robbery or lesser crime, never a homicide.
+    if (draft.gunshotWound && crimeType !== "homicidio") crimeType = "herido_arma_fuego";
+    if (draft.domestic && DOMESTIC_EXCLUDED.has(crimeType)) return [];
+
+    const reviewReason: ReviewReason | null =
+      crimeType === "otro" ? "other_type" : draft.unconfirmedCause ? "unconfirmed_cause" : null;
+    const { occurredOn, approximate } = resolveDate(draft, publishedOn);
+    const precision = (LOCATION_PRECISIONS as readonly string[]).includes(draft.locationPrecision)
+      ? (draft.locationPrecision as LocationPrecision)
+      : "none";
+    const vehicle =
+      crimeType === "robo_vehiculo" && (VEHICLES as readonly string[]).includes(draft.vehicle ?? "")
+        ? (draft.vehicle as Vehicle)
+        : null;
+    return [
+      {
+        crimeType,
+        occurredOn,
+        occurredOnApproximate: approximate,
+        locationText: draft.locationText,
+        localityHint: draft.localityHint,
+        neighborhood: draft.neighborhood,
+        locationPrecision: precision,
+        title: neutralTitle(draft.title),
+        vehicle,
+        status: reviewReason ? "pending_review" : "confirmed",
+        reviewReason,
+      },
+    ];
+  });
+}

@@ -4,6 +4,8 @@ import type { ExportTarget, IncidentRepository } from "../domain/ports.ts";
 
 export const recordIncident = (repo: IncidentRepository) => (incident: NewIncident) => repo.record(incident);
 
+export const listExtractedIncidents = (repo: IncidentRepository) => () => repo.extracted();
+
 export const hasIncidents = (repo: IncidentRepository) => () => repo.hasAny();
 
 export class InvalidExport extends Error {}

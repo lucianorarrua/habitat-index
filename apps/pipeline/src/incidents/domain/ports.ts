@@ -1,4 +1,5 @@
 import type { IncidentExport } from "@habitat/shared";
+import type { DiscardReason, ExtractedIncident, IncidentDraft, Provenance, PublicationText } from "./extraction.ts";
 import type { Incident, NewIncident } from "./incident.ts";
 
 export interface IncidentRepository {
@@ -9,9 +10,104 @@ export interface IncidentRepository {
    */
   withinUrbanArea(slug: string): Promise<Incident[] | undefined>;
   hasAny(): Promise<boolean>;
+  /** Every Incident the LLM stages extracted, with its provenance and the Publications that support it. */
+  extracted(): Promise<ExtractedIncidentRecord[]>;
 }
+
+export type ExtractedIncidentRecord = ExtractedIncident & { id: string; provenance: Provenance; publicationUrls: string[] };
 
 /** Where each urban area's static Incidents file ends up. */
 export interface ExportTarget {
   writeIncidents(slug: string, content: IncidentExport): Promise<void>;
+}
+
+/** Tokens a model call used and what it cost. */
+export type LlmUsage = { model: string; inputTokens: number; outputTokens: number; costUsd: number };
+
+/** The stage of the pipeline that spent on a model. */
+export type SpendStage = "filter" | "classify" | "extract";
+
+/**
+ * A Publication the model could not give a usable answer for (a refusal, a truncated answer, a request
+ * the API rejects as invalid): retrying will not help.
+ */
+export type CallFailure = { kind: "failed"; reason: string };
+
+export const callFailure = (reason: string): CallFailure => ({ kind: "failed", reason });
+
+/** Tells a stage's failure for a Publication from its answer. */
+export const isCallFailure = (answer: object): answer is CallFailure =>
+  "kind" in answer && answer.kind === "failed" && "reason" in answer && typeof answer.reason === "string";
+
+/**
+ * What a stage answered, in the order of its input, and every call it paid for: `usage` covers the
+ * calls whose answer was a failure too.
+ */
+export type StageResult<A> = { answers: (A | CallFailure)[]; usage: LlmUsage[] };
+
+/**
+ * A stage call that could not finish (the provider is down, the key is wrong): the run fails and is
+ * retried, but `usage` holds what the calls made before it cost, so the budget still sees them.
+ */
+export class LlmStageError extends Error {
+  readonly usage: LlmUsage[];
+
+  constructor(message: string, usage: LlmUsage[], options?: ErrorOptions) {
+    super(message, options);
+    this.usage = usage;
+  }
+}
+
+/** The cheap check that runs before any LLM stage and must not lose Incidents; a free filter reports no usage. */
+export interface PublicationFilter {
+  /**
+   * Adapter and version, recorded in each Incident's provenance: `<adapter>@<prompt version>` for a
+   * stage that prompts a model (`anthropic/claude-haiku-5-5@extract-v1`), the same for all three stages.
+   */
+  readonly name: string;
+  filter(publications: PublicationText[]): Promise<StageResult<{ passes: boolean }>>;
+}
+
+export type Classification = { reportsIncident: true } | { reportsIncident: false; discardReason: DiscardReason };
+
+/** Decides whether a Publication reports at least one concrete crime, or why not. */
+export interface PublicationClassifier {
+  readonly name: string;
+  classify(publications: PublicationText[]): Promise<StageResult<Classification>>;
+}
+
+export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardReason | null };
+
+/** Lists the Incidents a Publication supports. */
+export interface IncidentExtractor {
+  readonly name: string;
+  extract(publications: PublicationText[]): Promise<StageResult<Extraction>>;
+}
+
+/** Where the spend on models is recorded, per stage. */
+export interface SpendLedger {
+  record(stage: SpendStage, usage: LlmUsage[], at: Date): Promise<void>;
+  /** USD spent since the start of the calendar month that `now` falls in, in the project's time zone. */
+  spentInMonth(now: Date): Promise<number>;
+  /** Totals per stage and model, over all time. */
+  byStage(): Promise<StageSpend[]>;
+}
+
+export type StageSpend = { stage: SpendStage; model: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number };
+
+/** How a Publication's assessment ended. */
+export type Assessment =
+  | { outcome: "filtered_out"; provenance: Provenance }
+  | { outcome: "discarded"; discardReason: DiscardReason; provenance: Provenance }
+  | { outcome: "extracted"; incidents: ExtractedIncident[]; provenance: Provenance }
+  | { outcome: "failed"; failure: string; provenance: Provenance };
+
+/** The Publications still waiting for the LLM stages and what came out of them. */
+export interface AssessmentRepository {
+  /** The given Publications that exist and have not been assessed yet, as plain text. */
+  unassessed(urls: string[]): Promise<PublicationText[]>;
+  /** Up to `limit` Publications not assessed yet, oldest first, leaving out the URLs in `excluding`. */
+  pending(limit: number, excluding?: ReadonlySet<string>): Promise<PublicationText[]>;
+  /** Stores the outcome and the Incidents it produced, each linked to the Publication, at once. */
+  save(url: string, assessment: Assessment): Promise<void>;
 }

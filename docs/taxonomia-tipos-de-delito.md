@@ -29,7 +29,8 @@ Inspirada en las categorías del SNIC (Sistema Nacional de Información Criminal
 
 ## Reglas
 
-- **Un herido de bala siempre es `herido_arma_fuego`**, aunque haya habido un robo.
+- **Un herido de bala siempre es `herido_arma_fuego`**, aunque haya habido un robo. La única excepción es el `homicidio`: si alguien murió de un disparo, el **Hecho** sigue siendo `homicidio`, porque es el tipo de mayor **Gravedad** y el herido de bala ya está contenido en él.
+- **Un búnker no cambia un homicidio**: un punto de venta de drogas revelado por un allanamiento o un derribo se registra como `venta_estupefacientes`, salvo que el **Hecho** sea un `homicidio`, que se mantiene como tal.
 - **Violencia intrafamiliar**: las lesiones, amenazas y abusos entre familiares, convivientes, parejas o exparejas no son **Hechos**. La exclusión depende del tipo, no de la relación: cualquier otro tipo (homicidio, herido de bala, balacera, secuestro…) cuenta aunque ocurra entre familiares, porque también pone en riesgo a los vecinos.
 - **Búnker de drogas**: el allanamiento y el derribo de un mismo punto de venta son **Publicaciones** del mismo **Hecho** `venta_estupefacientes`. Si solo se conoce el derribo, ese derribo crea el **Hecho**. Cualquiera de los dos casos marca el lugar.
 - **Muertes con causa sin confirmar** ("hallaron muerta…", "cayó de un techo…"), aunque la nota no dé ningún indicio de delito: se registran como **Hecho pendiente de revisión** y no entran al índice. Si una publicación posterior confirma un delito, el hecho se reclasifica y entra al índice. Si confirma un accidente o un suicidio, se descarta.
@@ -49,3 +50,16 @@ No son **Hechos** aunque sean delitos, porque no dicen nada de un lugar del **N�
 ## Motivos de descarte de una Publicación
 
 `no_delito`, `agregado` (habla de varios hechos sin fecha ni lugar propio), `estadistica`, `opinion`, `sin_hecho_ubicable` (juicios o detenciones cuyo hecho original no se puede fechar ni ubicar), `accidente_vial`, `excluido_taxonomia`, `otro`.
+
+En el código cada motivo tiene un nombre en inglés (`DiscardReason`, en `apps/pipeline/src/incidents/domain/extraction.ts`); el golden set (`evals/golden-set/`) usa los códigos en castellano.
+
+| Código | En el código |
+|---|---|
+| `no_delito` | `not_crime` |
+| `agregado` | `aggregate` |
+| `estadistica` | `statistics` |
+| `opinion` | `opinion` |
+| `sin_hecho_ubicable` | `no_locatable_incident` |
+| `accidente_vial` | `road_accident` |
+| `excluido_taxonomia` | `excluded_by_taxonomy` |
+| `otro` | `other` |

@@ -1,0 +1,279 @@
+import { describe, expect, it } from "vitest";
+import {
+  anthropicModels,
+  extractorFrom,
+  filterFrom,
+  googleModels,
+  llmStagesFromEnv,
+  type LlmRequest,
+  type LlmResponse,
+  LlmStageError,
+  openAiDecisions,
+  type PublicationText,
+  typeSafeJev,
+} from "../../src/incidents/index.ts";
+
+/** In-memory provider API: answers each request with the next scripted response and records the requests. */
+function fakeTransport(...responses: (unknown | ((request: LlmRequest) => unknown))[]) {
+  const requests: LlmRequest[] = [];
+  const transport = async (request: LlmRequest): Promise<LlmResponse> => {
+    requests.push(request);
+    const next = responses.shift();
+    const body = typeof next === "function" ? next(request) : next;
+    return { status: 200, body: typeof body === "string" ? body : JSON.stringify(body) };
+  };
+  return { transport, requests };
+}
+
+const key = () => "test-key";
+
+const robbery: PublicationText = {
+  url: "https://www.unosantafe.com.ar/policiales/robo-n1.html",
+  title: "Robo en Candioti",
+  text: "Robo en Candioti\n\nAnoche asaltaron un kiosco en Bv. Gálvez al 1200.",
+  publishedOn: "2026-12-01",
+};
+
+const extraction = {
+  discardReason: null,
+  incidents: [
+    {
+      crimeType: "robo_con_arma",
+      occurredOn: null,
+      daysBeforePublication: 1,
+      dateApproximate: false,
+      locationText: "Bv. Gálvez al 1200",
+      localityHint: "Santa Fe",
+      neighborhood: "Candioti",
+      locationPrecision: "address",
+      title: "Asalto a un kiosco",
+      vehicle: null,
+      gunshotWound: false,
+      domestic: false,
+      drugSalePoint: false,
+      unconfirmedCause: false,
+    },
+  ],
+};
+
+const claudeMessage = (answer: unknown, usage = { input_tokens: 2000, output_tokens: 300 }) => ({
+  id: "msg_1",
+  type: "message",
+  role: "assistant",
+  content: [{ type: "text", text: JSON.stringify(answer) }],
+  stop_reason: "end_turn",
+  usage,
+});
+
+describe("Anthropic adapter contract", () => {
+  it("asks the Messages API for structured output against the extraction schema and prices the call", async () => {
+    const api = fakeTransport(claudeMessage(extraction, { input_tokens: 1500, output_tokens: 300, cache_read_input_tokens: 500 } as never));
+    const extractor = anthropicModels({ model: "claude-sonnet-5-5", transport: api.transport, apiKey: key }).extractor();
+
+    const { answers, usage } = await extractor.extract([robbery]);
+
+    const [request] = api.requests;
+    expect(request).toMatchObject({
+      method: "POST",
+      url: "https://api.anthropic.com/v1/messages",
+      headers: { "x-api-key": "test-key", "anthropic-version": "2026-10-21" },
+      body: { model: "claude-sonnet-5-5", output_config: { format: { type: "json_schema" } } },
+    });
+    const body = request!.body as { messages: { content: string }[]; output_config: { format: { schema: unknown } } };
+    expect(body.messages[0]!.content).toContain("Publication date: 2026-12-01");
+    expect(JSON.stringify(body.output_config.format.schema)).toContain('"enum":["homicidio"');
+    expect(answers).toEqual([{ discardReason: null, incidents: [expect.objectContaining({ crimeType: "robo_con_arma", daysBeforePublication: 1 })] }]);
+    // 2000 input tokens (cache reads counted as input) at $2/M and 300 output at $10/M.
+    expect(usage).toEqual([{ model: "claude-sonnet-5-5", inputTokens: 2000, outputTokens: 300, costUsd: 0.007 }]);
+    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5@extract-v1");
+  });
+
+  it("reports a refusal as that Publication's failure instead of reading it as an answer, and still bills it", async () => {
+    const api = fakeTransport({ ...claudeMessage({}), stop_reason: "refusal", content: [] });
+    const classifier = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).classifier();
+
+    const { answers, usage } = await classifier.classify([robbery]);
+
+    expect(answers).toEqual([{ kind: "failed", reason: expect.stringMatching(/refusal/) }]);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("reports a request the API rejects as invalid as that Publication's failure, keeping the others", async () => {
+    const other = { ...robbery, url: "https://www.unosantafe.com.ar/policiales/muestra-n2.html" };
+    const transport = async ({ body }: LlmRequest): Promise<LlmResponse> =>
+      JSON.stringify(body).includes(robbery.url)
+        ? { status: 400, body: '{"type":"error","error":{"type":"invalid_request_error"}}' }
+        : { status: 200, body: JSON.stringify(claudeMessage({ reportsIncident: true, discardReason: null })) };
+    const classifier = anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: key }).classifier();
+
+    const { answers, usage } = await classifier.classify([robbery, other]);
+
+    expect(answers).toEqual([{ kind: "failed", reason: expect.stringMatching(/answered 400/) }, { reportsIncident: true }]);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("an API error fails the stage, carrying what the calls that went through cost", async () => {
+    const calls = { n: 0 };
+    const transport = async (): Promise<LlmResponse> =>
+      ++calls.n === 1
+        ? { status: 200, body: JSON.stringify(claudeMessage({ reportsIncident: true, discardReason: null })) }
+        : { status: 401, body: '{"type":"error","error":{"type":"authentication_error"}}' };
+    const classifier = anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: key, concurrency: 1 }).classifier();
+
+    const failure = await classifier.classify([robbery, robbery]).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(LlmStageError);
+    expect((failure as LlmStageError).usage).toHaveLength(1);
+  });
+
+  it("in batch mode sends one Message Batch, waits for it and matches results by id at half price", async () => {
+    const other = { ...robbery, url: "https://www.unosantafe.com.ar/policiales/muestra-n2.html", text: "Una muestra de arte." };
+    const results = [
+      { custom_id: "p1", result: { type: "succeeded", message: claudeMessage({ reportsIncident: false, discardReason: "not_crime" }) } },
+      { custom_id: "p0", result: { type: "succeeded", message: claudeMessage({ reportsIncident: true, discardReason: null }) } },
+    ]
+      .map((line) => JSON.stringify(line))
+      .join("\n");
+    const api = fakeTransport(
+      { id: "msgbatch_1", processing_status: "in_progress", results_url: null },
+      { id: "msgbatch_1", processing_status: "ended", results_url: "https://api.anthropic.com/v1/messages/batches/msgbatch_1/results" },
+      results,
+    );
+    const classifier = anthropicModels({
+      model: "claude-haiku-5-5",
+      transport: api.transport,
+      apiKey: key,
+      batch: true,
+      pollIntervalMs: 0,
+    }).classifier();
+
+    const { answers, usage } = await classifier.classify([robbery, other]);
+
+    expect(api.requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+      "POST https://api.anthropic.com/v1/messages/batches",
+      "GET https://api.anthropic.com/v1/messages/batches/msgbatch_1",
+      "GET https://api.anthropic.com/v1/messages/batches/msgbatch_1/results",
+    ]);
+    expect((api.requests[0]!.body as { requests: unknown[] }).requests).toHaveLength(2);
+    expect(answers).toEqual([{ reportsIncident: true }, { reportsIncident: false, discardReason: "not_crime" }]);
+    // 2000 input at $0.10/M and 300 output at $0.50/M, halved.
+    expect(usage.map((u) => u.costUsd)).toEqual([0.000175, 0.000175]);
+  });
+});
+
+describe("Google adapter contract", () => {
+  it("asks generateContent for JSON against the schema and bills thinking as output", async () => {
+    const api = fakeTransport({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(extraction) }], role: "model" }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 200, thoughtsTokenCount: 300 },
+    });
+    const extractor = googleModels({ model: "gemini-2.5-flash-lite", transport: api.transport, apiKey: key }).extractor();
+
+    const { answers, usage } = await extractor.extract([robbery]);
+
+    expect(api.requests[0]).toMatchObject({
+      url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      headers: { "x-goog-api-key": "test-key" },
+      body: { generationConfig: { responseMimeType: "application/json" } },
+    });
+    expect(answers[0]).toMatchObject({ incidents: [expect.objectContaining({ crimeType: "robo_con_arma" })] });
+    // 1000 input at $0.10/M and 500 output at $0.40/M.
+    expect(usage).toEqual([{ model: "gemini-2.5-flash-lite", inputTokens: 1000, outputTokens: 500, costUsd: 0.0003 }]);
+  });
+});
+
+describe("OpenAI Decisions adapter contract", () => {
+  const decision = (answer: unknown) => ({
+    answers: [answer],
+    model: "gpt-6-luna",
+    usage: { input_tokens: 1000, output_tokens: 10, total_tokens: 1010 },
+  });
+
+  it("filters with a predicate and passes even unlikely Publications above the low threshold", async () => {
+    const api = fakeTransport(
+      decision({ type: "predicate", name: "crime", probability: 0.2 }),
+      decision({ type: "predicate", name: "crime", probability: 0.05 }),
+    );
+    const filter = openAiDecisions({ transport: api.transport, apiKey: key }).filter();
+
+    const { answers } = await filter.filter([robbery, robbery]);
+
+    expect(api.requests[0]).toMatchObject({
+      url: "https://api.openai.com/v1/decisions",
+      headers: { authorization: "Bearer test-key" },
+      body: { model: "gpt-6-luna", questions: [{ type: "predicate", name: "crime" }] },
+    });
+    expect(answers).toEqual([{ passes: true }, { passes: false }]);
+  });
+
+  it("classifies with a choice among reporting an Incident and each discard reason", async () => {
+    const api = fakeTransport(decision({ type: "choice", name: "crime", choice: "road_accident", confidence: 0.9 }));
+    const classifier = openAiDecisions({ transport: api.transport, apiKey: key }).classifier();
+
+    const { answers } = await classifier.classify([robbery]);
+
+    const question = (api.requests[0]!.body as { questions: { choices: { value: string }[] }[] }).questions[0]!;
+    expect(question.choices.map((c) => c.value)).toEqual(expect.arrayContaining(["incident", "not_crime", "road_accident"]));
+    expect(answers).toEqual([{ reportsIncident: false, discardReason: "road_accident" }]);
+  });
+
+  it("cannot act as the extractor", () => {
+    expect(() => extractorFrom("openai-decisions")).toThrow(/cannot act as the extractor/);
+  });
+});
+
+describe("TypeSafe Jev adapter contract", () => {
+  it("filters with a noul question and classifies with a choice, billing input only", async () => {
+    const api = fakeTransport(
+      { model: "jev-latest", answers: { crime: { type: "noul", noul: 0.98 } }, usage: { input_tokens: 1000, output_tokens: 12 } },
+      {
+        model: "jev-latest",
+        answers: { crime: { type: "choice", choice: "incident", confidence: 0.9, probabilities: {} } },
+        usage: { input_tokens: 1000, output_tokens: 12 },
+      },
+    );
+    const jev = typeSafeJev({ transport: api.transport, apiKey: key });
+
+    const filtered = await jev.filter().filter([robbery]);
+    const classified = await jev.classifier().classify([robbery]);
+
+    expect(api.requests[0]).toMatchObject({
+      url: "https://api.typesafe.ai/v1/systemone",
+      body: { model: "jev-latest", questions: { crime: { type: "noul" } } },
+    });
+    expect(api.requests[1]).toMatchObject({ body: { questions: { crime: { type: "choice", criteria: { incident: expect.any(String) } } } } });
+    expect(filtered.answers).toEqual([{ passes: true }]);
+    expect(classified.answers).toEqual([{ reportsIncident: true }]);
+    expect(filtered.usage).toEqual([{ model: "jev-latest", inputTokens: 1000, outputTokens: 12, costUsd: 0.000042 }]);
+  });
+});
+
+describe("choosing the adapters at the composition root", () => {
+  it("refuses a model whose price is unknown, so no spend goes unrecorded", () => {
+    expect(() => filterFrom("anthropic:claude-unknown-1")).toThrow(/No price is known/);
+  });
+
+  it("names every stage after its adapter and prompt version, the same way", () => {
+    const stages = llmStagesFromEnv({ LLM_FILTER: "jev", LLM_CLASSIFIER: "google:gemini-2.5-flash-lite" });
+
+    expect([stages.filter.name, stages.classifier.name, stages.extractor.name]).toEqual([
+      "typesafe/jev-latest@extract-v1",
+      "google/gemini-2.5-flash-lite@extract-v1",
+      "anthropic/claude-sonnet-5-5@extract-v1",
+    ]);
+  });
+
+  it("keeps Message Batches out of the jobs, which expire long before a batch may end, but lets assess use them", () => {
+    const env = { LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" };
+
+    expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/LLM_EXTRACTOR="anthropic:claude-sonnet-5-5:batch" cannot run in the pipeline's jobs/);
+    expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v1");
+  });
+
+  it("keeps OpenAI Decisions out of the jobs until its price is published", () => {
+    const env = { LLM_FILTER: "openai-decisions" };
+
+    expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/price/);
+    expect(llmStagesFromEnv(env, "command").filter.name).toBe("openai-decisions/gpt-6-luna@extract-v1");
+  });
+});
