@@ -20,18 +20,20 @@ const supportsIncidents = (gold: GoldPublication) => gold.incidents.length > 0;
 
 /**
  * A filter's recall is the share of Publications with at least one Incident that it lets through; it
- * must stay at or above 98%. `dropRate` is the share of Publications without Incidents it drops, which
- * is what it saves.
+ * must stay at or above 98%. `precision` is the share of what it lets through that has Incidents, and
+ * `dropRate` the share of Publications without Incidents it drops, which is what it saves.
  */
 export function filterMetrics(gold: GoldPublication[], answers: { passes: boolean }[]) {
   const positives = gold.filter(supportsIncidents);
   const negatives = gold.filter((g) => !supportsIncidents(g));
   const missed = gold.filter((g, i) => supportsIncidents(g) && !answers[i]?.passes).map((g) => g.id);
   const dropped = gold.filter((g, i) => !supportsIncidents(g) && !answers[i]?.passes).length;
+  const passed = gold.filter((_, i) => answers[i]?.passes).length;
   return {
     recall: ratio(positives.length - missed.length, positives.length),
+    precision: ratio(positives.length - missed.length, passed),
     dropRate: ratio(dropped, negatives.length),
-    passRate: ratio(answers.filter((a) => a.passes).length, answers.length),
+    passRate: ratio(passed, answers.length),
     missed,
   };
 }
@@ -108,4 +110,22 @@ export function extractorMetrics(gold: GoldPublication[], extracted: ExtractedIn
     extractedIncidents: extractedCount,
     wrongIncidentCount: wrongCount,
   };
+}
+
+/**
+ * The extractor's precision end to end: run over every Publication, those without Incidents included,
+ * so the Incidents it makes up from notes that report none (a column, a trial, statistics) count as
+ * false ones, as they would if the classifier let such a note through.
+ */
+export function extractorEndToEndMetrics(gold: GoldPublication[], extracted: ExtractedIncident[][]) {
+  let extractedCount = 0;
+  let matched = 0;
+  const fromNegatives: string[] = [];
+  gold.forEach((g, i) => {
+    const mine = extracted[i] ?? [];
+    extractedCount += mine.length;
+    matched += match(g.incidents, mine).length;
+    if (!supportsIncidents(g) && mine.length > 0) fromNegatives.push(g.id);
+  });
+  return { endToEndPrecision: ratio(matched, extractedCount), madeUpFrom: fromNegatives };
 }

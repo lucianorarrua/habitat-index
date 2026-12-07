@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { readGoldenSet } from "./evaluation/golden-set.ts";
-import { classifierMetrics, costOf, extractorMetrics, filterMetrics } from "./evaluation/metrics.ts";
+import { classifierMetrics, costOf, extractorEndToEndMetrics, extractorMetrics, filterMetrics } from "./evaluation/metrics.ts";
 import {
   applyTaxonomyRules,
   classifierFrom,
@@ -17,9 +17,11 @@ import {
 
 /**
  * Model evaluation against the golden set, outside the test suite because it costs money and is not
- * deterministic. Each stage's candidates run on their own over the same Publications: filters and
- * classifiers over all of them, extractors over those with Incidents (so a weak classifier does not
- * hide a good extractor). Prints recall, precision and cost per stage and model.
+ * deterministic. Each stage's candidates run on their own over the same Publications, all of them, so a
+ * weak classifier does not hide a good extractor. An extractor's recall, precision and field accuracy
+ * are measured over the Publications with Incidents; its end-to-end precision over all of them, so the
+ * Incidents it makes up from notes that report none count against it. Prints recall, precision and
+ * cost per stage and model.
  *
  *   pnpm -F @habitat/pipeline evaluate --filter keyword,jev --classifier anthropic:claude-haiku-5-5 \
  *     --extractor anthropic:claude-sonnet-5-5,google:gemini-3.1-flash-lite [--limit 40] [--out report.json]
@@ -73,9 +75,9 @@ const usd = (value: number) => `$${value.toFixed(4)}`;
 
 let gold = await readGoldenSet(values["golden-set"]);
 if (values.limit) gold = gold.slice(0, Number(values.limit));
-const withIncidents = gold.filter((g) => g.incidents.length > 0);
 const report: Record<string, unknown[]> = { filter: [], classifier: [], extractor: [] };
-console.log(`Golden set: ${gold.length} Publications, ${withIncidents.length} with Incidents.\n`);
+const withIncidents = gold.filter((g) => g.incidents.length > 0).length;
+console.log(`Golden set: ${gold.length} Publications, ${withIncidents} with Incidents.\n`);
 
 for (const spec of specs(values.filter)) {
   console.error(`filter ${spec}`);
@@ -107,19 +109,22 @@ for (const spec of specs(values.extractor)) {
   console.error(`extractor ${spec}`);
   const extractor = extractorFrom(spec);
   const { answers, usage, failures } = await inChunks(
-    withIncidents.map((g) => g.publication),
+    gold.map((g) => g.publication),
     (chunk) => extractor.extract(chunk),
     { incidents: [], discardReason: null },
   );
-  const extracted: ExtractedIncident[][] = answers.map((answer, i) =>
-    applyTaxonomyRules(answer.incidents, withIncidents[i]!.publication.publishedOn),
-  );
+  const extracted: ExtractedIncident[][] = answers.map((answer, i) => applyTaxonomyRules(answer.incidents, gold[i]!.publication.publishedOn));
+  const positives = gold.flatMap((g, i) => (g.incidents.length > 0 ? [i] : []));
   report.extractor!.push({
     spec,
     name: extractor.name,
-    ...extractorMetrics(withIncidents, extracted),
+    ...extractorMetrics(
+      positives.map((i) => gold[i]!),
+      positives.map((i) => extracted[i]!),
+    ),
+    ...extractorEndToEndMetrics(gold, extracted),
     failures,
-    cost: costOf(usage, withIncidents.length),
+    cost: costOf(usage, gold.length),
   });
 }
 
@@ -141,6 +146,7 @@ const pct = (key: string) => (row: Row) => percent(row[key] as number | null);
 
 table("Filter (recall must be ≥ 98%)", report.filter as Row[], [
   ["recall", pct("recall")],
+  ["precision", pct("precision")],
   ["drops without Incidents", pct("dropRate")],
   ["missed", (row) => (row.missed as string[]).join(", ") || "—"],
 ]);
@@ -149,9 +155,11 @@ table("Classifier", report.classifier as Row[], [
   ["precision", pct("precision")],
   ["discard reason", pct("discardReasonAccuracy")],
 ]);
-table("Extractor (over Publications with Incidents)", report.extractor as Row[], [
+table("Extractor (recall, precision and fields over Publications with Incidents)", report.extractor as Row[], [
   ["recall", pct("recall")],
   ["precision", pct("precision")],
+  ["end-to-end precision", pct("endToEndPrecision")],
+  ["made up from", (row) => (row.madeUpFrom as string[]).join(", ") || "—"],
   ["date", pct("dateAccuracy")],
   ["approximate", pct("approximateAccuracy")],
   ["status", pct("statusAccuracy")],
