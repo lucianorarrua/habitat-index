@@ -84,6 +84,12 @@ function match(gold: GoldIncident[], extracted: ExtractedIncident[]) {
   return pairs;
 }
 
+/**
+ * The Incidents the extractor says happened: a follow-up's report that rules a crime out is kept as a
+ * dismissed Incident only to settle the earlier one, and the golden set labels such a note as no crime.
+ */
+const crimes = (extracted: ExtractedIncident[] | undefined) => (extracted ?? []).filter((e) => e.status !== "dismissed");
+
 /** How well the extractor lists a Publication's Incidents, after taxonomy v1's rules. */
 export function extractorMetrics(gold: GoldPublication[], extracted: ExtractedIncident[][]) {
   let goldCount = 0;
@@ -91,7 +97,7 @@ export function extractorMetrics(gold: GoldPublication[], extracted: ExtractedIn
   const pairs: [GoldIncident, ExtractedIncident][] = [];
   const wrongCount: string[] = [];
   gold.forEach((g, i) => {
-    const mine = extracted[i] ?? [];
+    const mine = crimes(extracted[i]);
     goldCount += g.incidents.length;
     extractedCount += mine.length;
     pairs.push(...match(g.incidents, mine));
@@ -122,7 +128,7 @@ export function extractorEndToEndMetrics(gold: GoldPublication[], extracted: Ext
   let matched = 0;
   const fromNegatives: string[] = [];
   gold.forEach((g, i) => {
-    const mine = extracted[i] ?? [];
+    const mine = crimes(extracted[i]);
     extractedCount += mine.length;
     matched += match(g.incidents, mine).length;
     if (!supportsIncidents(g) && mine.length > 0) fromNegatives.push(g.id);

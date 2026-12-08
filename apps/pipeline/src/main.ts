@@ -1,9 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
 import { PgBoss } from "pg-boss";
+import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { llmStagesFromEnv } from "./incidents/index.ts";
+import { georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution } from "./incidents/index.ts";
 import { GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
@@ -22,11 +23,17 @@ const llm = llmStagesFromEnv(process.env, JOB_COMMANDS.has(name) ? "jobs" : "com
 const { db, close } = connect(url);
 const jobs = new PgBoss(url);
 jobs.on("error", (error) => console.error(error));
+const http = fetchHttpClient();
 const pipeline = createPipeline(db, {
   exportDirectory: () => EXPORT_DIRECTORY,
-  http: fetchHttpClient(),
+  http,
   jobs,
   llm,
+  // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
+  geocoders: [
+    georefGeocoder({ http, defaultLocality: GRAN_SANTA_FE.mainLocality }),
+    photonGeocoder({ http, state: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
+  ],
 });
 
 /** Starts pg-boss and this process's stage workers, for the commands that run jobs. */
@@ -44,20 +51,10 @@ const untilStopped = () =>
 
 const commands: Record<string, (...args: string[]) => Promise<void>> = {
   migrate: () => migrate(db),
-  /**
-   * Loads the Gran Santa Fe urban area and its configured Sources and, when there are no Incidents,
-   * seeds one in downtown Santa Fe.
-   */
+  /** Loads the Gran Santa Fe urban area and its configured Sources. */
   async seed() {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
     await pipeline.loadSources(GRAN_SANTA_FE_SOURCES);
-    if (!(await pipeline.hasIncidents())) {
-      await pipeline.recordIncident({
-        crimeType: "robo_con_arma",
-        occurredOn: "2025-09-23",
-        coordinates: { longitude: -60.7077, latitude: -31.6403 },
-      });
-    }
   },
   /**
    * Exports the Incidents first, so that an urban area loaded before its source was recorded does not
@@ -95,7 +92,8 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   },
   /**
    * Runs the LLM stages over up to `limit` Publications still unassessed, oldest first, leaving out
-   * those an assess-publication job holds, and prints the outcome and the spend so far. With an
+   * those an assess-publication job holds, then geocodes and deduplicates the Incidents they gave, and
+   * prints the outcome and the spend so far. With an
    * `anthropic:<model>:batch` stage this is the way to process a backlog at half price: batches run
    * only here, never in the worker.
    */
@@ -109,14 +107,76 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
         `${count("discarded")} discarded, ${count("filtered_out")} filtered out.`,
     );
     if (deferred.length > 0) console.log(`${deferred.length} deferred: the month's model budget is spent.`);
+    await commands.place!();
     console.table(await pipeline.spendByStage());
+  },
+  /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */
+  async place() {
+    const { geocoding, deduplication } = await pipeline.placeIncidents();
+    console.log(
+      `Geocoded: ${geocoding.placed} placed, ${geocoding.unresolved} unresolved, ${geocoding.dismissed} dismissed, ` +
+        `${geocoding.deferred} waiting for a geocoder that is down. ` +
+        `Deduplicated: ${deduplication.compared} compared, ${deduplication.merged} merged, ` +
+        `${deduplication.possibleDuplicates} possible duplicates.`,
+    );
+  },
+  /** Lists the Incidents pending review, with what made them pending. */
+  async pending() {
+    const pending = await pipeline.pendingIncidents();
+    console.table(
+      pending.map((i) => ({
+        id: i.id,
+        reason: i.reviewReason,
+        type: i.crimeType,
+        date: i.occurredOn,
+        place: i.locationText ?? i.neighborhood ?? i.localityHint,
+        title: i.title,
+        possibleDuplicateOf: i.possibleDuplicateOf ?? "",
+        publications: i.publicationUrls.join(" "),
+      })),
+    );
+    console.log(`${pending.length} pending. Resolve one with: resolve <id> confirm | dismiss | merge <into-id> | locate <lon> <lat> [precision]`);
+  },
+  /**
+   * Resolves a pending Incident: `confirm` it (for a possible duplicate, it and its partner are distinct),
+   * `dismiss` it, `merge` it into the Incident it duplicates, or `locate` it at a point (an address by
+   * default) when no geocoder found its place. Then re-exports, so the map reflects the decision.
+   */
+  async resolve(id = "", action = "", ...rest: string[]) {
+    await pipeline.resolveIncident(id, resolutionOf(action, rest));
+    if (action === "locate") await pipeline.placeIncidents();
+    await commands.export!();
   },
 };
 
+function resolutionOf(action: string, args: string[]): Resolution {
+  switch (action) {
+    case "confirm":
+    case "dismiss":
+      return { action };
+    case "merge":
+      if (!args[0]) break;
+      return { action, into: args[0] };
+    case "locate": {
+      const [longitude, latitude] = args.slice(0, 2).map(Number);
+      const precision = (args[2] ?? "address") as LocationPrecision;
+      if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || !LOCATION_PRECISIONS.includes(precision)) break;
+      return { action, point: { longitude: longitude!, latitude: latitude! }, precision };
+    }
+  }
+  throw new UsageError("Usage: resolve <id> confirm | dismiss | merge <into-id> | locate <longitude> <latitude> [precision]");
+}
+
 const command = commands[name];
 try {
-  if (!command) throw new Error(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
+  if (!command) throw new UsageError(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
   await command(...args);
+} catch (error) {
+  // An error the operator caused prints its message alone; any other surfaces with its stack trace.
+  const message = expectedErrorMessage(error);
+  if (message === undefined) throw error;
+  process.stderr.write(`${message}\n`);
+  process.exitCode = 1;
 } finally {
   await close();
 }

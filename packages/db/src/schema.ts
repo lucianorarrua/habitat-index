@@ -1,6 +1,7 @@
 import { CRIME_TYPE_CODES, type Provenance } from "@habitat/shared";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   customType,
@@ -63,25 +64,51 @@ export const incidents = pgTable(
     title: text("title"),
     /** car or motorcycle, for robo_vehiculo only. */
     vehicle: text("vehicle"),
-    /** confirmed or pending_review. */
+    /** confirmed, pending_review or dismissed. */
     status: text("status").notNull().default("confirmed"),
-    /** Why it is pending review: other_type or unconfirmed_cause. */
+    /** Why it is pending review: other_type, unconfirmed_cause, possible_duplicate or unresolved_location. */
     reviewReason: text("review_reason"),
-    /** What produced it: filter, classifier and extractor, each with its prompt version. */
+    /** Why it was dismissed: outside_urban_area or ruled_out. */
+    dismissalReason: text("dismissal_reason"),
+    /** What produced it: filter, classifier and extractor, each with its prompt version, and the geocoder. */
     provenance: jsonb("provenance").$type<Provenance>(),
+    /** Precision the geocoder reached, which may be coarser than the Publication's (`locationPrecision`). */
+    geocodedPrecision: text("geocoded_precision"),
+    /** The urban area whose polygon contains the location, when one does. */
+    urbanAreaSlug: text("urban_area_slug").references(() => urbanAreas.slug, { onDelete: "set null" }),
+    /** The Incident it may duplicate, while a reviewer has not decided. */
+    possibleDuplicateOf: uuid("possible_duplicate_of").references((): AnyPgColumn => incidents.id, { onDelete: "set null" }),
+    /**
+     * When the geocoding stage last tried it, placed or not: one left for a later run (a geocoder was down)
+     * goes behind those never tried. Null while it was never tried.
+     */
+    geocodeAttemptedAt: timestamp("geocode_attempted_at", { withTimezone: true, mode: "string" }),
+    /** When the geocoding stage placed it; null while it waits for that stage. */
+    geocodedAt: timestamp("geocoded_at", { withTimezone: true, mode: "string" }),
+    /** When the deduplication stage compared it with the others; null while it waits for that stage. */
+    deduplicatedAt: timestamp("deduplicated_at", { withTimezone: true, mode: "string" }),
   },
   (t) => [
     index("incident_location_idx").using("gist", t.location),
     // Changing the taxonomy codes changes this constraint: regenerate the migration with `pnpm -F @habitat/db generate`.
     check("incident_crime_type_check", sql`${t.crimeType} IN (${crimeTypeCodes})`),
-    check("incident_status_check", sql`${t.status} IN ('confirmed', 'pending_review')`),
+    check("incident_status_check", sql`${t.status} IN ('confirmed', 'pending_review', 'dismissed')`),
     // The pipeline's own codes (apps/pipeline/src/incidents/domain/extraction.ts): changing them changes these.
     check(
       "incident_location_precision_check",
       sql`${t.locationPrecision} IN ('address', 'intersection', 'street', 'neighborhood', 'none')`,
     ),
     check("incident_vehicle_check", sql`${t.vehicle} IN ('car', 'motorcycle')`),
-    check("incident_review_reason_check", sql`${t.reviewReason} IN ('other_type', 'unconfirmed_cause')`),
+    check(
+      "incident_review_reason_check",
+      sql`${t.reviewReason} IN ('other_type', 'unconfirmed_cause', 'possible_duplicate', 'unresolved_location')`,
+    ),
+    check("incident_dismissal_reason_check", sql`${t.dismissalReason} IN ('outside_urban_area', 'ruled_out')`),
+    check(
+      "incident_geocoded_precision_check",
+      sql`${t.geocodedPrecision} IN ('address', 'intersection', 'street', 'neighborhood', 'none')`,
+    ),
+    index("incident_crime_type_occurred_on_idx").on(t.crimeType, t.occurredOn),
   ],
 );
 
@@ -170,7 +197,7 @@ export const llmSpend = pgTable(
   "llm_spend",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** filter, classify or extract. */
+    /** filter, classify, extract or deduplicate. */
     stage: text("stage").notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull(),
@@ -180,6 +207,6 @@ export const llmSpend = pgTable(
   },
   (t) => [
     index("llm_spend_spent_at_idx").on(t.spentAt),
-    check("llm_spend_stage_check", sql`${t.stage} IN ('filter', 'classify', 'extract')`),
+    check("llm_spend_stage_check", sql`${t.stage} IN ('filter', 'classify', 'extract', 'deduplicate')`),
   ],
 );

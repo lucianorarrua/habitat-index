@@ -25,7 +25,7 @@ describe("HTTP client contract", () => {
   it("identifies itself as Mozilla/5.0 (compatible; habitat-index/0.1)", async () => {
     await fetchHttpClient({ minIntervalMs: 0 }).get(`${base}/nota`);
 
-    expect(received.at(-1)?.["user-agent"]).toBe("Mozilla/5.0 (compatible; habitat-index/0.1)");
+    expect(received.at(-1)?.["user-agent"]).toBe("Mozilla/5.0 (compatible; habitat-index/0.1; +https://github.com/lucianorarrua/habitat-index)");
   });
 
   it("follows redirects and reports the final URL and the body", async () => {

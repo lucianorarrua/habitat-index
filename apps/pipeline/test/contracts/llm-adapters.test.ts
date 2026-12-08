@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   anthropicModels,
+  type DedupIncident,
   extractorFrom,
   filterFrom,
   googleModels,
@@ -52,6 +53,7 @@ const extraction = {
       domestic: false,
       drugSalePoint: false,
       unconfirmedCause: false,
+      ruledOut: false,
     },
   ],
 };
@@ -85,7 +87,7 @@ describe("Anthropic adapter contract", () => {
     expect(answers).toEqual([{ discardReason: null, incidents: [expect.objectContaining({ crimeType: "robo_con_arma", daysBeforePublication: 1 })] }]);
     // 2000 input tokens (cache reads counted as input) at $2/M and 300 output at $10/M.
     expect(usage).toEqual([{ model: "claude-sonnet-5-5", inputTokens: 2000, outputTokens: 300, costUsd: 0.007 }]);
-    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5@extract-v1");
+    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5@extract-v2");
   });
 
   it("reports a refusal as that Publication's failure instead of reading it as an answer, and still bills it", async () => {
@@ -158,6 +160,60 @@ describe("Anthropic adapter contract", () => {
     expect(answers).toEqual([{ reportsIncident: true }, { reportsIncident: false, discardReason: "not_crime" }]);
     // 2000 input at $0.10/M and 300 output at $0.50/M, halved.
     expect(usage.map((u) => u.costUsd)).toEqual([0.000175, 0.000175]);
+  });
+});
+
+describe("duplicate judge contract", () => {
+  const incident = (id: string, title: string): DedupIncident => ({
+    id,
+    crimeType: "robo",
+    occurredOn: "2026-12-01",
+    occurredOnApproximate: false,
+    locationText: "Moreno al 3600",
+    neighborhood: "Sur",
+    localityHint: "Santa Fe",
+    title,
+    location: { longitude: -60.7, latitude: -31.633 },
+    geocodedPrecision: "address",
+    urbanArea: "gran-santa-fe",
+    geocoder: "georef",
+    status: "confirmed",
+    reviewReason: null,
+    dismissalReason: null,
+    possibleDuplicateOf: null,
+  });
+
+  it("asks Claude about both Incidents and how far apart they are, and reads its verdict", async () => {
+    const api = fakeTransport(claudeMessage({ verdict: "same" }), claudeMessage({ verdict: "maybe" }));
+    const judge = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).judge();
+    const question = { a: incident("a", "Arrebato a una mujer"), b: incident("b", "Le robaron la cartera"), distanceMeters: 612.4 };
+
+    const { answers, usage } = await judge.judge([question, question]);
+
+    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v2");
+    expect(answers).toEqual([{ verdict: "same" }, { verdict: "unsure" }]);
+    expect(usage).toHaveLength(2);
+    const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
+    expect(prompt).toContain("Arrebato a una mujer");
+    expect(prompt).toContain("Le robaron la cartera");
+    expect(prompt).toContain("612 m apart");
+  });
+
+  it("tells Claude when no distance is known, because one of them has no place", async () => {
+    const api = fakeTransport(claudeMessage({ verdict: "different" }));
+    const judge = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).judge();
+
+    await judge.judge([{ a: { ...incident("a", "Robo sin lugar"), location: null }, b: incident("b", "Robo en Moreno"), distanceMeters: null }]);
+
+    const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
+    expect(prompt).toContain("could not be geocoded: no distance is known");
+    expect(prompt).not.toContain("m apart");
+  });
+
+  it("is chosen with LLM_DEDUPLICATOR, Claude Haiku by default", () => {
+    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v2");
+    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v2");
+    expect(() => llmStagesFromEnv({ LLM_DEDUPLICATOR: "jev" })).toThrow(/cannot act as the judge/);
   });
 });
 
@@ -257,9 +313,9 @@ describe("choosing the adapters at the composition root", () => {
     const stages = llmStagesFromEnv({ LLM_FILTER: "jev", LLM_CLASSIFIER: "google:gemini-2.5-flash-lite" });
 
     expect([stages.filter.name, stages.classifier.name, stages.extractor.name]).toEqual([
-      "typesafe/jev-latest@extract-v1",
-      "google/gemini-2.5-flash-lite@extract-v1",
-      "anthropic/claude-sonnet-5-5@extract-v1",
+      "typesafe/jev-latest@extract-v2",
+      "google/gemini-2.5-flash-lite@extract-v2",
+      "anthropic/claude-sonnet-5-5@extract-v2",
     ]);
   });
 
@@ -267,13 +323,13 @@ describe("choosing the adapters at the composition root", () => {
     const env = { LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" };
 
     expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/LLM_EXTRACTOR="anthropic:claude-sonnet-5-5:batch" cannot run in the pipeline's jobs/);
-    expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v1");
+    expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v2");
   });
 
   it("keeps OpenAI Decisions out of the jobs until its price is published", () => {
     const env = { LLM_FILTER: "openai-decisions" };
 
     expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/price/);
-    expect(llmStagesFromEnv(env, "command").filter.name).toBe("openai-decisions/gpt-6-luna@extract-v1");
+    expect(llmStagesFromEnv(env, "command").filter.name).toBe("openai-decisions/gpt-6-luna@extract-v2");
   });
 });

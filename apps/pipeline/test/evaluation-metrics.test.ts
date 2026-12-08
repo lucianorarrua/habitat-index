@@ -29,6 +29,7 @@ const robbery: ExtractedIncident = {
   vehicle: null,
   status: "confirmed",
   reviewReason: null,
+  dismissalReason: null,
 };
 
 // Two Publications with an Incident each, two without.
@@ -46,5 +47,12 @@ describe("evaluation metrics", () => {
 
     expect(extractorMetrics(gold.slice(0, 2), extracted.slice(0, 2))).toMatchObject({ recall: 1, precision: 1 });
     expect(extractorEndToEndMetrics(gold, extracted)).toEqual({ endToEndPrecision: 0.5, madeUpFrom: ["c"] });
+  });
+
+  it("a follow-up's report that rules a crime out is no extracted Incident: the golden set labels such a note no crime", () => {
+    const ruledOut: ExtractedIncident = { ...robbery, status: "dismissed", dismissalReason: "ruled_out" };
+    const extracted = [[robbery], [robbery], [ruledOut], []];
+
+    expect(extractorEndToEndMetrics(gold, extracted)).toEqual({ endToEndPrecision: 1, madeUpFrom: [] });
   });
 });

@@ -85,3 +85,50 @@ export async function readGoldenSet(directory: string): Promise<GoldPublication[
     }),
   );
 }
+
+/** A labeled Incident with what deduplication needs: its place as the note words it and its duplicate group. */
+export type GoldPlacedIncident = {
+  publicationId: string;
+  crimeType: CrimeType;
+  occurredOn: string;
+  approximate: boolean;
+  locationText: string | null;
+  locality: string | null;
+  neighborhood: string | null;
+  locationPrecision: LocationPrecision;
+  /** `dup-NN` when other Publications report the same Incident. */
+  duplicateGroup: string | null;
+};
+
+type PlacedLine = {
+  id: string;
+  hechos: {
+    tipo_delito: CrimeType;
+    fecha_hecho: string;
+    fecha_aproximada: boolean;
+    ubicacion_texto: string | null;
+    localidad: string | null;
+    barrio: string | null;
+    precision: string;
+    grupo_duplicado: string | null;
+  }[];
+};
+
+/** Reads only the labels of `publicaciones.jsonl`: no note text is needed to calibrate deduplication. */
+export async function readGoldenIncidents(directory: string): Promise<GoldPlacedIncident[]> {
+  const lines = (await readFile(join(directory, "publicaciones.jsonl"), "utf8")).trim().split("\n");
+  return lines.flatMap((raw) => {
+    const line = JSON.parse(raw) as PlacedLine;
+    return line.hechos.map((hecho) => ({
+      publicationId: line.id,
+      crimeType: hecho.tipo_delito,
+      occurredOn: hecho.fecha_hecho,
+      approximate: hecho.fecha_aproximada,
+      locationText: hecho.ubicacion_texto,
+      locality: hecho.localidad,
+      neighborhood: hecho.barrio,
+      locationPrecision: PRECISION[hecho.precision] ?? "none",
+      duplicateGroup: hecho.grupo_duplicado,
+    }));
+  });
+}

@@ -1,20 +1,100 @@
-import type { IncidentExport } from "@habitat/shared";
-import type { DiscardReason, ExtractedIncident, IncidentDraft, Provenance, PublicationText } from "./extraction.ts";
-import type { Incident, NewIncident } from "./incident.ts";
+import type { IncidentExport, Point } from "@habitat/shared";
+import type { DiscardReason, ExtractedIncident, IncidentDraft, LocationPrecision, Provenance, PublicationText } from "./extraction.ts";
+import type { ExportableIncident } from "./incident.ts";
+import type { DedupIncident, DuplicateQuestion, DuplicateVerdict, GeocodedPlace, Merged, Placement, PlaceQuery } from "./placement.ts";
 
 export interface IncidentRepository {
-  record(incident: NewIncident): Promise<Incident>;
   /**
-   * Incidents whose location falls inside the urban area's polygon, or `undefined` when no urban
-   * area with that slug is loaded (so an unknown slug is never mistaken for an empty one).
+   * The confirmed Incidents whose location falls inside the urban area's polygon, with the Publications
+   * that support them, or `undefined` when no urban area with that slug is loaded (so an unknown slug is
+   * never mistaken for an empty one).
    */
-  withinUrbanArea(slug: string): Promise<Incident[] | undefined>;
-  hasAny(): Promise<boolean>;
-  /** Every Incident the LLM stages extracted, with its provenance and the Publications that support it. */
+  exportable(slug: string): Promise<ExportableIncident[] | undefined>;
+  /** Every Incident the LLM stages extracted, with its provenance, its place and the Publications that support it. */
   extracted(): Promise<ExtractedIncidentRecord[]>;
 }
 
-export type ExtractedIncidentRecord = ExtractedIncident & { id: string; provenance: Provenance; publicationUrls: string[] };
+export type ExtractedIncidentRecord = ExtractedIncident & {
+  id: string;
+  provenance: Provenance;
+  publicationUrls: string[];
+  location: Point | null;
+  geocodedPrecision: LocationPrecision | null;
+  urbanArea: string | null;
+  possibleDuplicateOf: string | null;
+};
+
+/** Finds where a place is. Each geocoder answers `null` for a place it cannot resolve, so the next one is tried. */
+export interface Geocoder {
+  /** Recorded in the provenance of each Incident it places. */
+  readonly name: string;
+  locate(query: PlaceQuery): Promise<GeocodedPlace | null>;
+}
+
+/** An Incident waiting for the geocoding stage. */
+export type IncidentToGeocode = Pick<DedupIncident, "id" | "status" | "reviewReason" | "dismissalReason"> & { query: PlaceQuery };
+
+/** The Incidents the geocoding and deduplication stages work on. */
+export interface PlacementRepository {
+  /**
+   * Up to `limit` Incidents not geocoded yet: those never tried first, in the order they were reported,
+   * then those deferred, the longest ago first.
+   */
+  ungeocoded(limit: number): Promise<IncidentToGeocode[]>;
+  /** The slug of a loaded urban area whose polygon contains the point, or `null` when none does. */
+  urbanAreaAt(point: Point): Promise<string | null>;
+  /** Stores where the Incident stands and which geocoder placed it (`null` when none could). */
+  place(id: string, placement: Placement, geocoder: string | null): Promise<void>;
+  /** Records that geocoding the Incident was tried and left for a later run, so it goes behind those never tried. */
+  deferGeocoding(id: string): Promise<void>;
+  /** Up to `limit` geocoded Incidents not compared with the others yet, in the order they were reported. */
+  undeduplicated(limit: number): Promise<DedupIncident[]>;
+  /**
+   * Already compared Incidents of the same type within `radiusMeters` and `windowDays` of `incident`,
+   * nearest first, leaving out those that share a Publication with it: one Publication never reports the
+   * same Incident twice.
+   */
+  candidates(incident: DedupIncident, radiusMeters: number, windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
+  /**
+   * Already compared Incidents pending review with no place, of the same type and within `windowDays` of
+   * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those
+   * that share a Publication with it.
+   */
+  unlocatedCandidates(incident: DedupIncident, windowDays: number): Promise<DedupIncident[]>;
+  /**
+   * Folds `incomingId` into `targetId`: the target takes its Publications and the merged fields (losing its
+   * possible duplicate once it is no longer pending), and the incoming one is deleted.
+   */
+  merge(incomingId: string, targetId: string, merged: Merged): Promise<void>;
+  /** Keeps both Incidents apart but pending review, each pointing to the other as a possible duplicate. */
+  markPossibleDuplicates(a: DedupIncident, b: DedupIncident): Promise<void>;
+  /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
+  markDeduplicated(id: string): Promise<void>;
+}
+
+/** Decides, for two candidates that are not surely one Incident, whether they are; `unsure` keeps them apart. */
+export interface DuplicateJudge {
+  readonly name: string;
+  judge(questions: DuplicateQuestion[]): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
+}
+
+/** A pending Incident as a reviewer sees it. */
+export type PendingIncident = ExtractedIncidentRecord;
+
+/** The Incidents waiting for a reviewer, and the decisions a reviewer takes. */
+export interface ReviewRepository {
+  pending(): Promise<PendingIncident[]>;
+  find(id: string): Promise<DedupIncident | undefined>;
+  /** Sets where the Incident stands, clearing its possible duplicate when it is no longer pending. */
+  settle(id: string, standing: Pick<Placement, "status" | "reviewReason" | "dismissalReason">): Promise<void>;
+  /** Drops the Incident's pointer to a possible duplicate, leaving where it stands as it is. */
+  forgetPossibleDuplicate(id: string): Promise<void>;
+  /**
+   * Places the Incident where the reviewer says, recording `geocoder` (the reviewer) as what placed it, and
+   * leaves it to be compared with the others again.
+   */
+  relocate(id: string, placement: Placement, geocoder: string): Promise<void>;
+}
 
 /** Where each urban area's static Incidents file ends up. */
 export interface ExportTarget {
@@ -25,7 +105,7 @@ export interface ExportTarget {
 export type LlmUsage = { model: string; inputTokens: number; outputTokens: number; costUsd: number };
 
 /** The stage of the pipeline that spent on a model. */
-export type SpendStage = "filter" | "classify" | "extract";
+export type SpendStage = "filter" | "classify" | "extract" | "deduplicate";
 
 /**
  * A Publication the model could not give a usable answer for (a refusal, a truncated answer, a request

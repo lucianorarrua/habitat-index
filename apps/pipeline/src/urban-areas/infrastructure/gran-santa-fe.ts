@@ -12,4 +12,6 @@ export const GRAN_SANTA_FE: UrbanArea = {
   name: "Gran Santa Fe",
   polygon: traced.geometry as MultiPolygon,
   source: { name: "IGN", attribution: traced.properties.attribution, version: traced.properties.downloadedOn },
+  province: "Santa Fe",
+  mainLocality: "Santa Fe",
 };

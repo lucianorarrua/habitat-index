@@ -231,8 +231,14 @@ describe("extract the Incidents a Publication supports", () => {
         vehicle: "motorcycle",
         status: "confirmed",
         reviewReason: null,
+        dismissalReason: null,
         provenance: { filter: "fake-filter", classifier: "fake/classifier", extractor: "fake/extractor@test-v1" },
         publicationUrls: [url],
+        // Not geocoded yet: that is the next stage's job.
+        location: null,
+        geocodedPrecision: null,
+        urbanArea: null,
+        possibleDuplicateOf: null,
       },
     ]);
   });

@@ -8,7 +8,8 @@
     "setup": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts setup",
     "pipeline": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts",
     "evaluate": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/evaluate.ts",
-    "trace-gran-santa-fe": "node scripts/trace-gran-santa-fe.ts"
+    "trace-gran-santa-fe": "node scripts/trace-gran-santa-fe.ts",
+    "calibrate-dedup": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/calibrate-dedup.ts"
   },
   "dependencies": {
     "@habitat/db": "workspace:*",

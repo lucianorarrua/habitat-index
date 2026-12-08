@@ -5,27 +5,30 @@ import { afterAll, beforeAll, beforeEach } from "vitest";
 import { createPipeline } from "../src/composition.ts";
 import type { HttpClient } from "../src/http/http-client.ts";
 import { testDatabaseUrl } from "./env.ts";
-import type { LlmStages } from "../src/incidents/index.ts";
+import type { Geocoder, LlmStages } from "../src/incidents/index.ts";
+import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
 
 /**
  * Use-case harness: the pipeline wired with its real adapters against PostGIS, including the pg-boss
  * job queues, with an empty database before each test. Only the outside world is fake: tests pass a
- * fake `http` that serves recorded or hand-written responses and fake `llm` stages with scripted answers.
+ * fake `http` that serves recorded or hand-written responses, fake `llm` stages with scripted answers and
+ * fake `geocoders` that know the places a test teaches them.
  * `jobs` is the pg-boss instance, for a test that needs a job in a given state.
  */
 export function usePipeline({
   exportDirectory = tmpdir,
   http = fakeHttp().client,
   llm = fakeLlm().stages,
+  geocoders = [fakeGeocoder().geocoder],
   now,
-}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; now?: () => Date } = {}) {
+}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date } = {}) {
   const url = testDatabaseUrl();
   const { db, close } = connect(url);
   // No cron or maintenance timers: a test runs jobs explicitly with `drainJobs()`.
   const jobs = new PgBoss({ connectionString: url, schedule: false, supervise: false });
-  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, assessment: { now } });
+  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now } });
 
   beforeAll(async () => {
     await jobs.start();

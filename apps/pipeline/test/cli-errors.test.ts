@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { expectedErrorMessage, UsageError } from "../src/cli-errors.ts";
+import { IncidentNotFound, IncidentWithoutLocation, InvalidExport } from "../src/incidents/index.ts";
+
+describe("the CLI's handling of a failed command", () => {
+  it.each([
+    ["a usage error", new UsageError("Usage: resolve <id> confirm")],
+    ["an unknown Incident", new IncidentNotFound("No Incident has the id x.")],
+    ["confirming one with no location", new IncidentWithoutLocation("Incident x has no location.")],
+  ])("prints only the message of %s", (_case, error) => {
+    expect(expectedErrorMessage(error)).toBe(error.message);
+  });
+
+  it.each([
+    ["an unexpected error", new Error("connection refused")],
+    ["an export that does not match the schema", new InvalidExport("does not match")],
+    ["something that is not an Error", "boom"],
+  ])("leaves %s to surface with its stack trace", (_case, error) => {
+    expect(expectedErrorMessage(error)).toBeUndefined();
+  });
+});

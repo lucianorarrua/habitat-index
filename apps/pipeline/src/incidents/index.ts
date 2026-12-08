@@ -1,5 +1,16 @@
-export type { Incident, NewIncident } from "./domain/incident.ts";
+export type { ExportableIncident, SupportingPublication } from "./domain/incident.ts";
 export type {
+  DedupIncident,
+  DuplicateQuestion,
+  DuplicateVerdict,
+  GeocodedPlace,
+  PlaceQuery,
+} from "./domain/placement.ts";
+export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, SURE_DUPLICATE_METERS } from "./domain/placement.ts";
+export type {
+  DismissalReason,
+  IncidentStatus,
+  ReviewReason,
   DiscardReason,
   ExtractedIncident,
   IncidentDraft,
@@ -13,6 +24,9 @@ export type {
   AssessmentRepository,
   CallFailure,
   Classification,
+  DuplicateJudge,
+  Geocoder,
+  PendingIncident,
   ExportTarget,
   ExtractedIncidentRecord,
   Extraction,
@@ -34,15 +48,21 @@ export {
   type LlmStages,
   MONTHLY_BUDGET_USD,
 } from "./application/assess-publications.ts";
+export { exportIncidents, InvalidExport, listExtractedIncidents, UrbanAreaNotLoaded } from "./application/use-cases.ts";
 export {
-  exportIncidents,
-  hasIncidents,
-  InvalidExport,
-  listExtractedIncidents,
-  recordIncident,
-  UrbanAreaNotLoaded,
-} from "./application/use-cases.ts";
+  type DeduplicateOptions,
+  deduplicateIncidents,
+  type DeduplicationSummary,
+  geocodeIncidents,
+  type GeocodingSummary,
+  locateWith,
+  settledNone,
+} from "./application/place-incidents.ts";
+export { IncidentNotFound, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";
+export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-repository.ts";
+export { georefGeocoder } from "./infrastructure/geocoding/georef.ts";
+export { photonGeocoder } from "./infrastructure/geocoding/photon.ts";
 export { fileExportTarget } from "./infrastructure/file-export-target.ts";
 export { drizzleAssessmentRepository } from "./infrastructure/drizzle-assessment-repository.ts";
 export { drizzleSpendLedger } from "./infrastructure/drizzle-spend-ledger.ts";
@@ -53,6 +73,7 @@ export {
   DEFAULT_STAGE_SPECS,
   extractorFrom,
   filterFrom,
+  judgeFrom,
   llmStagesFromEnv,
   type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";

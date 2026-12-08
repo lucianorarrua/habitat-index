@@ -74,15 +74,24 @@ _Code_: Incident
 
 **Hecho pendiente de revisión**:
 **Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado o ubicación no resuelta. Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
-_Code_: status `pending_review`
+_Code_: status `pending_review`, ReviewReason (`other_type`, `unconfirmed_cause`, `possible_duplicate`, `unresolved_location`)
+
+**Hecho descartado**:
+**Hecho** que queda guardado pero nunca entra al índice ni al mapa: cae fuera de todo **Núcleo urbano** cargado, o una **Publicación** de seguimiento o una revisión humana lo desmintió (la muerte fue un accidente). Su **Publicación** queda guardada igual.
+_Avoid_: Hecho borrado, hecho rechazado
+_Code_: status `dismissed`, DismissalReason (`outside_urban_area`, `ruled_out`)
+
+**Posible duplicado**:
+Par de **Hechos** del mismo **Tipo de delito**, cercanos en lugar y fecha, que la deduplicación no pudo confirmar ni descartar como el mismo **Hecho**: quedan separados y pendientes de revisión, cada uno apuntando al otro. Cuando sí son el mismo, se fusionan y el **Hecho** acumula las **Publicaciones** de ambos.
+_Code_: ReviewReason `possible_duplicate`, `possibleDuplicateOf`
 
 **Motivo de descarte**:
 Razón por la que una **Publicación** no respalda ningún **Hecho**, de una lista cerrada de la taxonomía v1 (`docs/taxonomia-tipos-de-delito.md`).
 _Code_: DiscardReason (`no_delito` → `not_crime`, `agregado` → `aggregate`, `estadistica` → `statistics`, `opinion` → `opinion`, `sin_hecho_ubicable` → `no_locatable_incident`, `accidente_vial` → `road_accident`, `excluido_taxonomia` → `excluded_by_taxonomy`, `otro` → `other`)
 
 **Precisión de ubicación**:
-Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**.
-_Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`)
+Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**. Se registra dos veces: la que da la **Publicación** y la que alcanzó el geocodificador, que puede ser menor; el mapa usa la segunda.
+_Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`); `locationPrecision` y `geocodedPrecision`
 
 **Tipo de delito**:
 Categoría de una taxonomía cerrada, inspirada en la del SNIC, a la que pertenece cada **Hecho**.
