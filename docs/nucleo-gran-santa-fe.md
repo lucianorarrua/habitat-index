@@ -1,26 +1,57 @@
 # Núcleo Gran Santa Fe
 
-**Núcleo urbano** formado por la ciudad de Santa Fe de la Vera Cruz y Santo Tomé. El polígono vive en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts` y se carga en la base con `pnpm -F @habitat/pipeline pipeline seed`.
+**Núcleo urbano** formado por los municipios de Santa Fe de la Vera Cruz y Santo Tomé. Su polígono es la unión de los dos límites municipales que publica el Instituto Geográfico Nacional (IGN).
 
-## Qué abarcan los ejidos
+## Qué abarca
 
-- **Santa Fe**: el ejido municipal incluye, además del casco urbano entre el río Salado y la laguna Setúbal, los distritos de la costa sobre la ruta 168 y la ruta 1: **Alto Verde**, **La Guardia** y **Colastiné** (Norte y Sur). Por el norte limita con Recreo y Monte Vera; por el este, con San José del Rincón.
+- **Santa Fe**: el municipio incluye, además del casco urbano entre el río Salado y la laguna Setúbal, los distritos de la costa sobre la ruta 168 y la ruta 1: **Alto Verde**, **La Guardia** y **Colastiné** (Norte y Sur), y las islas y bañados del este. Por el norte limita con Recreo y Monte Vera; por el este, con San José del Rincón.
 - **Santo Tomé**: municipio propio, al oeste del río Salado, unido a Santa Fe por los puentes Carretero y de la autopista. Por el sur limita con Sauce Viejo.
 
 Quedan afuera **Recreo**, **Monte Vera**, **San José del Rincón**, **Sauce Viejo** y **Paraná** (otra provincia, del otro lado del río).
 
-## Fuentes consultadas
+El polígono sigue el límite legal completo de los dos municipios, no la mancha urbana: incluye islas, bañados y campo sin viviendas, y un hecho ubicado ahí cuenta como del núcleo.
 
-Consultadas el 2026-12-02. Ninguna da todavía el límite legal como geometría descargable; el polígono sigue siendo una aproximación a mano (ver abajo).
+## Fuente
 
-- **Santa Fe, distritos de la costa**: la Municipalidad de Santa Fe incluye Alto Verde, La Guardia y Colastiné Norte en su **Distrito La Costa** ([folleto municipal del Distrito La Costa](https://santafeciudad.gov.ar/wp-content/uploads/2026/06/Distrito-La-Costa.pdf)). Confirma que la costa es parte del municipio, no su límite exacto.
-- **Santa Fe, límites de los distritos**: las Ordenanzas 11513 (división en ocho distritos) y 11859 (límites del Distrito La Costa) del Concejo Municipal aparecen en el sitio del Concejo (`concejosantafe.gov.ar`), pero sus PDF no se pudieron abrir al consultarlos: **sin fuente verificada todavía**.
-- **Provincia (IDESF)**: la [Infraestructura de Datos Espaciales de Santa Fe](https://www.santafe.gob.ar/idesf/geoportal/paginas/la-idesf) publica capas base descargables con metadatos (límite provincial, departamentos, distritos). Es la fuente candidata para reemplazar el polígono; todavía no se descargó ni se comparó con el trazado.
-- **Santo Tomé**: **sin fuente verificada todavía**. No se encontró en un sitio oficial (Municipalidad o Concejo de Santo Tomé) la ordenanza o el plano que fije su ejido ni el límite con Sauce Viejo.
-- **Recreo, Monte Vera, San José del Rincón y Paraná**: quedan afuera por la mancha urbana; **sin fuente verificada todavía** para sus límites con Santa Fe.
+- **Servicio**: WFS del IGN, `https://wms.ign.gob.ar/geoserver/wfs` (WFS 1.1.0, salida GeoJSON en EPSG:4326).
+- **Capa**: `ign:municipio` (MultiPolygon). Cada polígono trae como origen (`fdc`) el Servicio de Catastro e Información Territorial de la provincia de Santa Fe.
+- **Municipios**, filtrados por el código `in1` y nunca por nombre, porque hay otro Santo Tomé en Corrientes (`in1` 180448). Los códigos coinciden con los ids de la API Georef.
 
-## Cómo se trazó el polígono
+| Municipio | `in1` | Uso |
+|---|---|---|
+| Santa Fe | 820147 | Núcleo |
+| Santo Tomé | 820154 | Núcleo |
+| Recreo | 820142 | Test de borde |
+| San José del Rincón | 820143 | Test de borde |
+| Sauce Viejo | 820158 | Test de borde |
+| Monte Vera | 823001 | Test de borde |
 
-Es un único polígono, trazado a mano sobre la mancha urbana de ambos ejidos y no sobre los límites legales completos: deja afuera islas, bañados y campo que no tienen viviendas. Es una aproximación de pocos vértices, suficiente para decidir pertenencia en el esqueleto; se reemplaza por el límite oficial recortado a la mancha urbana cuando se incorpore una fuente cartográfica (IGN o el SIG municipal).
+- **Versión**: la fecha de descarga, **2026-12-07**. Los datos del IGN no traen fecha de vigencia, así que la descarga es la versión; queda guardada en `downloadedOn` de los archivos generados.
+- **Licencia**: [Términos y Condiciones de Uso del IGN](https://www.ign.gob.ar/descargas/tyc1.html) (licencia propia del IGN, no Creative Commons; leídos el 2026-12-07). Permiten copiar, modificar, combinar y redistribuir los datos y sus obras derivadas, siempre que se compartan de manera libre y gratuita, se cite la fuente, se mencione la fecha de los datos originales en los productos derivados y no se sugiera que el IGN participa, patrocina o apoya el uso. El uso comercial solo se permite en obras derivadas que usen la información como insumo de un producto nuevo. Por eso la geometría se versiona en el repositorio.
+- **Atribución** (texto exigido): «FUENTE: Instituto Geográfico Nacional de la República Argentina», con la fecha de descarga de arriba.
 
-Los tests de `apps/pipeline/test/urban-areas.test.ts` fijan puntos conocidos: el centro de Santa Fe, Colastiné, La Guardia, Alto Verde y Santo Tomé quedan adentro; Recreo y Paraná quedan afuera.
+## Cómo se genera
+
+El script `apps/pipeline/scripts/trace-gran-santa-fe.ts` descarga los seis municipios del WFS y escribe dos archivos:
+
+- `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.json`: la unión de Santa Fe y Santo Tomé, un único polígono porque comparten el borde del río Salado. Es la geometría de `GRAN_SANTA_FE`.
+- `apps/pipeline/test/fixtures/gran-santa-fe-neighbors.json`: Recreo, San José del Rincón, Sauce Viejo y Monte Vera, solo para los tests de borde.
+
+Ambos archivos llevan la fuente, la capa, la fecha de descarga y la atribución. Para actualizar la geometría:
+
+```sh
+pnpm -F @habitat/pipeline trace-nucleus   # descarga y regenera los dos archivos
+pnpm -F @habitat/pipeline pipeline seed   # reemplaza el polígono cargado en la base
+```
+
+Después hay que actualizar la versión en este documento.
+
+## Tests
+
+`apps/pipeline/test/urban-areas.test.ts` fija puntos conocidos. El centro de Santa Fe, Colastiné, La Guardia, Alto Verde, Santo Tomé y su extremo oeste quedan adentro. Paraná queda afuera. Recreo, San José del Rincón, Sauce Viejo y Monte Vera quedan afuera, y cada punto se verifica primero contra el límite IGN de su propio municipio, para que no pueda pasar el test por caer en otro lado.
+
+## Otras fuentes
+
+- **IDESF** (provincia): el WMS `https://aswe.santafe.gov.ar/idesf/wms` publica la capa `rmyc_municipios_comunas` con los mismos municipios. Sirve para un chequeo cruzado punto por punto (`GetFeatureInfo`), pero la descarga vectorial está restringida a la Administración Pública Provincial y no hay WFS público.
+- **Ordenanzas 11513 y 11859** del Concejo de Santa Fe ([11513](https://web.archive.org/web/20240802213219/https://www.concejosantafe.gov.ar/wp-content/uploads/Ordenanza/Ordenanza_11513.pdf), [11859](https://web.archive.org/web/20240806003350/https://www.concejosantafe.gov.ar/wp-content/uploads/Ordenanza/Ordenanza_11859.pdf), copias en Wayback Machine): dividen la ciudad en distritos y fijan los límites del Distrito La Costa. Son límites de distritos administrativos, no del ejido.
+- **OpenStreetMap**: respaldo solo si el IGN deja de servir.
