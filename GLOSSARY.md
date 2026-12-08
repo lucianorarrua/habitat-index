@@ -5,7 +5,7 @@ Mapa que muestra, para un **Núcleo urbano**, cómo varían la seguridad y el co
 ## Territorio
 
 **Núcleo urbano**:
-Área urbana continua que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
+Área urbana que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. El polígono es el límite legal de esos municipios, no la mancha urbana: incluye islas, bañados y campo, cuyas **Celdas** sin viviendas son **Celdas no residenciales**. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
 _Avoid_: Ciudad, municipio, centro urbano
 _Code_: UrbanArea
 
