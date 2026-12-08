@@ -112,6 +112,16 @@ describe("ingest a Source's feeds", () => {
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([canonical]);
   });
 
+  it("ignores a canonical link that is not a web URL and keys the Publication by the URL it was fetched from", async () => {
+    await pipeline.loadSources([AIRE]);
+    http.serve(FEED, rss([robbery]));
+    http.serve(robbery.url, page(robbery.title, "javascript:alert(document.domain)//https://www.airedesantafe.com.ar/x"));
+
+    await scan(FEED);
+
+    expect((await pipeline.publications()).map((p) => p.url)).toEqual([robbery.url]);
+  });
+
   it("stores the page an ID walk already fetched, keyed by its canonical URL, without fetching it again", async () => {
     const walk = "https://www.lt10.com.ar/noticia/{id}--x";
     await pipeline.loadSources([

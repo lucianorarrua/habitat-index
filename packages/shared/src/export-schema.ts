@@ -7,6 +7,16 @@ export const EXPORT_SCHEMA_VERSION = 3;
 
 const longitude = z.number().min(-180).max(180);
 const latitude = z.number().min(-90).max(90);
+/** Whether a URL is a web link (http or https): never `javascript:`, `data:` or anything else a page could run. */
+export function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /** A link the map opens: only the web's own protocols, never `javascript:` or `data:`. */
 const webUrl = z.url({ protocol: /^https?$/ });
 

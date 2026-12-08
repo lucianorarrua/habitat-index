@@ -17,6 +17,9 @@ export type Resolution =
 
 export class IncidentNotFound extends Error {}
 
+/** A confirmed Incident needs a place: with none, it would reach neither the map nor the pending list. */
+export class IncidentWithoutLocation extends Error {}
+
 /** What the provenance names as the geocoder of an Incident a reviewer placed by hand. */
 export const REVIEWER_GEOCODER = "reviewer";
 
@@ -30,7 +33,9 @@ export const pendingIncidents = (repo: ReviewRepository) => () => repo.pending()
  * of its own keeps it, without the pointer. Dismissing one says nothing about whether its partner is
  * real, so a partner pending for the duplicate doubt alone stays so, now for a reviewer to look at on its
  * own. Merging settles the doubt the other way: the absorbing Incident is confirmed unless it was
- * dismissed.
+ * dismissed, and the partner of the absorbed one, when it is not the absorbing one, is left as dismissing
+ * would leave it. An Incident with no place is never confirmed: confirming one is refused (place it with
+ * `locate` or `dismiss` it), and a merge that leaves it with no place leaves it pending on its location.
  */
 export const resolveIncident =
   (repo: ReviewRepository & PlacementRepository) =>
@@ -44,6 +49,12 @@ export const resolveIncident =
     };
     switch (resolution.action) {
       case "confirm": {
+        if (!incident.location) {
+          throw new IncidentWithoutLocation(
+            `Incident ${id} has no location, so confirming it would leave it off the map and out of the pending list. ` +
+              "Place it with: resolve <id> locate <longitude> <latitude> [precision], or rule it out with: resolve <id> dismiss",
+          );
+        }
         const partner = await pairedWith();
         await repo.settle(id, CONFIRMED);
         if (partner?.status === "pending_review" && partner.reviewReason === "possible_duplicate") await repo.settle(partner.id, CONFIRMED);
@@ -59,9 +70,17 @@ export const resolveIncident =
       case "merge": {
         const target = await repo.find(resolution.into);
         if (!target) throw new IncidentNotFound(`No Incident has the id ${resolution.into}.`);
+        const partner = await pairedWith();
         const merged = merge(target, incident);
-        const settled = merged.status === "dismissed" ? merged : { ...merged, ...CONFIRMED };
-        return repo.merge(id, target.id, settled);
+        const settled =
+          merged.status === "dismissed"
+            ? merged
+            : merged.location
+              ? { ...merged, ...CONFIRMED }
+              : { ...merged, status: "pending_review" as const, reviewReason: "unresolved_location" as const, dismissalReason: null };
+        await repo.merge(id, target.id, settled);
+        if (partner && partner.id !== target.id) await repo.forgetPossibleDuplicate(partner.id);
+        return;
       }
       case "locate": {
         const urbanArea = await repo.urbanAreaAt(resolution.point);

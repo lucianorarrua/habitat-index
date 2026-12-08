@@ -134,6 +134,37 @@ describe("export an urban area's Incidents", () => {
     expect(await readdir(target)).toEqual([]);
   });
 
+  it("leaves out a Publication whose link is not http or https, and an Incident left with none, exporting the rest", async () => {
+    const incident = (id: string, urls: string[]): ExportableIncident => ({
+      id,
+      crimeType: "robo",
+      occurredOn: "2026-12-01",
+      occurredOnApproximate: false,
+      title: "Robo",
+      locationText: null,
+      neighborhood: null,
+      geocodedPrecision: "address",
+      coordinates: { longitude: -60.7, latitude: -31.633 },
+      publications: urls.map((url) => ({ url, source: "Aire", publishedOn: "2026-12-01" })),
+    });
+    const bad = "javascript:alert(document.domain)//https://www.airedesantafe.com.ar/x";
+    const repo: IncidentRepository = {
+      extracted: () => Promise.resolve([]),
+      exportable: () =>
+        Promise.resolve([incident("mixed", ["https://www.airedesantafe.com.ar/a", bad]), incident("only-bad", [bad]), incident("good", ["http://example.com/b"])]),
+    };
+    const warnings: string[] = [];
+
+    await exportIncidents(repo, fileExportTarget(() => target), undefined, (message) => warnings.push(message))("gran-santa-fe");
+
+    expect((await readExport("gran-santa-fe")).incidents.map((i) => [i.id, i.publications.map((p) => p.url)])).toEqual([
+      ["mixed", ["https://www.airedesantafe.com.ar/a"]],
+      ["good", ["http://example.com/b"]],
+    ]);
+    expect(warnings).toHaveLength(3);
+    expect(warnings.filter((w) => w.startsWith("Incident only-bad: left out of the export"))).toHaveLength(1);
+  });
+
   it.each(["javascript:alert(1)", "data:text/html,hola", "ftp://example.com/a"])("never exports a Publication link the map should not open: %s", (url) => {
     const publication = { url, source: "Aire", publishedOn: "2025-09-23" };
 

@@ -1,7 +1,7 @@
 import { CRIME_TYPES, type ExportedIncident, isPrecise } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
-import { loadIncidents } from "./incidents.ts";
+import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 
 /** MapLibre's own credit, as its default attribution control shows it; kept because this map replaces that control. */
@@ -71,7 +71,11 @@ export function IncidentMap({ urbanArea }: { urbanArea: string }) {
           new maplibregl.Marker().setLngLat(incident.coordinates).setPopup(popup).addTo(map);
         }
       })
-      .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
+      // The detail is for the console; the visitor only gets the generic message.
+      .catch((e: unknown) => {
+        console.error(e);
+        if (!cancelled) setError(LOAD_ERROR_MESSAGE);
+      });
     return () => {
       cancelled = true;
       map.remove();

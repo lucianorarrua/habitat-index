@@ -58,7 +58,7 @@ export {
   locateWith,
   settledNone,
 } from "./application/place-incidents.ts";
-export { IncidentNotFound, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
+export { IncidentNotFound, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";
 export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-repository.ts";
 export { georefGeocoder } from "./infrastructure/geocoding/georef.ts";

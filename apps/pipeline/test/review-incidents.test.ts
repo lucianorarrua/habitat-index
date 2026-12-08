@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { IncidentNotFound } from "../src/incidents/index.ts";
+import { IncidentNotFound, IncidentWithoutLocation } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -69,6 +69,28 @@ describe("review the pending Incidents by hand", () => {
       });
     },
   );
+
+  it("merging one of two possible duplicates into a third Incident leaves its partner pending for a reviewer, without the pointer", async () => {
+    const [first, second] = await possibleDuplicates();
+    llm.script("tomé", { incidents: [{ crimeType: "robo", title: "Otro", locationText: "Luján 2500", localityHint: "Santo Tomé" }] });
+    georef.knows("Luján 2500", PLACES.santoTome);
+    const [, , third] = (await settle([await publish("tome", "Robo en Santo Tomé.", "2026-12-03")])).sort((a, b) => a.title.localeCompare(b.title));
+    expect(third).toMatchObject({ title: "Otro", status: "confirmed" });
+
+    await pipeline.resolveIncident(first, { action: "merge", into: third!.id });
+
+    expect(await standing()).toEqual({ Cartera: ["pending_review", "possible_duplicate", 1], Otro: ["confirmed", null, 2] });
+    expect((await pipeline.extractedIncidents()).find((i) => i.id === second)?.possibleDuplicateOf).toBeNull();
+  });
+
+  it("refuses to confirm one with no location, which would leave it off the map and out of the pending list", async () => {
+    llm.script("descampado", { incidents: [{ crimeType: "robo", title: "Descampado", locationText: "un descampado" }] });
+    const [pending] = await settle([await publish("descampado", "Robo en un descampado.")]);
+
+    await expect(pipeline.resolveIncident(pending!.id, { action: "confirm" })).rejects.toThrow(IncidentWithoutLocation);
+    await expect(pipeline.resolveIncident(pending!.id, { action: "confirm" })).rejects.toThrow(/locate <longitude> <latitude>.*dismiss/);
+    expect(await standing()).toEqual({ Descampado: ["pending_review", "unresolved_location", 1] });
+  });
 
   it("dismissing one of two possible duplicates leaves the other pending for a reviewer to look at on its own", async () => {
     const [first, second] = await possibleDuplicates();
