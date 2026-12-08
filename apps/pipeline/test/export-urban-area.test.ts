@@ -67,7 +67,9 @@ describe("export an urban area's name and source", () => {
     };
     const exportWithoutSource = exportUrbanArea(repoWithoutSource, fileUrbanAreaExportTarget(() => target));
 
-    await expect(exportWithoutSource("gran-santa-fe")).rejects.toThrow(InvalidUrbanAreaExport);
+    const failure = exportWithoutSource("gran-santa-fe");
+    await expect(failure).rejects.toThrow(InvalidUrbanAreaExport);
+    await expect(failure).rejects.toThrow(/has no source.*run `pipeline seed`/);
     expect(await readdir(target)).toEqual([]);
   });
 });

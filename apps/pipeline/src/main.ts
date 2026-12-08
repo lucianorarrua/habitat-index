@@ -59,10 +59,15 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
       });
     }
   },
+  /**
+   * Exports the Incidents first, so that an urban area loaded before its source was recorded does not
+   * keep `incidents.json` stale; the urban area export still fails the command in that case.
+   */
   async export() {
-    await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
     const { incidents } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
-    console.log(`Exported the urban area and ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
+    console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
+    await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
+    console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
   },
   async setup() {
     await commands.migrate!();

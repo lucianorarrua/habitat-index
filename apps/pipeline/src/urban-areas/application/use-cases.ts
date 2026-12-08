@@ -25,6 +25,11 @@ export const exportUrbanArea =
   async (slug: string): Promise<UrbanAreaExport> => {
     const urbanArea = await repo.find(slug);
     if (!urbanArea) throw new UrbanAreaNotFound(`No urban area "${slug}" is loaded; nothing was exported.`);
+    if (!urbanArea.source) {
+      throw new InvalidUrbanAreaExport(
+        `The urban area "${slug}" has no source, as it was loaded before sources were recorded; run \`pipeline seed\` to load it again, then export. Nothing was exported.`,
+      );
+    }
     const result = urbanAreaExportSchema.safeParse({
       version: URBAN_AREA_EXPORT_SCHEMA_VERSION,
       slug: urbanArea.slug,
