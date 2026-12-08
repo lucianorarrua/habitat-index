@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
 import { PgBoss } from "pg-boss";
+import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution } from "./incidents/index.ts";
@@ -163,13 +164,19 @@ function resolutionOf(action: string, args: string[]): Resolution {
       return { action, point: { longitude: longitude!, latitude: latitude! }, precision };
     }
   }
-  throw new Error("Usage: resolve <id> confirm | dismiss | merge <into-id> | locate <longitude> <latitude> [precision]");
+  throw new UsageError("Usage: resolve <id> confirm | dismiss | merge <into-id> | locate <longitude> <latitude> [precision]");
 }
 
 const command = commands[name];
 try {
-  if (!command) throw new Error(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
+  if (!command) throw new UsageError(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
   await command(...args);
+} catch (error) {
+  // An error the operator caused prints its message alone; any other surfaces with its stack trace.
+  const message = expectedErrorMessage(error);
+  if (message === undefined) throw error;
+  process.stderr.write(`${message}\n`);
+  process.exitCode = 1;
 } finally {
   await close();
 }
