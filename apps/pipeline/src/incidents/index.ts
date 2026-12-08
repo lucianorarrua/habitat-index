@@ -6,7 +6,7 @@ export type {
   GeocodedPlace,
   PlaceQuery,
 } from "./domain/placement.ts";
-export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, SURE_DUPLICATE_METERS } from "./domain/placement.ts";
+export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, SURE_DUPLICATE_METERS } from "./domain/placement.ts";
 export type {
   DismissalReason,
   IncidentStatus,
@@ -55,6 +55,8 @@ export {
   type DeduplicationSummary,
   geocodeIncidents,
   type GeocodingSummary,
+  locateWith,
+  settledNone,
 } from "./application/place-incidents.ts";
 export { IncidentNotFound, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";

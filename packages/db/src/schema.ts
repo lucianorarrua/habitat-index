@@ -78,6 +78,11 @@ export const incidents = pgTable(
     urbanAreaSlug: text("urban_area_slug").references(() => urbanAreas.slug, { onDelete: "set null" }),
     /** The Incident it may duplicate, while a reviewer has not decided. */
     possibleDuplicateOf: uuid("possible_duplicate_of").references((): AnyPgColumn => incidents.id, { onDelete: "set null" }),
+    /**
+     * When the geocoding stage last tried it, placed or not: one left for a later run (a geocoder was down)
+     * goes behind those never tried. Null while it was never tried.
+     */
+    geocodeAttemptedAt: timestamp("geocode_attempted_at", { withTimezone: true, mode: "string" }),
     /** When the geocoding stage placed it; null while it waits for that stage. */
     geocodedAt: timestamp("geocoded_at", { withTimezone: true, mode: "string" }),
     /** When the deduplication stage compared it with the others; null while it waits for that stage. */

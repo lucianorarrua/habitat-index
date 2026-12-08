@@ -175,6 +175,8 @@ describe("duplicate judge contract", () => {
     title,
     location: { longitude: -60.7, latitude: -31.633 },
     geocodedPrecision: "address",
+    urbanArea: "gran-santa-fe",
+    geocoder: "georef",
     status: "confirmed",
     reviewReason: null,
     dismissalReason: null,
@@ -188,7 +190,7 @@ describe("duplicate judge contract", () => {
 
     const { answers, usage } = await judge.judge([question, question]);
 
-    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v1");
+    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v2");
     expect(answers).toEqual([{ verdict: "same" }, { verdict: "unsure" }]);
     expect(usage).toHaveLength(2);
     const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
@@ -197,9 +199,20 @@ describe("duplicate judge contract", () => {
     expect(prompt).toContain("612 m apart");
   });
 
+  it("tells Claude when no distance is known, because one of them has no place", async () => {
+    const api = fakeTransport(claudeMessage({ verdict: "different" }));
+    const judge = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).judge();
+
+    await judge.judge([{ a: { ...incident("a", "Robo sin lugar"), location: null }, b: incident("b", "Robo en Moreno"), distanceMeters: null }]);
+
+    const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
+    expect(prompt).toContain("could not be geocoded: no distance is known");
+    expect(prompt).not.toContain("m apart");
+  });
+
   it("is chosen with LLM_DEDUPLICATOR, Claude Haiku by default", () => {
-    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v1");
-    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v1");
+    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v2");
+    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v2");
     expect(() => llmStagesFromEnv({ LLM_DEDUPLICATOR: "jev" })).toThrow(/cannot act as the judge/);
   });
 });

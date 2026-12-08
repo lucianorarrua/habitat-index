@@ -1,4 +1,4 @@
-import type { CrimeType, Point } from "@habitat/shared";
+import { type CrimeType, isPrecise, type Point, precisionRank } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason } from "./extraction.ts";
 
 /**
@@ -77,21 +77,57 @@ export type DedupIncident = Standing & {
   title: string | null;
   location: Point | null;
   geocodedPrecision: LocationPrecision | null;
+  urbanArea: string | null;
+  /** The geocoder that placed it, from its provenance. */
+  geocoder: string | null;
   /** The Incident it may duplicate, while a reviewer has not decided. */
   possibleDuplicateOf: string | null;
 };
 
-const PRECISE: ReadonlySet<LocationPrecision | null> = new Set(["address", "intersection"]);
-const RANK: Record<LocationPrecision, number> = { address: 4, intersection: 3, street: 2, neighborhood: 1, none: 0 };
+/** The confirmed standing: no doubt left, nothing ruled out. */
+export const CONFIRMED: Standing = { status: "confirmed", reviewReason: null, dismissalReason: null };
+
+/**
+ * Whether a reviewer still has a doubt about duplicates on it: its review reason says so, or it points to
+ * a possible duplicate (one pending for another reason keeps that reason, and the pointer).
+ */
+const doubtsDuplicate = (incident: Pick<DedupIncident, "reviewReason" | "possibleDuplicateOf">) =>
+  incident.reviewReason === "possible_duplicate" || incident.possibleDuplicateOf !== null;
+
+type Dated = Pick<DedupIncident, "occurredOn" | "occurredOnApproximate" | "geocodedPrecision">;
+
+/** Compares place names ignoring case and accents: "Santo Tomé" and "SANTO TOME" are the same town. */
+export const samePlaceName = (a: string, b: string) => normalizePlaceName(a) === normalizePlaceName(b);
+
+const normalizePlaceName = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/**
+ * How many pending Incidents with no place a report is compared with, the closest in date first: with no
+ * distance to narrow them, each one costs a model call.
+ */
+export const UNLOCATED_CANDIDATES = 3;
+
+/**
+ * Whether two Incidents may lie in the same town, judged by how their Publications word it, for an
+ * Incident with no place to measure: the localities must match when both name one; one that names none
+ * may be anywhere. The model decides the rest.
+ */
+export const mayShareLocality = (a: Pick<DedupIncident, "localityHint">, b: Pick<DedupIncident, "localityHint">) =>
+  a.localityHint === null || b.localityHint === null || samePlaceName(a.localityHint, b.localityHint);
 
 /** Two candidates placed precisely, close together, on the same exact day need no model to be merged. */
-export function isSureDuplicate(a: DedupIncident, b: DedupIncident, distanceMeters: number): boolean {
+export function isSureDuplicate(a: Dated, b: Dated, distanceMeters: number): boolean {
   return (
     a.occurredOn === b.occurredOn &&
     !a.occurredOnApproximate &&
     !b.occurredOnApproximate &&
-    PRECISE.has(a.geocodedPrecision) &&
-    PRECISE.has(b.geocodedPrecision) &&
+    isPrecise(a.geocodedPrecision) &&
+    isPrecise(b.geocodedPrecision) &&
     distanceMeters <= SURE_DUPLICATE_METERS
   );
 }
@@ -102,7 +138,7 @@ export function isSureDuplicate(a: DedupIncident, b: DedupIncident, distanceMete
  */
 export function mayFollowUp(incoming: DedupIncident, candidate: DedupIncident): boolean {
   if (candidate.status === "dismissed") return false;
-  if (incoming.status === "dismissed") return candidate.status === "pending_review" && candidate.reviewReason !== "possible_duplicate";
+  if (incoming.status === "dismissed") return candidate.status === "pending_review" && !doubtsDuplicate(candidate);
   return true;
 }
 
@@ -114,20 +150,28 @@ export type Merged = Standing & {
   neighborhood: string | null;
   location: Point | null;
   geocodedPrecision: LocationPrecision | null;
+  urbanArea: string | null;
+  geocoder: string | null;
 };
 
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place
  * and an exact date over an approximate one, and a pending Incident is recalculated from the new report,
- * which confirms or dismisses it. A doubt about duplicates is not settled by a report: only a reviewer does.
+ * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for
+ * that alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a
+ * reviewer does.
  */
 export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
-  const morePrecise = RANK[incoming.geocodedPrecision ?? "none"] > RANK[target.geocodedPrecision ?? "none"] && incoming.location !== null;
+  const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
   const place = morePrecise ? incoming : target;
   const date = target.occurredOnApproximate && !incoming.occurredOnApproximate ? incoming : target;
   let standing: Standing = { status: target.status, reviewReason: target.reviewReason, dismissalReason: target.dismissalReason };
-  if (target.status === "pending_review" && target.reviewReason !== "possible_duplicate") {
-    if (incoming.status === "confirmed") standing = { status: "confirmed", reviewReason: null, dismissalReason: null };
+  // A report pending only on its own place still confirms the crime it tells.
+  const confirms = incoming.status === "confirmed" || (incoming.status === "pending_review" && incoming.reviewReason === "unresolved_location");
+  if (target.status === "pending_review" && !doubtsDuplicate(target)) {
+    if (confirms) {
+      standing = place.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
+    }
     if (incoming.status === "dismissed") standing = { status: "dismissed", reviewReason: null, dismissalReason: "ruled_out" };
   }
   return {
@@ -138,6 +182,8 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     neighborhood: place.neighborhood,
     location: place.location,
     geocodedPrecision: place.geocodedPrecision,
+    urbanArea: place.urbanArea,
+    geocoder: place.geocoder,
   };
 }
 
@@ -151,7 +197,10 @@ export const asPossibleDuplicate = (incident: Standing): Standing => ({
   dismissalReason: null,
 });
 
-/** What a model is asked about two candidates that are not surely the same Incident. */
-export type DuplicateQuestion = { a: DedupIncident; b: DedupIncident; distanceMeters: number };
+/**
+ * What a model is asked about two candidates that are not surely the same Incident: `distanceMeters` is
+ * null when one of them has no place, so only the words of each report tell where it happened.
+ */
+export type DuplicateQuestion = { a: DedupIncident; b: DedupIncident; distanceMeters: number | null };
 
 export type DuplicateVerdict = "same" | "different" | "unsure";

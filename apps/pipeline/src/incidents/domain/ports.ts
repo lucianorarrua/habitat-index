@@ -36,12 +36,17 @@ export type IncidentToGeocode = Pick<DedupIncident, "id" | "status" | "reviewRea
 
 /** The Incidents the geocoding and deduplication stages work on. */
 export interface PlacementRepository {
-  /** Up to `limit` Incidents not geocoded yet, in the order they were reported. */
+  /**
+   * Up to `limit` Incidents not geocoded yet: those never tried first, in the order they were reported,
+   * then those deferred, the longest ago first.
+   */
   ungeocoded(limit: number): Promise<IncidentToGeocode[]>;
   /** The slug of a loaded urban area whose polygon contains the point, or `null` when none does. */
   urbanAreaAt(point: Point): Promise<string | null>;
   /** Stores where the Incident stands and which geocoder placed it (`null` when none could). */
   place(id: string, placement: Placement, geocoder: string | null): Promise<void>;
+  /** Records that geocoding the Incident was tried and left for a later run, so it goes behind those never tried. */
+  deferGeocoding(id: string): Promise<void>;
   /** Up to `limit` geocoded Incidents not compared with the others yet, in the order they were reported. */
   undeduplicated(limit: number): Promise<DedupIncident[]>;
   /**
@@ -50,6 +55,12 @@ export interface PlacementRepository {
    * same Incident twice.
    */
   candidates(incident: DedupIncident, radiusMeters: number, windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
+  /**
+   * Already compared Incidents pending review with no place, of the same type and within `windowDays` of
+   * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those
+   * that share a Publication with it.
+   */
+  unlocatedCandidates(incident: DedupIncident, windowDays: number): Promise<DedupIncident[]>;
   /**
    * Folds `incomingId` into `targetId`: the target takes its Publications and the merged fields (losing its
    * possible duplicate once it is no longer pending), and the incoming one is deleted.
@@ -76,8 +87,13 @@ export interface ReviewRepository {
   find(id: string): Promise<DedupIncident | undefined>;
   /** Sets where the Incident stands, clearing its possible duplicate when it is no longer pending. */
   settle(id: string, standing: Pick<Placement, "status" | "reviewReason" | "dismissalReason">): Promise<void>;
-  /** Places the Incident where the reviewer says, and leaves it to be compared with the others again. */
-  relocate(id: string, placement: Placement): Promise<void>;
+  /** Drops the Incident's pointer to a possible duplicate, leaving where it stands as it is. */
+  forgetPossibleDuplicate(id: string): Promise<void>;
+  /**
+   * Places the Incident where the reviewer says, recording `geocoder` (the reviewer) as what placed it, and
+   * leaves it to be compared with the others again.
+   */
+  relocate(id: string, placement: Placement, geocoder: string): Promise<void>;
 }
 
 /** Where each urban area's static Incidents file ends up. */

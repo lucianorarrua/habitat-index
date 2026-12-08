@@ -1,4 +1,4 @@
-import { getOk, type HttpClient } from "../../../http/http-client.ts";
+import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts";
 import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { addressText } from "./place-text.ts";
@@ -17,8 +17,8 @@ type GeorefResponse = { direcciones?: GeorefAddress[] };
 
 export type GeorefOptions = {
   http: HttpClient;
-  /** The census locality asked when the Publication names none: Gran Santa Fe's main city. */
-  defaultLocality?: string;
+  /** The census locality asked when the Publication names none: the urban area's main city. */
+  defaultLocality: string;
   baseUrl?: string;
 };
 
@@ -28,16 +28,17 @@ const STREET_PLACES: ReadonlySet<LocationPrecision> = new Set(["address", "inter
 /**
  * Georef (datos.gob.ar), the main geocoder (docs/adr/0002): it normalizes Argentine addresses and
  * intersections against official street data. It is always given the locality, so it does not mistake
- * a street of Santa Fe for its namesake in Santo Tomé. A neighborhood or a bare locality is not its
- * job: it answers `null`, and the fallback tries.
+ * a street of one town for its namesake in the next. A neighborhood or a bare locality is not its job,
+ * nor a query it rejects: it answers `null`, and the fallback tries.
  */
-export function georefGeocoder({ http, defaultLocality = "Santa Fe", baseUrl = API }: GeorefOptions): Geocoder {
+export function georefGeocoder({ http, defaultLocality, baseUrl = API }: GeorefOptions): Geocoder {
   return {
     name: "georef",
     async locate({ locationText, locality, precision }) {
       if (!locationText || !STREET_PLACES.has(precision)) return null;
       const params = new URLSearchParams({ direccion: addressText(locationText), localidad_censal: locality ?? defaultLocality, max: "1" });
-      const response = await getOk(http, `${baseUrl}/direcciones?${params}`);
+      const response = await getUnlessRejected(http, `${baseUrl}/direcciones?${params}`);
+      if (!response) return null;
       const [found] = (JSON.parse(response.body.toString("utf8")) as GeorefResponse).direcciones ?? [];
       const { lat, lon } = found?.ubicacion ?? {};
       if (!found || typeof lat !== "number" || typeof lon !== "number") return null;

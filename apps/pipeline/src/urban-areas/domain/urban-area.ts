@@ -11,7 +11,16 @@ export type UrbanAreaSource = { name: string; attribution: string; version: stri
  * Area that works as a single city (Núcleo urbano), bounded by the legal boundary of the municipalities
  * it spans, not by the built-up area. A data point belongs to it when its coordinate falls inside the polygon.
  */
-export type UrbanArea = { slug: string; name: string; polygon: MultiPolygon; source: UrbanAreaSource };
+export type UrbanArea = {
+  slug: string;
+  name: string;
+  polygon: MultiPolygon;
+  source: UrbanAreaSource;
+  /** The province it lies in, so a geocoder never answers a namesake town in another one. */
+  province: string;
+  /** The locality a geocoder is asked for when a Publication names none: its main city. */
+  mainLocality: string;
+};
 
 /**
  * An urban area as it is loaded, without its polygon. `source` is null for a row loaded before the

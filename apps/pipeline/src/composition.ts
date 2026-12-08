@@ -18,6 +18,7 @@ import {
   type LlmStages,
   pendingIncidents,
   resolveIncident,
+  settledNone,
 } from "./incidents/index.ts";
 import {
   pgBossPublicationQueue,
@@ -107,7 +108,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     extractedIncidents: listExtractedIncidents(incidents),
     /** Geocodes, then deduplicates, every Incident waiting for those stages, as their jobs would. */
     placeIncidents: async () => ({
-      geocoding: await untilDone(stages.geocodeIncidents),
+      geocoding: await untilDone(stages.geocodeIncidents, settledNone),
       deduplication: await untilDone(stages.deduplicateIncidents),
     }),
     pendingIncidents: pendingIncidents(placements),
@@ -118,7 +119,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
       startWorkers(jobs, {
         ...stages,
         assessPending: () => sweep(),
-        geocodeIncidents: () => untilDone(stages.geocodeIncidents),
+        geocodeIncidents: () => untilDone(stages.geocodeIncidents, settledNone),
         deduplicateIncidents: () => untilDone(stages.deduplicateIncidents),
       }),
     /** Runs this process's workers until every stage queue is empty. */
@@ -136,15 +137,17 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
 
 export type Pipeline = ReturnType<typeof createPipeline>;
 
+const countedNone = (summary: Record<string, number>) => Object.values(summary).every((count) => count === 0);
+
 /**
- * Runs a stage that takes a batch at a time until a run settles nothing, adding up its summaries.
- * Deferred Incidents are left for a later run: they do not keep this one going.
+ * Runs a stage that takes a batch at a time until a run settles nothing (by default, counts nothing),
+ * adding up its summaries.
  */
-async function untilDone<S extends Record<string, number>>(stage: () => Promise<S>): Promise<S> {
+async function untilDone<S extends Record<string, number>>(stage: () => Promise<S>, settledNothing: (summary: S) => boolean = countedNone): Promise<S> {
   let total: S | undefined;
   for (;;) {
     const summary = await stage();
     total = total ? (Object.fromEntries(Object.entries(total).map(([key, count]) => [key, count + summary[key]!])) as S) : summary;
-    if (Object.entries(summary).every(([key, count]) => key === "deferred" || count === 0)) return total;
+    if (settledNothing(summary)) return total;
   }
 }

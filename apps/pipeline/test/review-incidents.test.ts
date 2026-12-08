@@ -52,6 +52,36 @@ describe("review the pending Incidents by hand", () => {
     expect(await pipeline.pendingIncidents()).toEqual([]);
   });
 
+  it.each(["confirm", "dismiss"] as const)(
+    "to %s one of a pair settles the pair: a partner pending for a doubt of its own keeps it, without the pointer",
+    async (action) => {
+      llm.script("hallaron", { incidents: [{ crimeType: "homicidio", title: "Hallazgo", unconfirmedCause: true, locationText: "Moreno 3600" }] });
+      llm.script("balearon", { incidents: [{ crimeType: "homicidio", title: "Balacera", locationText: "Moreno 3100" }] });
+      const [found, shot] = await settle([await publish("hallazgo", "Hallaron muerto a un hombre."), await publish("balacera", "Lo balearon.", "2026-12-02")]);
+      expect(found).toMatchObject({ reviewReason: "unconfirmed_cause", possibleDuplicateOf: shot!.id });
+
+      await pipeline.resolveIncident(shot!.id, { action });
+
+      expect((await pipeline.extractedIncidents()).find((i) => i.id === found!.id)).toMatchObject({
+        status: "pending_review",
+        reviewReason: "unconfirmed_cause",
+        possibleDuplicateOf: null,
+      });
+    },
+  );
+
+  it("dismissing one of two possible duplicates leaves the other pending for a reviewer to look at on its own", async () => {
+    const [first, second] = await possibleDuplicates();
+
+    await pipeline.resolveIncident(first, { action: "dismiss" });
+
+    expect((await pipeline.extractedIncidents()).find((i) => i.id === second)).toMatchObject({
+      status: "pending_review",
+      reviewReason: "possible_duplicate",
+      possibleDuplicateOf: null,
+    });
+  });
+
   it("merging one possible duplicate into the other leaves one confirmed Incident with both Publications", async () => {
     const [first, second] = await possibleDuplicates();
 
@@ -81,6 +111,18 @@ describe("review the pending Incidents by hand", () => {
 
     // Now placed, it turned out to be the robbery another medium reported, and was merged into it.
     expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 2] });
+  });
+
+  it("locating one records the reviewer, not the geocoder that placed it before, as what placed it", async () => {
+    llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio", title: "Estafa", locationText: "Moreno 3600" }] });
+    const [pending] = await settle([await publish("estafa", "Una estafa.")]);
+    expect(pending?.provenance.geocoder).toBe("fake-georef");
+
+    await pipeline.resolveIncident(pending!.id, { action: "locate", point: { longitude: -60.7, latitude: -31.6278 } });
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([
+      { location: { longitude: -60.7, latitude: -31.6278 }, geocodedPrecision: "address", provenance: { geocoder: "reviewer" } },
+    ]);
   });
 
   it("locating one outside the urban area dismisses it", async () => {

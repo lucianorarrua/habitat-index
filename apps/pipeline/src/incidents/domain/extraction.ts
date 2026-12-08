@@ -1,6 +1,7 @@
-import { CRIME_TYPE_CODES, type CrimeType } from "@habitat/shared";
+import { CRIME_TYPE_CODES, type CrimeType, LOCATION_PRECISIONS, type LocationPrecision } from "@habitat/shared";
 
-export type { Provenance } from "@habitat/shared";
+export type { LocationPrecision, Provenance } from "@habitat/shared";
+export { LOCATION_PRECISIONS } from "@habitat/shared";
 
 /** A stored Publication as the LLM stages read it: plain text, already stripped of its HTML. */
 export type PublicationText = {
@@ -10,10 +11,6 @@ export type PublicationText = {
   /** Day the Publication came out, in Santa Fe's time (YYYY-MM-DD): relative dates resolve against it. */
   publishedOn: string;
 };
-
-/** Level of detail at which an Incident's place is known (Precisión de ubicación). */
-export const LOCATION_PRECISIONS = ["address", "intersection", "street", "neighborhood", "none"] as const;
-export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
 
 export const VEHICLES = ["car", "motorcycle"] as const;
 export type Vehicle = (typeof VEHICLES)[number];

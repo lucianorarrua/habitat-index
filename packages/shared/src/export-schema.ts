@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LocationPrecision } from "./location-precision.ts";
 import { CRIME_TYPE_CODES } from "./taxonomy.ts";
 
 /** Format of the static Incidents file that the pipeline exports per urban area and the web reads. */
@@ -6,13 +7,15 @@ export const EXPORT_SCHEMA_VERSION = 3;
 
 const longitude = z.number().min(-180).max(180);
 const latitude = z.number().min(-90).max(90);
+/** A link the map opens: only the web's own protocols, never `javascript:` or `data:`. */
+const webUrl = z.url({ protocol: /^https?$/ });
 
 /** Level of detail of the exported point: only an address or an intersection gets a marker on the map. */
-export const EXPORTED_PRECISIONS = ["address", "intersection", "street", "neighborhood"] as const;
+export const EXPORTED_PRECISIONS = ["address", "intersection", "street", "neighborhood"] as const satisfies readonly LocationPrecision[];
 
 /** A Publication that supports the Incident: where it came out, never its headline, which may name people. */
 export const exportedPublicationSchema = z.object({
-  url: z.url(),
+  url: webUrl,
   source: z.string().min(1),
   publishedOn: z.iso.date(),
 });
@@ -26,7 +29,8 @@ export const exportedIncidentSchema = z.object({
   title: z.string().min(1),
   locationText: z.string().nullable(),
   neighborhood: z.string().nullable(),
-  locationPrecision: z.enum(EXPORTED_PRECISIONS),
+  /** The precision the geocoder reached. */
+  geocodedPrecision: z.enum(EXPORTED_PRECISIONS),
   coordinates: z.tuple([longitude, latitude]),
   publications: z.array(exportedPublicationSchema).min(1),
 });

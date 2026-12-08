@@ -24,13 +24,3 @@ export function streetAndNumber(text: string): { street: string; number: string 
 export function firstStreet(text: string): string {
   return text.split(/\s+(?:y|e)\s+/i)[0]!.trim();
 }
-
-/** Compares place names ignoring case and accents: "Santo Tomé" and "SANTO TOME" are the same town. */
-export const samePlaceName = (a: string, b: string) => normalize(a) === normalize(b);
-
-const normalize = (name: string) =>
-  name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();

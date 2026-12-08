@@ -1,0 +1,14 @@
+/** Level of detail at which an Incident's place is known (Precisión de ubicación), finest first. */
+export const LOCATION_PRECISIONS = ["address", "intersection", "street", "neighborhood", "none"] as const;
+export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
+
+/**
+ * An address or an intersection: precise enough for a marker on the map and for merging two reports
+ * with no model asked. The centre of a street or a barrio is not the place.
+ */
+export const isPrecise = (precision: LocationPrecision | null | undefined): boolean =>
+  precision === "address" || precision === "intersection";
+
+/** How fine a precision is: higher is finer, `none` is 0. */
+export const precisionRank = (precision: LocationPrecision | null | undefined): number =>
+  precision ? LOCATION_PRECISIONS.length - 1 - LOCATION_PRECISIONS.indexOf(precision) : 0;

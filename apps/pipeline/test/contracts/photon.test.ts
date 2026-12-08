@@ -16,7 +16,7 @@ describe("Photon contract (recorded responses)", () => {
   http.serve(query({}, "Recreo"), recorded("photon-locality.json"));
   // A street Photon does not know in Santa Fe: it answers its namesake in another town of the province.
   http.serve(query({ street: "Pasaje Inexistente", housenumber: "99999" }), recorded("photon-other-city.json"));
-  const photon = photonGeocoder({ http: http.client });
+  const photon = photonGeocoder({ http: http.client, state: "Santa Fe", defaultLocality: "Santa Fe" });
 
   it("places an address with a structured query, never free text", async () => {
     const place = await photon.locate({ locationText: "Javier de la Rosa al 400", neighborhood: null, locality: "Santa Fe", precision: "address" });
@@ -49,5 +49,13 @@ describe("Photon contract (recorded responses)", () => {
 
     expect(place).toBeNull();
     expect(http.requests.slice(-2)).toEqual([query({ street: "Pasaje Inexistente", housenumber: "99999" }), query({})]);
+  });
+
+  it("takes a query it rejects for good (400) as no answer and tries the next, coarser one", async () => {
+    http.serve(query({ street: "Calle Rechazada", housenumber: "1" }), JSON.stringify({ message: "bad request" }), 400);
+
+    const place = await photon.locate({ locationText: "Calle Rechazada 1", neighborhood: "Candioti", locality: "Santa Fe", precision: "address" });
+
+    expect(place).toEqual({ point: { longitude: -60.6915746, latitude: -31.6328127 }, precision: "neighborhood" });
   });
 });

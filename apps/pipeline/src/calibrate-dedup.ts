@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { goldPairs, type PlacedGold, within } from "./evaluation/dedup-calibration.ts";
+import { goldPairs, type GoldPair, type PlacedGold, within } from "./evaluation/dedup-calibration.ts";
 import { readGoldenIncidents } from "./evaluation/golden-set.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import {
@@ -9,9 +9,12 @@ import {
   DEDUP_WINDOW_DAYS,
   type GeocodedPlace,
   georefGeocoder,
+  isSureDuplicate,
+  locateWith,
   photonGeocoder,
   SURE_DUPLICATE_METERS,
 } from "./incidents/index.ts";
+import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
 /**
  * Calibrates deduplication's thresholds against the golden set's duplicate groups, outside the test
@@ -32,23 +35,16 @@ const incidents = await readGoldenIncidents(GOLDEN_SET);
 
 async function geocodeAll(): Promise<(GeocodedPlace | null)[]> {
   const http = fetchHttpClient();
-  const geocoders = [georefGeocoder({ http }), photonGeocoder({ http })];
+  const { province, mainLocality } = GRAN_SANTA_FE;
+  const geocoders = [georefGeocoder({ http, defaultLocality: mainLocality }), photonGeocoder({ http, state: province, defaultLocality: mainLocality })];
   const places: (GeocodedPlace | null)[] = [];
   for (const [i, incident] of incidents.entries()) {
-    let place: GeocodedPlace | null = null;
-    for (const geocoder of geocoders) {
-      try {
-        place = await geocoder.locate({
-          locationText: incident.locationText,
-          neighborhood: incident.neighborhood,
-          locality: incident.locality,
-          precision: incident.locationPrecision,
-        });
-      } catch {
-        continue; // Down: the next one tries, as in the pipeline.
-      }
-      if (place) break;
-    }
+    const { place } = await locateWith(geocoders, {
+      locationText: incident.locationText,
+      neighborhood: incident.neighborhood,
+      locality: incident.locality,
+      precision: incident.locationPrecision,
+    });
     places.push(place);
     process.stderr.write(`\rGeocoded ${i + 1}/${incidents.length}`);
   }
@@ -78,16 +74,15 @@ for (const meters of [150, 300, 500, 750, 1000, 1500, 2000, 3000]) {
     });
   }
 }
-const sureWrong = within(
-  distinct.filter((p) => p.precise && p.days === 0 && !p.a.approximate && !p.b.approximate),
-  SURE_DUPLICATE_METERS,
-  0,
-);
-const sureRight = within(
-  duplicates.filter((p) => p.precise && p.days === 0 && !p.a.approximate && !p.b.approximate),
-  SURE_DUPLICATE_METERS,
-  0,
-);
+/** The pipeline's own "sure" rule, applied to a labeled pair. */
+const asDated = (incident: PlacedGold) => ({
+  occurredOn: incident.occurredOn,
+  occurredOnApproximate: incident.approximate,
+  geocodedPrecision: incident.place?.precision ?? null,
+});
+const sure = ({ a, b, meters }: GoldPair) => isSureDuplicate(asDated(a), asDated(b), meters);
+const sureWrong = distinct.filter(sure);
+const sureRight = duplicates.filter(sure);
 const missed = duplicates.filter((p) => p.meters > DEDUP_RADIUS_METERS || p.days > DEDUP_WINDOW_DAYS);
 
 console.log(

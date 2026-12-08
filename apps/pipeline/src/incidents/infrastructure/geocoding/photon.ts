@@ -1,7 +1,8 @@
-import { getOk, type HttpClient } from "../../../http/http-client.ts";
+import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts";
 import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { Geocoder } from "../../domain/ports.ts";
-import { addressText, firstStreet, samePlaceName, streetAndNumber } from "./place-text.ts";
+import { samePlaceName } from "../../domain/placement.ts";
+import { addressText, firstStreet, streetAndNumber } from "./place-text.ts";
 
 const API = "https://photon.komoot.io";
 
@@ -14,9 +15,9 @@ type FeatureCollection = { features?: Feature[] };
 export type PhotonOptions = {
   http: HttpClient;
   /** The province the urban area lies in: without it Photon finds a "Recreo" in Catamarca. */
-  state?: string;
-  /** The locality asked when the Publication names none: Gran Santa Fe's main city. */
-  defaultLocality?: string;
+  state: string;
+  /** The locality asked when the Publication names none: the urban area's main city. */
+  defaultLocality: string;
   baseUrl?: string;
 };
 
@@ -33,12 +34,13 @@ function precisionOf(type: string | undefined): LocationPrecision {
  * endpoint, never as free text, and from the finest query to the coarsest: the address or street, then
  * the neighborhood, then the locality alone, which only serves to tell an Incident outside the urban
  * area. A result in another province or town is no answer: Photon falls back to the closest name it
- * knows anywhere.
+ * knows anywhere. A query it rejects is no answer either: the next, coarser one tries.
  */
-export function photonGeocoder({ http, state = "Santa Fe", defaultLocality = "Santa Fe", baseUrl = API }: PhotonOptions): Geocoder {
+export function photonGeocoder({ http, state, defaultLocality, baseUrl = API }: PhotonOptions): Geocoder {
   async function search(fields: Record<string, string>, locality: string) {
     const params = new URLSearchParams({ ...fields, city: locality, state, countrycode: "AR", limit: "1" });
-    const response = await getOk(http, `${baseUrl}/structured?${params}`);
+    const response = await getUnlessRejected(http, `${baseUrl}/structured?${params}`);
+    if (!response) return null;
     const [feature] = (JSON.parse(response.body.toString("utf8")) as FeatureCollection).features ?? [];
     if (!feature) return null;
     const { type, name, city, state: foundState } = feature.properties;

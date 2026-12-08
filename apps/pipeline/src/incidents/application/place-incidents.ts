@@ -5,8 +5,11 @@ import {
   type GeocodedPlace,
   isSureDuplicate,
   mayFollowUp,
+  mayShareLocality,
   merge,
+  type PlaceQuery,
   placementOf,
+  UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository, type SpendLedger } from "../domain/ports.ts";
 import { MONTHLY_BUDGET_USD } from "./assess-publications.ts";
@@ -17,43 +20,54 @@ const STAGE_BATCH = 200;
 /** `deferred` counts the Incidents left for a later run because a geocoder was down. */
 export type GeocodingSummary = { placed: number; unresolved: number; dismissed: number; deferred: number };
 
+/** Whether a geocoding run settled no Incident: deferring one is no progress, so it does not count. */
+export const settledNone = ({ placed, unresolved, dismissed }: GeocodingSummary) => placed + unresolved + dismissed === 0;
+
+/**
+ * Where the geocoders, tried in order, put a place: the first that resolves it wins. A geocoder that
+ * errs (it is down) counts as failed, so the next one tries; `deferred` says none resolved it while one
+ * erred, so it may resolve later. A geocoder answers `null` for a place it cannot resolve, a request it
+ * rejects for good included, so that is never deferred.
+ */
+export async function locateWith(
+  geocoders: Geocoder[],
+  query: PlaceQuery,
+): Promise<{ place: GeocodedPlace; geocoder: string } | { place: null; deferred: boolean }> {
+  let erred = false;
+  for (const geocoder of geocoders) {
+    try {
+      const place = await geocoder.locate(query);
+      if (place) return { place, geocoder: geocoder.name };
+    } catch {
+      erred = true;
+    }
+  }
+  return { place: null, deferred: erred };
+}
+
 /**
  * Geocodes the Incidents not geocoded yet: each geocoder is tried in order (Georef first, then the
- * fallback) until one resolves the place, and the urban area's polygon decides where the Incident
- * belongs (see `placementOf`). The geocoder that placed it goes into its provenance. A geocoder that
- * errs (it is down) counts as failed, so the next one tries; when none resolved the place and one erred,
- * the Incident is deferred, left ungeocoded for a later run (the hourly sweep sends one), so a fault
- * upstream neither leaves it pending for good nor holds back the Incidents after it.
+ * fallback; see `locateWith`) until one resolves the place, and the urban area's polygon decides where
+ * the Incident belongs (see `placementOf`). The geocoder that placed it goes into its provenance. When
+ * none resolved the place and one was down, the Incident is deferred: left ungeocoded for a later run
+ * (the hourly sweep sends one), behind the Incidents never tried, so a fault upstream neither leaves it
+ * pending for good nor holds back the Incidents after it, however many wait.
  */
 export const geocodeIncidents =
   (repo: PlacementRepository, geocoders: Geocoder[]) =>
   async (limit = STAGE_BATCH): Promise<GeocodingSummary> => {
     const summary: GeocodingSummary = { placed: 0, unresolved: 0, dismissed: 0, deferred: 0 };
     for (const incident of await repo.ungeocoded(limit)) {
-      let place: GeocodedPlace | null = null;
-      let geocoder: string | null = null;
-      let erred = false;
-      for (const candidate of geocoders) {
-        try {
-          place = await candidate.locate(incident.query);
-        } catch {
-          // A geocoder that is down is a geocoder that failed: the next one tries.
-          erred = true;
-          continue;
-        }
-        if (place) {
-          geocoder = candidate.name;
-          break;
-        }
-      }
+      const located = await locateWith(geocoders, incident.query);
       // Unresolved maybe only because a geocoder was down: it waits for a later run rather than going pending.
-      if (!place && erred) {
+      if (located.place === null && located.deferred) {
+        await repo.deferGeocoding(incident.id);
         summary.deferred++;
         continue;
       }
-      const urbanArea = place ? await repo.urbanAreaAt(place.point) : null;
-      const placement = placementOf(incident, place, urbanArea);
-      await repo.place(incident.id, placement, geocoder);
+      const urbanArea = located.place ? await repo.urbanAreaAt(located.place.point) : null;
+      const placement = placementOf(incident, located.place, urbanArea);
+      await repo.place(incident.id, placement, located.place ? located.geocoder : null);
       if (placement.status === "dismissed") summary.dismissed++;
       else if (placement.location === null) summary.unresolved++;
       else summary.placed++;
@@ -72,6 +86,12 @@ export type DeduplicateOptions = { monthlyBudgetUsd?: number; now?: () => Date }
  * decides. When it is not sure either (or the month's model budget is spent), nothing is merged: both
  * Incidents stay apart, pending review as possible duplicates. A merged Incident accumulates the
  * Publications of the later one, and a pending one is recalculated from it (see `merge`).
+ *
+ * When no placed Incident matches, the report may still follow up one left pending with no place: those
+ * of the same type within `DEDUP_WINDOW_DAYS`, in the same town when both name one, and with no open doubt
+ * about duplicates, the closest in date first (up to `UNLOCATED_CANDIDATES`). With no distance to go by,
+ * the model always decides, and only a "same" merges: a doubt keeps them apart without marking them
+ * possible duplicates, so a matching town alone never takes a confirmed Incident off the map.
  */
 export const deduplicateIncidents =
   (
@@ -83,7 +103,7 @@ export const deduplicateIncidents =
   async (limit = STAGE_BATCH): Promise<DeduplicationSummary> => {
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
 
-    async function ask(a: DedupIncident, b: DedupIncident, distanceMeters: number) {
+    async function ask(a: DedupIncident, b: DedupIncident, distanceMeters: number | null) {
       if ((await ledger.spentInMonth(now())) >= monthlyBudgetUsd) return "unsure" as const;
       const { answers, usage } = await judge.judge([{ a, b, distanceMeters }]);
       await ledger.record("deduplicate", usage, now());
@@ -107,6 +127,17 @@ export const deduplicateIncidents =
           break;
         }
         if (verdict === "unsure") doubtful ??= candidate;
+      }
+      if (!target && !doubtful && incoming.dismissalReason !== "outside_urban_area") {
+        const unlocated = (await repo.unlocatedCandidates(incoming, DEDUP_WINDOW_DAYS))
+          .filter((candidate) => mayFollowUp(incoming, candidate) && mayShareLocality(incoming, candidate))
+          .slice(0, UNLOCATED_CANDIDATES);
+        for (const candidate of unlocated) {
+          if ((await ask(candidate, incoming, null)) === "same") {
+            target = candidate;
+            break;
+          }
+        }
       }
       if (target) {
         await repo.merge(incoming.id, target.id, merge(target, incoming));

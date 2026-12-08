@@ -14,7 +14,7 @@ export type ExportableIncident = {
   locationText: string | null;
   neighborhood: string | null;
   /** The precision the geocoder reached: only an address or an intersection gets a marker. */
-  locationPrecision: LocationPrecision;
+  geocodedPrecision: LocationPrecision;
   coordinates: Point;
   publications: SupportingPublication[];
 };

@@ -123,11 +123,11 @@ export const EXTRACTOR_SCHEMA = object({
 });
 
 /** Version of the duplicate judge's prompt and schema, recorded in the judge's name. */
-export const JUDGE_PROMPT_VERSION = "dedup-v1";
+export const JUDGE_PROMPT_VERSION = "dedup-v2";
 
 export const JUDGE_SYSTEM = `${CONTEXT}
 
-Several local media report the same Incident, each in its own words: the place may be an address in one and only the neighborhood in another, the date may differ by a day, and the titles differ. You get two Incidents of the same crime type, close in place and date, and decide whether they are the same Incident.
+Several local media report the same Incident, each in its own words: the place may be an address in one and only the neighborhood in another, the date may differ by a day, and the titles differ. You get two Incidents of the same crime type, close in date and, when both could be geocoded, in place, and decide whether they are the same Incident. When one could not be geocoded, only the way each note words the place tells where it happened: a matching town alone does not make them the same.
 - same: they are clearly one crime (same place and circumstances, told by different notes).
 - different: they are clearly two crimes (different victims, places or circumstances).
 - unsure: the details do not settle it. A person will review them, so answer unsure rather than guess.`;
@@ -143,6 +143,7 @@ const describe = (label: string, incident: DedupIncident) =>
     `- Place: ${incident.locationText ?? "(not given)"}; neighborhood: ${incident.neighborhood ?? "(not given)"}; town: ${incident.localityHint ?? "(not given)"}`,
   ].join("\n");
 
-/** The user turn for the duplicate judge: both Incidents and how far apart they were geocoded. */
+/** The user turn for the duplicate judge: both Incidents and how far apart they were geocoded, when both were. */
 export const duplicatePrompt = ({ a, b, distanceMeters }: DuplicateQuestion) =>
-  `${describe("Incident A", a)}\n\n${describe("Incident B", b)}\n\nGeocoded ${Math.round(distanceMeters)} m apart.`;
+  `${describe("Incident A", a)}\n\n${describe("Incident B", b)}\n\n` +
+  (distanceMeters === null ? "At least one of them could not be geocoded: no distance is known." : `Geocoded ${Math.round(distanceMeters)} m apart.`);

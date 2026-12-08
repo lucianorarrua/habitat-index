@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CrimeType, incidentExportSchema } from "@habitat/shared";
+import { type CrimeType, exportedPublicationSchema, incidentExportSchema } from "@habitat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type ExportableIncident,
@@ -71,7 +71,7 @@ describe("export an urban area's Incidents", () => {
         title: "Asalto a un kiosco",
         locationText: "Bv. Gálvez y Rivadavia",
         neighborhood: "Candioti",
-        locationPrecision: "intersection",
+        geocodedPrecision: "intersection",
         coordinates: [...PLACES.downtownSantaFe],
         publications: [
           { url: aire, source: "Aire de Santa Fe", publishedOn: "2026-12-01" },
@@ -120,7 +120,7 @@ describe("export an urban area's Incidents", () => {
       title: "Robo",
       locationText: null,
       neighborhood: null,
-      locationPrecision: "address",
+      geocodedPrecision: "address",
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2025-09-23" }],
     };
@@ -132,5 +132,12 @@ describe("export an urban area's Incidents", () => {
 
     await expect(exportWithInvalidData("gran-santa-fe")).rejects.toThrow(InvalidExport);
     expect(await readdir(target)).toEqual([]);
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,hola", "ftp://example.com/a"])("never exports a Publication link the map should not open: %s", (url) => {
+    const publication = { url, source: "Aire", publishedOn: "2025-09-23" };
+
+    expect(exportedPublicationSchema.safeParse(publication).success).toBe(false);
+    expect(exportedPublicationSchema.safeParse({ ...publication, url: "https://example.com/a" }).success).toBe(true);
   });
 });

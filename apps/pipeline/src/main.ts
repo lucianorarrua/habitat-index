@@ -29,7 +29,10 @@ const pipeline = createPipeline(db, {
   jobs,
   llm,
   // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
-  geocoders: [georefGeocoder({ http }), photonGeocoder({ http })],
+  geocoders: [
+    georefGeocoder({ http, defaultLocality: GRAN_SANTA_FE.mainLocality }),
+    photonGeocoder({ http, state: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
+  ],
 });
 
 /** Starts pg-boss and this process's stage workers, for the commands that run jobs. */

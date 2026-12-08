@@ -1,4 +1,4 @@
-import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
+import { CRIME_TYPES, type ExportedIncident, isPrecise } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { loadIncidents } from "./incidents.ts";
@@ -6,9 +6,6 @@ import { loadUrbanArea } from "./urban-area.ts";
 
 /** MapLibre's own credit, as its default attribution control shows it; kept because this map replaces that control. */
 const MAPLIBRE_CREDIT = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>';
-
-/** Only an address or an intersection is precise enough for a marker; the centre of a street or a barrio is not the place. */
-const MARKED_PRECISIONS: ReadonlySet<ExportedIncident["locationPrecision"]> = new Set(["address", "intersection"]);
 
 const ATTRIBUTION =
   'Ubicaciones: <a href="https://datosgobar.github.io/georef-ar-api/">Georef</a> (CC-BY 4.0) y ' +
@@ -69,7 +66,7 @@ export function IncidentMap({ urbanArea }: { urbanArea: string }) {
     loadIncidents(urbanArea)
       .then(({ incidents }) => {
         if (cancelled) return;
-        for (const incident of incidents.filter((i) => MARKED_PRECISIONS.has(i.locationPrecision))) {
+        for (const incident of incidents.filter((i) => isPrecise(i.geocodedPrecision))) {
           const popup = new maplibregl.Popup({ maxWidth: "280px" }).setDOMContent(detail(incident));
           new maplibregl.Marker().setLngLat(incident.coordinates).setPopup(popup).addTo(map);
         }

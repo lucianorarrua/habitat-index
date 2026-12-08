@@ -9,8 +9,6 @@ export type GoldPair = {
   b: PlacedGold;
   meters: number;
   days: number;
-  /** Both placed at an address or an intersection. */
-  precise: boolean;
 };
 
 const EARTH_RADIUS_METERS = 6_371_008.8;
@@ -25,7 +23,6 @@ export function metersBetween(a: GeocodedPlace["point"], b: GeocodedPlace["point
 }
 
 const daysBetween = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
-const PRECISE = new Set(["address", "intersection"]);
 const located = (incident: PlacedGold) => incident.place !== null && incident.place.precision !== "none";
 
 /**
@@ -44,7 +41,6 @@ export function goldPairs(incidents: PlacedGold[]): { duplicates: GoldPair[]; di
         b,
         meters: metersBetween(a.place!.point, b.place!.point),
         days: daysBetween(a.occurredOn, b.occurredOn),
-        precise: PRECISE.has(a.place!.precision) && PRECISE.has(b.place!.precision),
       };
       (a.duplicateGroup !== null && a.duplicateGroup === b.duplicateGroup ? duplicates : distinct).push(pair);
     }

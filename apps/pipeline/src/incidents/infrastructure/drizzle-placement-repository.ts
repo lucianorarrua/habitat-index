@@ -24,6 +24,8 @@ export const toDedupIncident = (row: Row): DedupIncident => ({
   title: row.title,
   location: pointOf(row.location),
   geocodedPrecision: row.geocodedPrecision as LocationPrecision | null,
+  urbanArea: row.urbanAreaSlug,
+  geocoder: row.provenance?.geocoder ?? null,
   status: row.status as IncidentStatus,
   reviewReason: row.reviewReason as ReviewReason | null,
   dismissalReason: row.dismissalReason as DismissalReason | null,
@@ -31,6 +33,10 @@ export const toDedupIncident = (row: Row): DedupIncident => ({
 });
 
 const tuple = (point: Point | null): [number, number] | null => (point ? [point.longitude, point.latitude] : null);
+
+/** The provenance with the geocoder that placed the Incident, or unchanged when none did. */
+const withGeocoder = (geocoder: string | null) =>
+  geocoder ? sql`${incidents.provenance} || ${JSON.stringify({ geocoder })}::jsonb` : incidents.provenance;
 
 const placementColumns = (placement: Placement) => ({
   location: tuple(placement.location),
@@ -40,6 +46,12 @@ const placementColumns = (placement: Placement) => ({
   reviewReason: placement.reviewReason,
   dismissalReason: placement.dismissalReason,
 });
+
+/** Leaves out the Incidents that share a Publication with `id`: one Publication never reports the same Incident twice. */
+const sharesNoPublicationWith = (id: string) => sql`NOT EXISTS (
+  SELECT 1 FROM ${incidentPublications} mine JOIN ${incidentPublications} theirs USING (publication_id)
+  WHERE mine.incident_id = ${id} AND theirs.incident_id = ${incidents.id}
+)`;
 
 /** In the order they were reported, so a follow-up is compared after the report it follows. */
 const ORDER = sql`(
@@ -51,7 +63,13 @@ const ORDER = sql`(
 export function drizzlePlacementRepository(db: Db): PlacementRepository & ReviewRepository {
   return {
     async ungeocoded(limit) {
-      const rows = await db.select().from(incidents).where(sql`${incidents.geocodedAt} IS NULL`).orderBy(ORDER).limit(limit);
+      // Never tried first, then the ones deferred longest ago: deferred Incidents never hold back new ones.
+      const rows = await db
+        .select()
+        .from(incidents)
+        .where(sql`${incidents.geocodedAt} IS NULL`)
+        .orderBy(sql`${incidents.geocodeAttemptedAt} ASC NULLS FIRST, ${ORDER}`)
+        .limit(limit);
       return rows.map((row) => ({
         ...toDedupIncident(row),
         query: {
@@ -78,10 +96,15 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
         .update(incidents)
         .set({
           ...placementColumns(placement),
-          provenance: geocoder ? sql`${incidents.provenance} || ${JSON.stringify({ geocoder })}::jsonb` : incidents.provenance,
+          provenance: withGeocoder(geocoder),
+          geocodeAttemptedAt: sql`now()`,
           geocodedAt: sql`now()`,
         })
         .where(sql`${incidents.id} = ${id}`);
+    },
+
+    async deferGeocoding(id) {
+      await db.update(incidents).set({ geocodeAttemptedAt: sql`now()` }).where(sql`${incidents.id} = ${id}`);
     },
 
     async undeduplicated(limit) {
@@ -108,13 +131,29 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.location} IS NOT NULL
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
             AND ST_DWithin(${incidents.location}::geography, ${point}, ${radiusMeters})
-            AND NOT EXISTS (
-              SELECT 1 FROM ${incidentPublications} mine JOIN ${incidentPublications} theirs USING (publication_id)
-              WHERE mine.incident_id = ${incident.id} AND theirs.incident_id = ${incidents.id}
-            )`,
+            AND ${sharesNoPublicationWith(incident.id)}`,
         )
         .orderBy(distance, incidents.id);
       return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
+    },
+
+    async unlocatedCandidates(incident, windowDays) {
+      const rows = await db
+        .select()
+        .from(incidents)
+        .where(
+          sql`${incidents.id} <> ${incident.id}
+            AND ${incidents.deduplicatedAt} IS NOT NULL
+            AND ${incidents.status} = 'pending_review'
+            AND ${incidents.location} IS NULL
+            AND ${incidents.reviewReason} IS DISTINCT FROM 'possible_duplicate'
+            AND ${incidents.possibleDuplicateOf} IS NULL
+            AND ${incidents.crimeType} = ${incident.crimeType}
+            AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
+            AND ${sharesNoPublicationWith(incident.id)}`,
+        )
+        .orderBy(sql`abs(${incidents.occurredOn} - ${incident.occurredOn}::date)`, ORDER);
+      return rows.map(toDedupIncident);
     },
 
     async merge(incomingId, targetId, merged) {
@@ -137,6 +176,8 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             neighborhood: merged.neighborhood,
             location: tuple(merged.location),
             geocodedPrecision: merged.geocodedPrecision,
+            urbanAreaSlug: merged.urbanArea,
+            provenance: withGeocoder(merged.geocoder),
             ...(merged.status === "pending_review" ? {} : { possibleDuplicateOf: null }),
           })
           .where(sql`${incidents.id} = ${targetId}`);
@@ -180,10 +221,14 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
         .where(sql`${incidents.id} = ${id}`);
     },
 
-    async relocate(id, placement) {
+    async forgetPossibleDuplicate(id) {
+      await db.update(incidents).set({ possibleDuplicateOf: null }).where(sql`${incidents.id} = ${id}`);
+    },
+
+    async relocate(id, placement, geocoder) {
       await db
         .update(incidents)
-        .set({ ...placementColumns(placement), geocodedAt: sql`now()`, deduplicatedAt: null })
+        .set({ ...placementColumns(placement), provenance: withGeocoder(geocoder), geocodedAt: sql`now()`, deduplicatedAt: null })
         .where(sql`${incidents.id} = ${id}`);
     },
   };

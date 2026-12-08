@@ -16,7 +16,7 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
   http.serve(query("Bv. Gálvez y Rivadavia"), recorded("georef-intersection.json"));
   http.serve(query("Pasaje Braille 9900"), recorded("georef-not-located.json"));
   http.serve(query("Pasaje Inexistente 99999"), recorded("georef-empty.json"));
-  const georef = georefGeocoder({ http: http.client });
+  const georef = georefGeocoder({ http: http.client, defaultLocality: "Santa Fe" });
 
   it("places an address, asking with the Publication's locality and its text cleaned up", async () => {
     const place = await georef.locate({
@@ -35,7 +35,7 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
     expect(place).toEqual({ point: { longitude: -60.694417, latitude: -31.638612 }, precision: "intersection" });
   });
 
-  it("asks for Gran Santa Fe's main city when the Publication names no locality", async () => {
+  it("asks for the configured main city when the Publication names no locality", async () => {
     const place = await georef.locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: null, precision: "address" });
 
     expect(place?.precision).toBe("address");
@@ -61,7 +61,28 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
     down.serve(query("Javier de la Rosa 400"), "error code: 521", 521);
 
     await expect(
-      georefGeocoder({ http: down.client }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      georefGeocoder({ http: down.client, defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).rejects.toThrow(/521/);
+  });
+
+  it.each([
+    [429, "rate limited"],
+    [408, "timed out"],
+  ])("fails when Georef answers %i (%s), so the Incident is retried later", async (status) => {
+    const busy = fakeHttp();
+    busy.serve(query("Javier de la Rosa 400"), "{}", status);
+
+    await expect(
+      georefGeocoder({ http: busy.client, defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+    ).rejects.toThrow(String(status));
+  });
+
+  it("answers null for a query it rejects for good (400), as for a place it does not know, so it is never retried", async () => {
+    const strict = fakeHttp();
+    strict.serve(query("Javier de la Rosa 400"), JSON.stringify({ errores: [{ mensaje: "Parámetro inválido" }] }), 400);
+
+    expect(
+      await georefGeocoder({ http: strict.client, defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+    ).toBeNull();
   });
 });
