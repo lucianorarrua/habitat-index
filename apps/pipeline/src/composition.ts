@@ -41,7 +41,13 @@ import {
   scanFeed,
   sitemapReader,
 } from "./sources/index.ts";
-import { drizzleUrbanAreaRepository, isWithinUrbanArea, loadUrbanArea } from "./urban-areas/index.ts";
+import {
+  drizzleUrbanAreaRepository,
+  exportUrbanArea,
+  fileUrbanAreaExportTarget,
+  isWithinUrbanArea,
+  loadUrbanArea,
+} from "./urban-areas/index.ts";
 
 export type PipelineOptions = {
   /** Folder where the static exports are written; resolved on every write. */
@@ -85,6 +91,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, asses
     recordIncident: recordIncident(incidents),
     hasIncidents: hasIncidents(incidents),
     exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory)),
+    exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),
     feeds,
     publications: listPublications(publications),

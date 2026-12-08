@@ -31,6 +31,14 @@ export const urbanAreas = pgTable(
     slug: text("slug").primaryKey(),
     name: text("name").notNull(),
     polygon: multiPolygon("polygon").notNull(),
+    /**
+     * Where the polygon comes from: a short name for the UI, the attribution text its licence requires,
+     * and its version (for the IGN, the download date). Nullable so that rows loaded before these
+     * columns existed survive the migration; loading the urban area fills them.
+     */
+    sourceName: text("source_name"),
+    sourceAttribution: text("source_attribution"),
+    sourceVersion: date("source_version"),
   },
   (t) => [index("urban_area_polygon_idx").using("gist", t.polygon)],
 );

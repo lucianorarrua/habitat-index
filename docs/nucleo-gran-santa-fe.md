@@ -9,7 +9,7 @@
 
 Quedan afuera **Recreo**, **Monte Vera**, **San José del Rincón**, **Sauce Viejo** y **Paraná** (otra provincia, del otro lado del río).
 
-El polígono sigue el límite legal completo de los dos municipios, no la mancha urbana: incluye islas, bañados y campo sin viviendas, y un hecho ubicado ahí cuenta como del núcleo.
+El polígono sigue el límite legal completo de los dos municipios, no la mancha urbana: incluye islas, bañados y campo sin viviendas, y un hecho ubicado ahí cuenta como del núcleo. Las **Celdas** de esas zonas no tienen viviendas según el censo, así que se tratan como **Celdas no residenciales**.
 
 ## Fuente
 
@@ -26,9 +26,9 @@ El polígono sigue el límite legal completo de los dos municipios, no la mancha
 | Sauce Viejo | 820158 | Test de borde |
 | Monte Vera | 823001 | Test de borde |
 
-- **Versión**: la fecha de descarga, **2026-12-07**. Los datos del IGN no traen fecha de vigencia, así que la descarga es la versión; queda guardada en `downloadedOn` de los archivos generados.
+- **Versión**: la fecha de descarga. Los datos del IGN no traen fecha de vigencia, así que la descarga es la versión. La fuente de verdad es `downloadedOn` en `gran-santa-fe.json`, que el script escribe en cada descarga; la versión vigente al escribir este documento es la del 2026-12-07.
 - **Licencia**: [Términos y Condiciones de Uso del IGN](https://www.ign.gob.ar/descargas/tyc1.html) (licencia propia del IGN, no Creative Commons; leídos el 2026-12-07). Permiten copiar, modificar, combinar y redistribuir los datos y sus obras derivadas, siempre que se compartan de manera libre y gratuita, se cite la fuente, se mencione la fecha de los datos originales en los productos derivados y no se sugiera que el IGN participa, patrocina o apoya el uso. El uso comercial solo se permite en obras derivadas que usen la información como insumo de un producto nuevo. Por eso la geometría se versiona en el repositorio. Los PDF de «licencia de uso» de la página [Capas SIG](https://www.ign.gob.ar/NuestrasActividades/InformacionGeoespacial/CapasSIG) (por ejemplo, [Argentina Continental – QGIS](https://www.ign.gob.ar/archivos/sig250/Instrucciones-y-licencia-de-uso_Continental_QGIS.pdf), de 2017) son los de las plantillas de mapa base: repiten la atribución y la distribución libre y gratuita, y agregan que no se altere la información descargada, para no romper la normalización de la plantilla. La unión no modifica ningún límite exterior de los municipios: solo quita el borde interno entre Santa Fe y Santo Tomé.
-- **Atribución** (texto exigido): «FUENTE: Instituto Geográfico Nacional de la República Argentina», con la fecha de descarga de arriba.
+- **Atribución** (texto exigido): «FUENTE: Instituto Geográfico Nacional de la República Argentina», con la fecha de descarga (`downloadedOn`).
 
 ## Cómo se genera
 
@@ -37,14 +37,13 @@ El script `apps/pipeline/scripts/trace-gran-santa-fe.ts` descarga los seis munic
 - `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.json`: la unión de Santa Fe y Santo Tomé, un único polígono porque comparten el borde del río Salado. Es la geometría de `GRAN_SANTA_FE`.
 - `apps/pipeline/test/fixtures/gran-santa-fe-neighbors.json`: Recreo, San José del Rincón, Sauce Viejo y Monte Vera, solo para los tests de borde.
 
-Ambos archivos llevan la fuente, la capa, la fecha de descarga y la atribución. Para actualizar la geometría:
+Ambos archivos llevan la fuente, la capa, la fecha de descarga y la atribución. Al cargar el núcleo (`seed`), la atribución y la fecha de descarga se guardan con el polígono en `urban_area` (`source_name`, `source_attribution`, `source_version`); `export` las escribe en `urban-area.json`, junto a `incidents.json`, y la web muestra en la atribución del mapa el texto de atribución completo con la fecha de descarga entre paréntesis. Para actualizar la geometría:
 
 ```sh
-pnpm -F @habitat/pipeline trace-urban-area   # descarga y regenera los dos archivos
-pnpm -F @habitat/pipeline pipeline seed   # reemplaza el polígono cargado en la base
+pnpm -F @habitat/pipeline trace-gran-santa-fe   # descarga y regenera los dos archivos
+pnpm -F @habitat/pipeline pipeline seed   # reemplaza el polígono y su fuente en la base
+pnpm -F @habitat/pipeline pipeline export   # vuelve a exportar urban-area.json con la versión nueva
 ```
-
-Después hay que actualizar la versión en este documento.
 
 ## Tests
 

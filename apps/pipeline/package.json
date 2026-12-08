@@ -8,7 +8,7 @@
     "setup": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts setup",
     "pipeline": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts",
     "evaluate": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/evaluate.ts",
-    "trace-urban-area": "node scripts/trace-gran-santa-fe.ts"
+    "trace-gran-santa-fe": "node scripts/trace-gran-santa-fe.ts"
   },
   "dependencies": {
     "@habitat/db": "workspace:*",

@@ -26,15 +26,21 @@ describe("Gran Santa Fe urban area", () => {
   });
 
   // Each point is checked against its own municipality's IGN boundary first, so that it cannot drift
-  // out of the neighbor and pass for the wrong reason.
+  // out of the neighbor and pass for the wrong reason. Neighbors are looked up by `in1`, never by name.
   it.each([
-    ["Recreo", -60.733, -31.492],
-    ["San José del Rincón", -60.567, -31.605],
-    ["Sauce Viejo", -60.836, -31.772],
-    ["Monte Vera", -60.678, -31.518],
-  ])("leaves out the neighboring %s", async (name, longitude, latitude) => {
-    const neighbor = neighbors.features.find((feature) => feature.properties.name === name)!;
-    await pipeline.loadUrbanArea({ slug: "neighbor", name, polygon: neighbor.geometry as MultiPolygon });
+    ["Recreo", "820142", -60.733, -31.492],
+    ["San José del Rincón", "820143", -60.567, -31.605],
+    ["Sauce Viejo", "820158", -60.836, -31.772],
+    ["Monte Vera", "823001", -60.678, -31.518],
+  ])("leaves out the neighboring %s", async (name, in1, longitude, latitude) => {
+    const neighbor = neighbors.features.find((feature) => feature.properties.in1 === in1)!;
+    const { attribution, downloadedOn } = neighbor.properties;
+    await pipeline.loadUrbanArea({
+      slug: "neighbor",
+      name,
+      polygon: neighbor.geometry as MultiPolygon,
+      source: { name: "IGN", attribution, version: downloadedOn },
+    });
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
 
     expect(await pipeline.isWithinUrbanArea("neighbor", { longitude, latitude })).toBe(true);
