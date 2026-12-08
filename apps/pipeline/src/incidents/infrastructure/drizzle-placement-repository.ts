@@ -1,7 +1,7 @@
 import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType, Point } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason } from "../domain/extraction.ts";
-import type { DedupIncident, Placement } from "../domain/placement.ts";
+import { asPossibleDuplicate, type DedupIncident, type Placement } from "../domain/placement.ts";
 import type { PlacementRepository, ReviewRepository } from "../domain/ports.ts";
 import { extractedWhere } from "./drizzle-repository.ts";
 
@@ -149,11 +149,9 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
           [a, b],
           [b, a],
         ] as const) {
-          // A pending Incident keeps the doubt it already had; the pointer says what else to look at.
-          const reviewReason = self.status === "pending_review" ? self.reviewReason : "possible_duplicate";
           await tx
             .update(incidents)
-            .set({ status: "pending_review", reviewReason, possibleDuplicateOf: other.id, deduplicatedAt: sql`now()` })
+            .set({ ...asPossibleDuplicate(self), possibleDuplicateOf: other.id, deduplicatedAt: sql`now()` })
             .where(sql`${incidents.id} = ${self.id}`);
         }
       });

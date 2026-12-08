@@ -1,4 +1,4 @@
-import { EXPORT_SCHEMA_VERSION, type IncidentExport, incidentExportSchema } from "@habitat/shared";
+import { CRIME_TYPES, EXPORT_SCHEMA_VERSION, type IncidentExport, incidentExportSchema } from "@habitat/shared";
 import type { ExportTarget, IncidentRepository } from "../domain/ports.ts";
 
 export const listExtractedIncidents = (repo: IncidentRepository) => () => repo.extracted();
@@ -26,6 +26,8 @@ export const exportIncidents =
       generatedAt: now().toISOString(),
       incidents: incidents.map(({ coordinates, ...incident }) => ({
         ...incident,
+        // A model may leave the title empty; the crime type's label is neutral too.
+        title: incident.title || CRIME_TYPES[incident.crimeType]?.label,
         coordinates: [coordinates.longitude, coordinates.latitude],
       })),
     });

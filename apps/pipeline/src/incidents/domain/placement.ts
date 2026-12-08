@@ -141,6 +141,16 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   };
 }
 
+/**
+ * Where an Incident stands once it is marked a possible duplicate: pending review. One already pending
+ * keeps the doubt it had; its pointer to the other says what else to look at.
+ */
+export const asPossibleDuplicate = (incident: Standing): Standing => ({
+  status: "pending_review",
+  reviewReason: incident.status === "pending_review" ? incident.reviewReason : "possible_duplicate",
+  dismissalReason: null,
+});
+
 /** What a model is asked about two candidates that are not surely the same Incident. */
 export type DuplicateQuestion = { a: DedupIncident; b: DedupIncident; distanceMeters: number };
 

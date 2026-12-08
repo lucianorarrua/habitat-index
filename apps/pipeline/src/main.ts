@@ -110,7 +110,8 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   async place() {
     const { geocoding, deduplication } = await pipeline.placeIncidents();
     console.log(
-      `Geocoded: ${geocoding.placed} placed, ${geocoding.unresolved} unresolved, ${geocoding.dismissed} dismissed. ` +
+      `Geocoded: ${geocoding.placed} placed, ${geocoding.unresolved} unresolved, ${geocoding.dismissed} dismissed, ` +
+        `${geocoding.deferred} waiting for a geocoder that is down. ` +
         `Deduplicated: ${deduplication.compared} compared, ${deduplication.merged} merged, ` +
         `${deduplication.possibleDuplicates} possible duplicates.`,
     );

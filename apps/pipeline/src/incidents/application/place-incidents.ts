@@ -14,29 +14,31 @@ import { MONTHLY_BUDGET_USD } from "./assess-publications.ts";
 /** How many Incidents one run of each stage takes. */
 const STAGE_BATCH = 200;
 
-export type GeocodingSummary = { placed: number; unresolved: number; dismissed: number };
+/** `deferred` counts the Incidents left for a later run because a geocoder was down. */
+export type GeocodingSummary = { placed: number; unresolved: number; dismissed: number; deferred: number };
 
 /**
  * Geocodes the Incidents not geocoded yet: each geocoder is tried in order (Georef first, then the
  * fallback) until one resolves the place, and the urban area's polygon decides where the Incident
  * belongs (see `placementOf`). The geocoder that placed it goes into its provenance. A geocoder that
  * errs (it is down) counts as failed, so the next one tries; when none resolved the place and one erred,
- * the run fails and is retried, so a fault upstream never leaves an Incident pending.
+ * the Incident is deferred, left ungeocoded for a later run (the hourly sweep sends one), so a fault
+ * upstream neither leaves it pending for good nor holds back the Incidents after it.
  */
 export const geocodeIncidents =
   (repo: PlacementRepository, geocoders: Geocoder[]) =>
   async (limit = STAGE_BATCH): Promise<GeocodingSummary> => {
-    const summary: GeocodingSummary = { placed: 0, unresolved: 0, dismissed: 0 };
+    const summary: GeocodingSummary = { placed: 0, unresolved: 0, dismissed: 0, deferred: 0 };
     for (const incident of await repo.ungeocoded(limit)) {
       let place: GeocodedPlace | null = null;
       let geocoder: string | null = null;
-      const errors: unknown[] = [];
+      let erred = false;
       for (const candidate of geocoders) {
         try {
           place = await candidate.locate(incident.query);
-        } catch (error) {
+        } catch {
           // A geocoder that is down is a geocoder that failed: the next one tries.
-          errors.push(error);
+          erred = true;
           continue;
         }
         if (place) {
@@ -44,8 +46,11 @@ export const geocodeIncidents =
           break;
         }
       }
-      // Unresolved only because a geocoder was down: the run fails and is retried, rather than leaving it pending.
-      if (!place && errors.length > 0) throw new AggregateError(errors, `No geocoder could answer for Incident ${incident.id}.`);
+      // Unresolved maybe only because a geocoder was down: it waits for a later run rather than going pending.
+      if (!place && erred) {
+        summary.deferred++;
+        continue;
+      }
       const urbanArea = place ? await repo.urbanAreaAt(place.point) : null;
       const placement = placementOf(incident, place, urbanArea);
       await repo.place(incident.id, placement, geocoder);

@@ -94,6 +94,16 @@ describe("export an urban area's Incidents", () => {
     expect((await readExport("gran-santa-fe")).incidents).toEqual([]);
   });
 
+  it("an Incident the extractor gave no title is titled with its crime type, rather than failing the whole export", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "", locationText: "Moreno 3600" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await settle([await publish("arrebato", "Un arrebato.")]);
+
+    await pipeline.exportIncidents("gran-santa-fe");
+
+    expect((await readExport("gran-santa-fe")).incidents).toMatchObject([{ title: "Robo sin arma" }]);
+  });
+
   it("fails and writes nothing when the urban area is not loaded", async () => {
     await expect(pipeline.exportIncidents("rosario")).rejects.toThrow(UrbanAreaNotLoaded);
     expect(await readdir(target)).toEqual([]);

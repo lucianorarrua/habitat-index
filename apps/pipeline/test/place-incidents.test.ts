@@ -93,17 +93,24 @@ describe("geocoding", () => {
     });
   });
 
-  it("a geocoder that is down hands over to the next one; when no one could answer, the run fails to be retried", async () => {
-    llm.script("arrebato", { incidents: [{ locationText: "Moreno 3600", locationPrecision: "address" }] });
+  it("a geocoder that is down hands over to the next one; a place only it could have found waits, without holding back the rest", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600", locationPrecision: "address" }] });
+    llm.script("kiosco", { incidents: [{ crimeType: "hurto", locationText: "Bv. Gálvez 1500", locationPrecision: "address" }] });
     georef.goDown();
-    await pipeline.assessPublications([await publish("arrebato", "Un arrebato.")]);
+    fallback.knows("Bv. Gálvez 1500", PLACES.downtownSantaFe);
+    // The robbery is reported first, and only Georef could place it.
+    await pipeline.assessPublications([await publish("arrebato", "Un arrebato."), await publish("kiosco", "Un kiosco.", "2026-12-02")]);
 
-    await expect(pipeline.geocodeIncidents()).rejects.toThrow(/No geocoder could answer/);
-    expect(await pipeline.extractedIncidents()).toMatchObject([{ status: "confirmed", location: null }]);
+    expect(await pipeline.geocodeIncidents()).toEqual({ placed: 1, unresolved: 0, dismissed: 0, deferred: 1 });
+    expect(Object.fromEntries((await pipeline.extractedIncidents()).map((i) => [i.locationText, [i.status, i.provenance.geocoder]]))).toEqual({
+      "Moreno 3600": ["confirmed", undefined],
+      "Bv. Gálvez 1500": ["confirmed", "fake-photon"],
+    });
 
-    fallback.knows("Moreno 3600", PLACES.downtownSantaFe);
-    await pipeline.geocodeIncidents();
-    expect(await pipeline.extractedIncidents()).toMatchObject([{ status: "confirmed", provenance: { geocoder: "fake-photon" } }]);
+    // Georef is back: the robbery is placed on the next run.
+    georef.reset();
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    expect(await pipeline.geocodeIncidents()).toMatchObject({ placed: 1, deferred: 0 });
   });
 });
 

@@ -136,12 +136,15 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
 
 export type Pipeline = ReturnType<typeof createPipeline>;
 
-/** Runs a stage that takes a batch at a time until a run finds nothing left to do, adding up its summaries. */
+/**
+ * Runs a stage that takes a batch at a time until a run settles nothing, adding up its summaries.
+ * Deferred Incidents are left for a later run: they do not keep this one going.
+ */
 async function untilDone<S extends Record<string, number>>(stage: () => Promise<S>): Promise<S> {
   let total: S | undefined;
   for (;;) {
     const summary = await stage();
     total = total ? (Object.fromEntries(Object.entries(total).map(([key, count]) => [key, count + summary[key]!])) as S) : summary;
-    if (Object.values(summary).every((count) => count === 0)) return total;
+    if (Object.entries(summary).every(([key, count]) => key === "deferred" || count === 0)) return total;
   }
 }
