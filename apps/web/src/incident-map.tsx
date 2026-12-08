@@ -1,4 +1,4 @@
-import { CRIME_TYPES } from "@habitat/shared";
+import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { loadIncidents } from "./incidents.ts";
@@ -7,7 +7,43 @@ import { loadUrbanArea } from "./urban-area.ts";
 /** MapLibre's own credit, as its default attribution control shows it; kept because this map replaces that control. */
 const MAPLIBRE_CREDIT = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>';
 
-/** Minimal skeleton map: MapLibre's default style and one marker per Incident. The real UI comes with the design ticket. */
+/** Only an address or an intersection is precise enough for a marker; the centre of a street or a barrio is not the place. */
+const MARKED_PRECISIONS: ReadonlySet<ExportedIncident["locationPrecision"]> = new Set(["address", "intersection"]);
+
+const ATTRIBUTION =
+  'Ubicaciones: <a href="https://datosgobar.github.io/georef-ar-api/">Georef</a> (CC-BY 4.0) y ' +
+  '<a href="https://www.openstreetmap.org/copyright">© colaboradores de OpenStreetMap</a> (ODbL)';
+
+/** "2026-12-01" as "1/12/2026", the way dates read in Argentina. */
+const formatDate = (day: string) => {
+  const [year, month, date] = day.split("-").map(Number);
+  return `${date}/${month}/${year}`;
+};
+
+/** The popup of an Incident: its neutral title, type, severity, date, place and the Publications that report it. */
+function detail(incident: ExportedIncident): HTMLElement {
+  const { label, severity } = CRIME_TYPES[incident.crimeType];
+  const root = document.createElement("div");
+  const add = (tag: string, text: string, parent: HTMLElement = root) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    parent.append(element);
+    return element;
+  };
+  add("strong", incident.title);
+  add("p", `${label}${severity === null ? "" : ` · gravedad ${severity}`}`);
+  add("p", `${formatDate(incident.occurredOn)}${incident.occurredOnApproximate ? " (fecha aproximada)" : ""}`);
+  const place = [incident.locationText, incident.neighborhood && `barrio ${incident.neighborhood}`].filter(Boolean).join(", ");
+  if (place) add("p", place);
+  const list = add("ul", "");
+  for (const publication of incident.publications) {
+    const link = add("a", `${publication.source}, ${formatDate(publication.publishedOn)}`, add("li", "", list));
+    Object.assign(link, { href: publication.url, target: "_blank", rel: "noopener noreferrer" });
+  }
+  return root;
+}
+
+/** Minimal map: MapLibre's default style and one marker per precisely placed Incident. The real UI comes with the design ticket. */
 export function IncidentMap({ urbanArea }: { urbanArea: string }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
@@ -22,20 +58,19 @@ export function IncidentMap({ urbanArea }: { urbanArea: string }) {
       attributionControl: false,
     });
     let cancelled = false;
-    // Credits the polygon's source with the attribution its licence requires and the data's version; if the
-    // export cannot be read, the map keeps MapLibre's credit and its style's attributions only.
+    // Credits the geocoders, and the polygon's source with the attribution its licence requires and the data's
+    // version; if that export cannot be read, the map keeps MapLibre's, the geocoders' and its style's credits.
     loadUrbanArea(urbanArea)
-      .then(({ source }) => [MAPLIBRE_CREDIT, `${source.attribution} (${source.version})`])
-      .catch(() => [MAPLIBRE_CREDIT])
+      .then(({ source }) => [MAPLIBRE_CREDIT, ATTRIBUTION, `${source.attribution} (${source.version})`])
+      .catch(() => [MAPLIBRE_CREDIT, ATTRIBUTION])
       .then((customAttribution) => {
         if (!cancelled) map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution }));
       });
     loadIncidents(urbanArea)
       .then(({ incidents }) => {
         if (cancelled) return;
-        for (const incident of incidents) {
-          // The popup shows the Spanish label of the crime type, never its raw code.
-          const popup = new maplibregl.Popup().setText(`${CRIME_TYPES[incident.crimeType].label} · ${incident.occurredOn}`);
+        for (const incident of incidents.filter((i) => MARKED_PRECISIONS.has(i.locationPrecision))) {
+          const popup = new maplibregl.Popup({ maxWidth: "280px" }).setDOMContent(detail(incident));
           new maplibregl.Marker().setLngLat(incident.coordinates).setPopup(popup).addTo(map);
         }
       })

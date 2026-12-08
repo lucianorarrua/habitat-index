@@ -1,11 +1,12 @@
 import { CRIME_TYPE_CODES, CRIME_TYPES } from "@habitat/shared";
 import { DISCARD_REASONS, LOCATION_PRECISIONS, type PublicationText, VEHICLES } from "../../domain/extraction.ts";
+import type { DedupIncident, DuplicateQuestion } from "../../domain/placement.ts";
 
 /**
  * Version of the prompts and schemas below, recorded in each Incident's provenance. Bump it whenever
  * their wording or shape changes, so Incidents can be reprocessed selectively.
  */
-export const PROMPT_VERSION = "extract-v1";
+export const PROMPT_VERSION = "extract-v2";
 
 const TAXONOMY = CRIME_TYPE_CODES.map((code) => `- ${code}: ${CRIME_TYPES[code].label}`).join("\n");
 
@@ -21,7 +22,8 @@ Not Incidents, even when they are crimes: road accidents and negligent homicides
 
 /** Each discard reason, explained for a model; decision models get them as the options of a choice. */
 export const DISCARD_REASON_GUIDE: Record<(typeof DISCARD_REASONS)[number], string> = {
-  not_crime: "Not about a crime (includes deaths already ruled an accident or a suicide, missing people found, fires with no sign of arson).",
+  not_crime:
+    "Not about a crime (includes deaths ruled an accident or a suicide from the first report, missing people found, fires with no sign of arson).",
   aggregate: "Talks about several crimes with no date or place of their own.",
   statistics: "Crime figures or reports.",
   opinion: "An opinion piece or column.",
@@ -36,7 +38,8 @@ export const FILTER_QUESTION =
   "Might this news item report at least one concrete crime that happened at an identifiable time and place?";
 
 /** The option of the classification choice that means the Publication reports an Incident. */
-export const REPORTS_INCIDENT_OPTION = "Reports at least one Incident: a concrete crime of the taxonomy with its own date and place.";
+export const REPORTS_INCIDENT_OPTION =
+  "Reports at least one Incident: a concrete crime of the taxonomy with its own date and place, or a follow-up that confirms or rules out a crime reported earlier.";
 
 const DISCARD_GUIDE = `Discard reasons:\n${Object.entries(DISCARD_REASON_GUIDE)
   .map(([reason, meaning]) => `- ${reason}: ${meaning}`)
@@ -49,6 +52,8 @@ Decide whether the news item might report at least one concrete crime that happe
 export const CLASSIFIER_SYSTEM = `${CONTEXT}
 
 Decide whether the news item reports at least one Incident. When it does not, give the reason.
+
+A follow-up that settles a death or event reported earlier as a possible crime counts as reporting an Incident, whether it confirms the crime or rules it out (the death turned out to be an accident or a suicide): the next step uses it to update that earlier report.
 
 ${DISCARD_GUIDE}`;
 
@@ -67,6 +72,7 @@ For each Incident:
 - domestic: the crime happened between relatives, people living together, partners or former partners.
 - drugSalePoint: it is a drug sale point (búnker) revealed by a raid or a demolition.
 - unconfirmedCause: a death whose cause is not confirmed yet ("hallaron muerta", "cayó de un techo"), even if the text gives no sign of a crime; use the most likely crime type.
+- ruledOut: the text is a follow-up saying that a death or event reported earlier as a possible crime was not one (an accident, a suicide, a natural death). List it with the crime type it was thought to be, its date and its place, so it can settle the earlier report.
 
 When there is no Incident, return an empty list and the discard reason; otherwise discardReason is null.
 
@@ -111,6 +117,32 @@ export const EXTRACTOR_SCHEMA = object({
       domestic: { type: "boolean" },
       drugSalePoint: { type: "boolean" },
       unconfirmedCause: { type: "boolean" },
+      ruledOut: { type: "boolean" },
     }),
   },
 });
+
+/** Version of the duplicate judge's prompt and schema, recorded in the judge's name. */
+export const JUDGE_PROMPT_VERSION = "dedup-v1";
+
+export const JUDGE_SYSTEM = `${CONTEXT}
+
+Several local media report the same Incident, each in its own words: the place may be an address in one and only the neighborhood in another, the date may differ by a day, and the titles differ. You get two Incidents of the same crime type, close in place and date, and decide whether they are the same Incident.
+- same: they are clearly one crime (same place and circumstances, told by different notes).
+- different: they are clearly two crimes (different victims, places or circumstances).
+- unsure: the details do not settle it. A person will review them, so answer unsure rather than guess.`;
+
+export const JUDGE_SCHEMA = object({ verdict: { type: "string", enum: ["same", "different", "unsure"] } });
+
+const describe = (label: string, incident: DedupIncident) =>
+  [
+    `${label}:`,
+    `- Title: ${incident.title ?? "(none)"}`,
+    `- Crime type: ${incident.crimeType}`,
+    `- Date: ${incident.occurredOn}${incident.occurredOnApproximate ? " (approximate)" : ""}`,
+    `- Place: ${incident.locationText ?? "(not given)"}; neighborhood: ${incident.neighborhood ?? "(not given)"}; town: ${incident.localityHint ?? "(not given)"}`,
+  ].join("\n");
+
+/** The user turn for the duplicate judge: both Incidents and how far apart they were geocoded. */
+export const duplicatePrompt = ({ a, b, distanceMeters }: DuplicateQuestion) =>
+  `${describe("Incident A", a)}\n\n${describe("Incident B", b)}\n\nGeocoded ${Math.round(distanceMeters)} m apart.`;

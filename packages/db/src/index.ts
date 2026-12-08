@@ -5,7 +5,7 @@ import postgres from "postgres";
 import * as schema from "./schema.ts";
 
 export * as schema from "./schema.ts";
-export { sql } from "drizzle-orm";
+export { type SQL, sql } from "drizzle-orm";
 
 export type Db = ReturnType<typeof connect>["db"];
 

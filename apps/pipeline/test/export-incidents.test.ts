@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type CrimeType, incidentExportSchema } from "@habitat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  type ExportableIncident,
   exportIncidents,
   fileExportTarget,
   type IncidentRepository,
@@ -11,14 +12,23 @@ import {
   UrbanAreaNotLoaded,
 } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
+import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
+import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
+import { AIRE, scenario } from "./scenario.ts";
 
 let target: string;
-const pipeline = usePipeline({ exportDirectory: () => target });
+const llm = fakeLlm();
+const georef = fakeGeocoder();
+const pipeline = usePipeline({ exportDirectory: () => target, llm: llm.stages, geocoders: [georef.geocoder] });
+const { publish, settle } = scenario(pipeline);
 
 beforeEach(async () => {
   target = await mkdtemp(join(tmpdir(), "habitat-export-"));
+  llm.reset();
+  georef.reset();
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+  await pipeline.loadSources([AIRE, { slug: "uno", name: "Uno Santa Fe", type: "portal", feeds: [] }]);
 });
 
 async function readExport(slug: string) {
@@ -26,58 +36,87 @@ async function readExport(slug: string) {
 }
 
 describe("export an urban area's Incidents", () => {
-  it("writes a valid file with the Incidents that fall inside the urban area", async () => {
-    await pipeline.recordIncident({ crimeType: "robo_con_arma", occurredOn: "2025-09-23", coordinates: { longitude: -60.7, latitude: -31.633 } });
-    await pipeline.recordIncident({ crimeType: "homicidio", occurredOn: "2025-09-24", coordinates: { longitude: -60.523, latitude: -31.732 } });
+  it("writes the confirmed Incidents of the urban area with their detail and the Publications that support them", async () => {
+    llm.script("kiosco", {
+      incidents: [
+        {
+          crimeType: "robo_con_arma",
+          title: "Asalto a un kiosco",
+          locationText: "Bv. Gálvez y Rivadavia",
+          neighborhood: "Candioti",
+          locationPrecision: "intersection",
+          daysBeforePublication: null,
+          dateApproximate: true,
+        },
+      ],
+    });
+    georef.knows("Bv. Gálvez y Rivadavia", PLACES.downtownSantaFe, "intersection");
+    // Both dates are approximate, so the model is asked; it says both notes tell the same robbery.
+    llm.judgeSays("same");
+    const aire = await publish("kiosco", "Asaltaron un kiosco.");
+    const uno = "https://www.unosantafe.com.ar/policiales/kiosco-n1";
+    await pipeline.storePublication({ url: uno, sourceSlug: "uno", publishedAt: "2026-12-02T12:00:00.000Z", content: "<p>Otro kiosco asaltado.</p>" });
+    await settle([aire, uno]);
 
     await pipeline.exportIncidents("gran-santa-fe");
 
     const exported = await readExport("gran-santa-fe");
     expect(exported.urbanArea).toBe("gran-santa-fe");
     expect(exported.incidents).toEqual([
-      { id: expect.any(String), crimeType: "robo_con_arma", occurredOn: "2025-09-23", coordinates: [-60.7, -31.633] },
+      {
+        id: expect.any(String),
+        crimeType: "robo_con_arma",
+        occurredOn: "2026-12-01",
+        occurredOnApproximate: true,
+        title: "Asalto a un kiosco",
+        locationText: "Bv. Gálvez y Rivadavia",
+        neighborhood: "Candioti",
+        locationPrecision: "intersection",
+        coordinates: [...PLACES.downtownSantaFe],
+        publications: [
+          { url: aire, source: "Aire de Santa Fe", publishedOn: "2026-12-01" },
+          { url: uno, source: "Uno Santa Fe", publishedOn: "2026-12-02" },
+        ],
+      },
     ]);
   });
 
-  it("writes an empty file for a loaded urban area without Incidents", async () => {
+  it("leaves out pending, dismissed and outside Incidents", async () => {
+    llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio", locationText: "Moreno 3600" }] });
+    llm.script("recreo", { incidents: [{ crimeType: "homicidio", locationText: "Brasil 1700", localityHint: "Recreo" }] });
+    llm.script("accidente", { incidents: [{ crimeType: "homicidio", ruledOut: true, locationText: "Moreno 3600" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Brasil 1700", PLACES.recreo);
+    await settle([await publish("estafa", "Una estafa."), await publish("recreo", "En Recreo."), await publish("accidente", "Un accidente.")]);
+
     await pipeline.exportIncidents("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents).toEqual([]);
   });
 
   it("fails and writes nothing when the urban area is not loaded", async () => {
-    await pipeline.recordIncident({ crimeType: "robo_con_arma", occurredOn: "2025-09-23", coordinates: { longitude: -60.7, latitude: -31.633 } });
-
     await expect(pipeline.exportIncidents("rosario")).rejects.toThrow(UrbanAreaNotLoaded);
     expect(await readdir(target)).toEqual([]);
-  });
-
-  it("the database rejects a crime type outside the taxonomy", async () => {
-    await expect(
-      pipeline.recordIncident({
-        crimeType: "nonexistent_type" as CrimeType,
-        occurredOn: "2025-09-23",
-        coordinates: { longitude: -60.7, latitude: -31.633 },
-      }),
-    ).rejects.toThrow();
   });
 
   // The CHECK constraint keeps an invalid crime type out of PostGIS, so this case feeds the use case
   // from an in-memory repository: it still proves the export validates before writing.
   it("fails and writes nothing when the file does not match the shared schema", async () => {
+    const invalid: ExportableIncident = {
+      id: "1",
+      crimeType: "nonexistent_type" as CrimeType,
+      occurredOn: "2025-09-23",
+      occurredOnApproximate: false,
+      title: "Robo",
+      locationText: null,
+      neighborhood: null,
+      locationPrecision: "address",
+      coordinates: { longitude: -60.7, latitude: -31.633 },
+      publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2025-09-23" }],
+    };
     const repoWithInvalidData: IncidentRepository = {
-      record: () => Promise.reject(new Error("not used")),
-      hasAny: () => Promise.resolve(true),
       extracted: () => Promise.resolve([]),
-      withinUrbanArea: () =>
-        Promise.resolve([
-          {
-            id: "1",
-            crimeType: "nonexistent_type" as CrimeType,
-            occurredOn: "2025-09-23",
-            coordinates: { longitude: -60.7, latitude: -31.633 },
-          },
-        ]),
+      exportable: () => Promise.resolve([invalid]),
     };
     const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target));
 

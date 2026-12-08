@@ -1,8 +1,6 @@
-import type { PublicationText } from "../../domain/extraction.ts";
 import { type CallFailure, callFailure, LlmStageError, type LlmUsage } from "../../domain/ports.ts";
 import { parseJson, type Price, priceOf, usageCost } from "./answers.ts";
-import { publicationPrompt } from "./prompts.ts";
-import { type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
+import { type ModelRequest, type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
 import { callEach, callJson, type LlmTransport, LlmUnusableAnswer } from "./transport.ts";
 
 const API = "https://api.anthropic.com/v1";
@@ -16,8 +14,8 @@ export const ANTHROPIC_PRICES: Record<string, Price> = {
 };
 
 /** Effort per stage: the yes/no stages need little thought, extraction some. */
-const EFFORT = { filter: "low", classify: "low", extract: "medium" } as const;
-const MAX_TOKENS = { filter: 2048, classify: 2048, extract: 16_000 } as const;
+const EFFORT = { filter: "low", classify: "low", extract: "medium", deduplicate: "low" } as const;
+const MAX_TOKENS = { filter: 2048, classify: 2048, extract: 16_000, deduplicate: 2048 } as const;
 
 type Message = {
   content: { type: string; text?: string }[];
@@ -55,11 +53,11 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
   const price = priceOf(ANTHROPIC_PRICES, model, "Anthropic");
   const headers = () => ({ "x-api-key": apiKey(), "anthropic-version": API_VERSION });
 
-  const params = (publication: PublicationText, task: StructuredTask) => ({
+  const params = (request: ModelRequest, task: StructuredTask) => ({
     model,
     max_tokens: MAX_TOKENS[task.stage],
     system: [{ type: "text", text: task.system, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: publicationPrompt(publication) }],
+    messages: [{ role: "user", content: request.prompt }],
     output_config: { effort: EFFORT[task.stage], format: { type: "json_schema", schema: task.schema } },
   });
 
@@ -71,37 +69,37 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
   };
 
   /** The message's JSON answer; a refusal or a truncated answer is unusable, though still paid for. */
-  const answerOf = (message: Message, url: string, usage: LlmUsage) => {
+  const answerOf = (message: Message, key: string, usage: LlmUsage) => {
     if (message.stop_reason === "refusal" || message.stop_reason === "max_tokens") {
-      throw new LlmUnusableAnswer(`${model} stopped with "${message.stop_reason}" on ${url}.`, usage);
+      throw new LlmUnusableAnswer(`${model} stopped with "${message.stop_reason}" on ${key}.`, usage);
     }
     const text = message.content.find((block) => block.type === "text")?.text;
-    if (text === undefined) throw new LlmUnusableAnswer(`${model} gave no text for ${url}.`, usage);
+    if (text === undefined) throw new LlmUnusableAnswer(`${model} gave no text for ${key}.`, usage);
     try {
       return parseJson(text);
     } catch {
-      throw new LlmUnusableAnswer(`${model} answered invalid JSON on ${url}.`, usage);
+      throw new LlmUnusableAnswer(`${model} answered invalid JSON on ${key}.`, usage);
     }
   };
 
-  const oneByOne: StructuredCall = (publications, task) =>
-    callEach(publications, concurrency, async (publication) => {
+  const oneByOne: StructuredCall = (requests, task) =>
+    callEach(requests, concurrency, async (request) => {
       const message = await callJson<Message>(transport, {
         method: "POST",
         url: `${API}/messages`,
         headers: headers(),
-        body: params(publication, task),
+        body: params(request, task),
       });
       const usage = usageOf(message, 1);
-      return { answer: answerOf(message, publication.url, usage), usage };
+      return { answer: answerOf(message, request.key, usage), usage };
     });
 
-  const batched: StructuredCall = async (publications, task) => {
+  const batched: StructuredCall = async (requests, task) => {
     let current = await callJson<Batch>(transport, {
       method: "POST",
       url: `${API}/messages/batches`,
       headers: headers(),
-      body: { requests: publications.map((publication, i) => ({ custom_id: `p${i}`, params: params(publication, task) })) },
+      body: { requests: requests.map((request, i) => ({ custom_id: `p${i}`, params: params(request, task) })) },
     });
     while (current.processing_status !== "ended") {
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
@@ -121,16 +119,16 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
     const usage: LlmUsage[] = [];
     const answers: (Record<string, unknown> | CallFailure)[] = [];
     const lost: string[] = [];
-    publications.forEach((publication, i) => {
+    requests.forEach((request, i) => {
       const result = results.get(`p${i}`);
       if (result?.type !== "succeeded") {
-        lost.push(publication.url);
+        lost.push(request.key);
         return;
       }
       const cost = usageOf(result.message, 0.5);
       usage.push(cost);
       try {
-        answers.push(answerOf(result.message, publication.url, cost));
+        answers.push(answerOf(result.message, request.key, cost));
       } catch (error) {
         if (!(error instanceof LlmUnusableAnswer)) throw error;
         answers.push(callFailure(error.message));

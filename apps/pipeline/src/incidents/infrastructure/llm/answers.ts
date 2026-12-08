@@ -1,4 +1,5 @@
 import { DISCARD_REASONS, type DiscardReason, type IncidentDraft } from "../../domain/extraction.ts";
+import type { DuplicateVerdict } from "../../domain/placement.ts";
 import type { Classification, Extraction, LlmUsage } from "../../domain/ports.ts";
 
 // Turns a model's JSON answer into the domain's shapes without trusting it: missing or mistyped fields
@@ -46,10 +47,16 @@ export function parseExtraction(answer: Json): Extraction {
         domestic: incident.domestic === true,
         drugSalePoint: incident.drugSalePoint === true,
         unconfirmedCause: incident.unconfirmedCause === true,
+        ruledOut: incident.ruledOut === true,
       }),
     ),
   };
 }
+
+/** The duplicate judge's verdict; anything but a clear `same` or `different` is a doubt for a reviewer. */
+export const parseDuplicateVerdict = (answer: Json): { verdict: DuplicateVerdict } => ({
+  verdict: answer.verdict === "same" || answer.verdict === "different" ? answer.verdict : "unsure",
+});
 
 /** USD per million tokens. */
 export type Price = { input: number; output: number };

@@ -2,16 +2,33 @@ import { z } from "zod";
 import { CRIME_TYPE_CODES } from "./taxonomy.ts";
 
 /** Format of the static Incidents file that the pipeline exports per urban area and the web reads. */
-export const EXPORT_SCHEMA_VERSION = 2;
+export const EXPORT_SCHEMA_VERSION = 3;
 
 const longitude = z.number().min(-180).max(180);
 const latitude = z.number().min(-90).max(90);
 
+/** Level of detail of the exported point: only an address or an intersection gets a marker on the map. */
+export const EXPORTED_PRECISIONS = ["address", "intersection", "street", "neighborhood"] as const;
+
+/** A Publication that supports the Incident: where it came out, never its headline, which may name people. */
+export const exportedPublicationSchema = z.object({
+  url: z.url(),
+  source: z.string().min(1),
+  publishedOn: z.iso.date(),
+});
+
+/** A confirmed Incident of the urban area, with its detail and the Publications that support it. */
 export const exportedIncidentSchema = z.object({
   id: z.string().min(1),
   crimeType: z.enum(CRIME_TYPE_CODES),
   occurredOn: z.iso.date(),
+  occurredOnApproximate: z.boolean(),
+  title: z.string().min(1),
+  locationText: z.string().nullable(),
+  neighborhood: z.string().nullable(),
+  locationPrecision: z.enum(EXPORTED_PRECISIONS),
   coordinates: z.tuple([longitude, latitude]),
+  publications: z.array(exportedPublicationSchema).min(1),
 });
 
 export const incidentExportSchema = z.object({
@@ -22,6 +39,7 @@ export const incidentExportSchema = z.object({
 });
 
 export type ExportedIncident = z.infer<typeof exportedIncidentSchema>;
+export type ExportedPublication = z.infer<typeof exportedPublicationSchema>;
 export type IncidentExport = z.infer<typeof incidentExportSchema>;
 
 /** Format of the static file, next to the Incidents one, with the urban area's name and the source of its polygon. */

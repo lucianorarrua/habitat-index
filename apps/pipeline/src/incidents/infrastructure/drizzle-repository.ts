@@ -1,74 +1,84 @@
-import { type Db, schema, sql } from "@habitat/db";
-import type { CrimeType } from "@habitat/shared";
-import type { IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
-import type { Incident } from "../domain/incident.ts";
-import type { IncidentRepository } from "../domain/ports.ts";
+import { type Db, schema, type SQL, sql } from "@habitat/db";
+import { type CrimeType, TIME_ZONE } from "@habitat/shared";
+import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
+import type { ExportableIncident, SupportingPublication } from "../domain/incident.ts";
+import type { ExtractedIncidentRecord, IncidentRepository } from "../domain/ports.ts";
 
-const { incidents, incidentPublications, publications, urbanAreas } = schema;
+const { incidents, incidentPublications, publications, sources, urbanAreas } = schema;
 
-/** Only for rows with a location: the urban-area query joins on it, so none without one reach here. */
-const toIncident = (row: typeof incidents.$inferSelect & { location: [number, number] }): Incident => ({
-  id: row.id,
-  // The column's CHECK constraint limits it to the taxonomy codes; the export validates it again.
-  crimeType: row.crimeType as CrimeType,
-  occurredOn: row.occurredOn,
-  coordinates: { longitude: row.location[0], latitude: row.location[1] },
-});
+/**
+ * The extracted Incidents that meet `condition`, with their provenance, their place and the Publications
+ * that support them, ordered by date.
+ */
+export async function extractedWhere(db: Db, condition?: SQL): Promise<ExtractedIncidentRecord[]> {
+  const rows = await db
+    .select({ incident: incidents, urls: sql<string[]>`array_agg(${publications.url} ORDER BY ${publications.url})` })
+    .from(incidents)
+    .innerJoin(incidentPublications, sql`${incidentPublications.incidentId} = ${incidents.id}`)
+    .innerJoin(publications, sql`${publications.id} = ${incidentPublications.publicationId}`)
+    .where(condition)
+    .groupBy(incidents.id)
+    .orderBy(incidents.occurredOn, incidents.locationText, incidents.id);
+  // The stored values come from the domain's rules, which close each one to its allowed set.
+  return rows.map(({ incident: row, urls }) => ({
+    id: row.id,
+    crimeType: row.crimeType as CrimeType,
+    occurredOn: row.occurredOn,
+    occurredOnApproximate: row.occurredOnApproximate,
+    locationText: row.locationText,
+    localityHint: row.localityHint,
+    neighborhood: row.neighborhood,
+    locationPrecision: (row.locationPrecision ?? "none") as LocationPrecision,
+    title: row.title ?? "",
+    vehicle: row.vehicle as Vehicle | null,
+    status: row.status as IncidentStatus,
+    reviewReason: row.reviewReason as ReviewReason | null,
+    dismissalReason: row.dismissalReason as DismissalReason | null,
+    // Extracted Incidents are always stored with their provenance.
+    provenance: row.provenance!,
+    publicationUrls: urls,
+    location: row.location ? { longitude: row.location[0], latitude: row.location[1] } : null,
+    geocodedPrecision: row.geocodedPrecision as LocationPrecision | null,
+    urbanArea: row.urbanAreaSlug,
+    possibleDuplicateOf: row.possibleDuplicateOf,
+  }));
+}
 
 export function drizzleIncidentRepository(db: Db): IncidentRepository {
   return {
-    async record({ crimeType, occurredOn, coordinates }) {
-      const [row] = await db
-        .insert(incidents)
-        .values({ crimeType, occurredOn, location: [coordinates.longitude, coordinates.latitude] })
-        .returning();
-      return toIncident({ ...row!, location: row!.location! });
-    },
-
-    async withinUrbanArea(slug) {
-      // Starts from the urban area so that an unknown slug (no rows) differs from a loaded urban
-      // area without Incidents (one row whose joined Incident is null).
+    async exportable(slug) {
+      const [area] = await db.select({ slug: urbanAreas.slug }).from(urbanAreas).where(sql`${urbanAreas.slug} = ${slug}`);
+      if (!area) return undefined;
+      const supporting = sql<SupportingPublication[]>`json_agg(json_build_object(
+          'url', ${publications.url},
+          'source', ${sources.name},
+          'publishedOn', to_char(coalesce(${publications.publishedAt}, ${publications.fetchedAt}) AT TIME ZONE ${TIME_ZONE}, 'YYYY-MM-DD')
+        ) ORDER BY coalesce(${publications.publishedAt}, ${publications.fetchedAt}), ${publications.url})`;
       const rows = await db
-        .select({ incident: incidents })
-        .from(urbanAreas)
-        .leftJoin(incidents, sql`ST_Contains(${urbanAreas.polygon}, ${incidents.location})`)
-        .where(sql`${urbanAreas.slug} = ${slug}`)
-        .orderBy(incidents.occurredOn, incidents.id);
-      if (rows.length === 0) return undefined;
-      return rows.flatMap(({ incident }) => (incident?.location ? [toIncident({ ...incident, location: incident.location })] : []));
-    },
-
-    async extracted() {
-      const rows = await db
-        .select({ incident: incidents, urls: sql<string[]>`array_agg(${publications.url} ORDER BY ${publications.url})` })
+        .select({ incident: incidents, publications: supporting })
         .from(incidents)
+        .innerJoin(urbanAreas, sql`${urbanAreas.slug} = ${slug} AND ST_Contains(${urbanAreas.polygon}, ${incidents.location})`)
         .innerJoin(incidentPublications, sql`${incidentPublications.incidentId} = ${incidents.id}`)
         .innerJoin(publications, sql`${publications.id} = ${incidentPublications.publicationId}`)
+        .innerJoin(sources, sql`${sources.slug} = ${publications.sourceSlug}`)
+        .where(sql`${incidents.status} = 'confirmed'`)
         .groupBy(incidents.id)
-        .orderBy(incidents.occurredOn, incidents.locationText, incidents.id);
-      // The stored values come from applyTaxonomyRules, which closes each one to its allowed set.
-      return rows.map(({ incident: row, urls }) => ({
+        .orderBy(incidents.occurredOn, incidents.id);
+      // The join on the polygon only lets through Incidents with a location.
+      return rows.map(({ incident: row, publications }): ExportableIncident => ({
         id: row.id,
         crimeType: row.crimeType as CrimeType,
         occurredOn: row.occurredOn,
         occurredOnApproximate: row.occurredOnApproximate,
-        locationText: row.locationText,
-        localityHint: row.localityHint,
-        neighborhood: row.neighborhood,
-        locationPrecision: (row.locationPrecision ?? "none") as LocationPrecision,
         title: row.title ?? "",
-        vehicle: row.vehicle as Vehicle | null,
-        status: row.status as IncidentStatus,
-        reviewReason: row.reviewReason as ReviewReason | null,
-        // Only extracted Incidents are read here, and they are always stored with their provenance.
-        provenance: row.provenance!,
-        publicationUrls: urls,
+        locationText: row.locationText,
+        neighborhood: row.neighborhood,
+        locationPrecision: (row.geocodedPrecision ?? "none") as LocationPrecision,
+        coordinates: { longitude: row.location![0], latitude: row.location![1] },
+        publications,
       }));
     },
 
-    async hasAny() {
-      const rows = await db.select({ id: incidents.id }).from(incidents).limit(1);
-      return rows.length > 0;
-    },
+    extracted: () => extractedWhere(db),
   };
 }

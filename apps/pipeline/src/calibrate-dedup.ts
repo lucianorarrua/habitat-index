@@ -1,0 +1,110 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { goldPairs, type PlacedGold, within } from "./evaluation/dedup-calibration.ts";
+import { readGoldenIncidents } from "./evaluation/golden-set.ts";
+import { fetchHttpClient } from "./http/http-client.ts";
+import {
+  DEDUP_RADIUS_METERS,
+  DEDUP_WINDOW_DAYS,
+  type GeocodedPlace,
+  georefGeocoder,
+  photonGeocoder,
+  SURE_DUPLICATE_METERS,
+} from "./incidents/index.ts";
+
+/**
+ * Calibrates deduplication's thresholds against the golden set's duplicate groups, outside the test
+ * suite because it geocodes every labeled Incident through the real geocoders (Georef, then Photon), at
+ * one request per second per host. For a grid of radii and windows it reports how many true duplicate
+ * pairs become candidates (recall) and how many distinct pairs do too (each one a model call, or a
+ * wrong merge when it also meets the "sure" rule). The chosen values live in
+ * `incidents/domain/placement.ts` and docs/calibracion-deduplicacion.md.
+ *
+ *   pnpm -F @habitat/pipeline calibrate-dedup [--places places.json] [--out report.json]
+ *
+ * `--places` caches the geocoded places: read when it exists, written when it does not.
+ */
+const { values } = parseArgs({ options: { places: { type: "string" }, out: { type: "string" } } });
+const GOLDEN_SET = fileURLToPath(new URL("../../../evals/golden-set", import.meta.url));
+
+const incidents = await readGoldenIncidents(GOLDEN_SET);
+
+async function geocodeAll(): Promise<(GeocodedPlace | null)[]> {
+  const http = fetchHttpClient();
+  const geocoders = [georefGeocoder({ http }), photonGeocoder({ http })];
+  const places: (GeocodedPlace | null)[] = [];
+  for (const [i, incident] of incidents.entries()) {
+    let place: GeocodedPlace | null = null;
+    for (const geocoder of geocoders) {
+      try {
+        place = await geocoder.locate({
+          locationText: incident.locationText,
+          neighborhood: incident.neighborhood,
+          locality: incident.locality,
+          precision: incident.locationPrecision,
+        });
+      } catch {
+        continue; // Down: the next one tries, as in the pipeline.
+      }
+      if (place) break;
+    }
+    places.push(place);
+    process.stderr.write(`\rGeocoded ${i + 1}/${incidents.length}`);
+  }
+  process.stderr.write("\n");
+  return places;
+}
+
+let places: (GeocodedPlace | null)[];
+try {
+  places = JSON.parse(await readFile(values.places ?? "", "utf8"));
+} catch {
+  places = await geocodeAll();
+  if (values.places) await writeFile(values.places, JSON.stringify(places));
+}
+const placed: PlacedGold[] = incidents.map((incident, i) => ({ ...incident, place: places[i] ?? null }));
+const { duplicates, distinct } = goldPairs(placed);
+
+const grid = [];
+for (const meters of [150, 300, 500, 750, 1000, 1500, 2000, 3000]) {
+  for (const days of [0, 1, 2, 3, 5]) {
+    grid.push({
+      meters,
+      days,
+      duplicatePairsFound: within(duplicates, meters, days).length,
+      ofDuplicatePairs: duplicates.length,
+      distinctCandidates: within(distinct, meters, days).length,
+    });
+  }
+}
+const sureWrong = within(
+  distinct.filter((p) => p.precise && p.days === 0 && !p.a.approximate && !p.b.approximate),
+  SURE_DUPLICATE_METERS,
+  0,
+);
+const sureRight = within(
+  duplicates.filter((p) => p.precise && p.days === 0 && !p.a.approximate && !p.b.approximate),
+  SURE_DUPLICATE_METERS,
+  0,
+);
+const missed = duplicates.filter((p) => p.meters > DEDUP_RADIUS_METERS || p.days > DEDUP_WINDOW_DAYS);
+
+console.log(
+  `Labeled Incidents: ${incidents.length}; geocoded finer than a locality: ${placed.filter((p) => p.place && p.place.precision !== "none").length}.`,
+);
+console.log(`Same-type pairs from different Publications: ${duplicates.length} duplicates, ${distinct.length} distinct.`);
+console.table(grid);
+console.log(
+  `With ${DEDUP_RADIUS_METERS} m and ±${DEDUP_WINDOW_DAYS} days: ${duplicates.length - missed.length}/${duplicates.length} duplicate pairs are candidates, ` +
+    `${within(distinct, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS).length} distinct pairs too.`,
+);
+console.log(`"Sure" rule (${SURE_DUPLICATE_METERS} m, same exact day, both precise): ${sureRight.length} duplicate pairs merged without a model, ${sureWrong.length} distinct pairs wrongly merged.`);
+for (const pair of missed) {
+  console.log(
+    `  missed ${pair.a.duplicateGroup}: ${Math.round(pair.meters)} m, ${pair.days} d — "${pair.a.locationText}" (${pair.a.place?.precision}) / "${pair.b.locationText}" (${pair.b.place?.precision})`,
+  );
+}
+if (values.out) {
+  await writeFile(values.out, JSON.stringify({ grid, missed: missed.map(({ a, b, meters, days }) => ({ group: a.duplicateGroup, meters, days, a: a.locationText, b: b.locationText })) }, null, 2));
+}

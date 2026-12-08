@@ -18,10 +18,17 @@ export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
 export const VEHICLES = ["car", "motorcycle"] as const;
 export type Vehicle = (typeof VEHICLES)[number];
 
-export type IncidentStatus = "confirmed" | "pending_review";
+/** A dismissed Incident stays stored but never reaches the map: see `DismissalReason`. */
+export type IncidentStatus = "confirmed" | "pending_review" | "dismissed";
 
 /** Why an Incident is pending review (Hecho pendiente de revisión). */
-export type ReviewReason = "other_type" | "unconfirmed_cause";
+export type ReviewReason = "other_type" | "unconfirmed_cause" | "possible_duplicate" | "unresolved_location";
+
+/**
+ * Why an Incident was dismissed: it falls outside every loaded urban area, or a Publication or a
+ * reviewer ruled it out (the death was an accident). Its Publication stays stored either way.
+ */
+export type DismissalReason = "outside_urban_area" | "ruled_out";
 
 /** Why a Publication supports no Incident: taxonomy v1's discard reasons. */
 export const DISCARD_REASONS = [
@@ -62,6 +69,8 @@ export type IncidentDraft = {
   drugSalePoint: boolean;
   /** A death whose cause is not confirmed yet (it could be an accident or a suicide). */
   unconfirmedCause: boolean;
+  /** The text says that something reported earlier as a possible crime was not one (an accident, a suicide). */
+  ruledOut: boolean;
 };
 
 /** An Incident after taxonomy v1's rules: what gets stored. */
@@ -77,6 +86,7 @@ export type ExtractedIncident = {
   vehicle: Vehicle | null;
   status: IncidentStatus;
   reviewReason: ReviewReason | null;
+  dismissalReason: DismissalReason | null;
 };
 
 /** Lesions, threats and sexual abuse between relatives or partners are not Incidents; every other type counts. */
@@ -120,8 +130,9 @@ export function neutralTitle(title: string): string {
 /**
  * Applies taxonomy v1's rules to what an extractor reported for one Publication: the type is closed to
  * the taxonomy (anything else is `otro`), a bullet wound is `herido_arma_fuego` unless someone died, a drug sale
- * point is `venta_estupefacientes` unless someone was killed, domestic lesions, threats and abuse are dropped, and `otro` or a
- * death with an unconfirmed cause stay pending review.
+ * point is `venta_estupefacientes` unless someone was killed, domestic lesions, threats and abuse are dropped, `otro` or a
+ * death with an unconfirmed cause stay pending review, and one the text rules out is dismissed: kept only so that
+ * deduplication can dismiss the pending Incident it follows up.
  */
 export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string): ExtractedIncident[] {
   return drafts.flatMap((draft): ExtractedIncident[] => {
@@ -132,8 +143,13 @@ export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string)
     if (draft.gunshotWound && crimeType !== "homicidio") crimeType = "herido_arma_fuego";
     if (draft.domestic && DOMESTIC_EXCLUDED.has(crimeType)) return [];
 
-    const reviewReason: ReviewReason | null =
-      crimeType === "otro" ? "other_type" : draft.unconfirmedCause ? "unconfirmed_cause" : null;
+    const reviewReason: ReviewReason | null = draft.ruledOut
+      ? null
+      : crimeType === "otro"
+        ? "other_type"
+        : draft.unconfirmedCause
+          ? "unconfirmed_cause"
+          : null;
     const { occurredOn, approximate } = resolveDate(draft, publishedOn);
     const precision = (LOCATION_PRECISIONS as readonly string[]).includes(draft.locationPrecision)
       ? (draft.locationPrecision as LocationPrecision)
@@ -153,8 +169,9 @@ export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string)
         locationPrecision: precision,
         title: neutralTitle(draft.title),
         vehicle,
-        status: reviewReason ? "pending_review" : "confirmed",
+        status: draft.ruledOut ? "dismissed" : reviewReason ? "pending_review" : "confirmed",
         reviewReason,
+        dismissalReason: draft.ruledOut ? "ruled_out" : null,
       },
     ];
   });

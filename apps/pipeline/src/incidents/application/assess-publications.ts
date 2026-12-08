@@ -1,6 +1,7 @@
 import { applyTaxonomyRules, type DiscardReason, type Provenance, type PublicationText } from "../domain/extraction.ts";
 import {
   type Assessment,
+  type DuplicateJudge,
   type AssessmentRepository,
   type IncidentExtractor,
   isCallFailure,
@@ -18,7 +19,7 @@ export const MONTHLY_BUDGET_USD = 20;
 /** How many Publications one sweep of `assessPending` takes. */
 const PENDING_SWEEP = 50;
 
-export type LlmStages = { filter: PublicationFilter; classifier: PublicationClassifier; extractor: IncidentExtractor };
+export type LlmStages = { filter: PublicationFilter; classifier: PublicationClassifier; extractor: IncidentExtractor; judge: DuplicateJudge };
 
 export type AssessedPublication =
   | { url: string; outcome: "filtered_out" }

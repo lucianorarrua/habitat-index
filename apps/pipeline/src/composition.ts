@@ -5,15 +5,19 @@ import {
   type AssessOptions,
   assessPending,
   assessPublications,
+  deduplicateIncidents,
   drizzleAssessmentRepository,
   drizzleIncidentRepository,
+  drizzlePlacementRepository,
   drizzleSpendLedger,
   exportIncidents,
   fileExportTarget,
-  hasIncidents,
+  geocodeIncidents,
+  type Geocoder,
   listExtractedIncidents,
   type LlmStages,
-  recordIncident,
+  pendingIncidents,
+  resolveIncident,
 } from "./incidents/index.ts";
 import {
   pgBossPublicationQueue,
@@ -56,20 +60,23 @@ export type PipelineOptions = {
   http: HttpClient;
   /** pg-boss instance that holds the stage queues; whoever owns it starts and stops it. */
   jobs: PgBoss;
-  /** The filter, classifier and extractor adapters: switching provider is switching these. */
+  /** The filter, classifier, extractor and duplicate judge adapters: switching provider is switching these. */
   llm: LlmStages;
+  /** The geocoders, tried in order until one resolves a place: Georef first, then the fallback. */
+  geocoders: Geocoder[];
   /** Monthly model budget and clock, overridable for tests. */
   assessment?: AssessOptions;
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, assessment }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
   const publications = drizzlePublicationRepository(db);
   const assessments = drizzleAssessmentRepository(db);
   const spend = drizzleSpendLedger(db);
+  const placements = drizzlePlacementRepository(db);
   const readers: FeedReaders = {
     rss: rssReader(http),
     sitemap: sitemapReader(http),
@@ -81,6 +88,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, asses
     scanFeed: scanFeed(sources, readers, pgBossPublicationQueue(jobs)),
     storePublication: storePublication(publications, httpPageFetcher(http)),
     assessPublications: assessPublications(assessments, spend, llm, assessment),
+    geocodeIncidents: geocodeIncidents(placements, geocoders),
+    deduplicateIncidents: deduplicateIncidents(placements, llm.judge, spend, assessment),
   };
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
   const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs));
@@ -88,8 +97,6 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, asses
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
-    recordIncident: recordIncident(incidents),
-    hasIncidents: hasIncidents(incidents),
     exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory)),
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),
@@ -98,9 +105,22 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, asses
     assessPending: sweep,
     spendByStage: () => spend.byStage(),
     extractedIncidents: listExtractedIncidents(incidents),
+    /** Geocodes, then deduplicates, every Incident waiting for those stages, as their jobs would. */
+    placeIncidents: async () => ({
+      geocoding: await untilDone(stages.geocodeIncidents),
+      deduplication: await untilDone(stages.deduplicateIncidents),
+    }),
+    pendingIncidents: pendingIncidents(placements),
+    resolveIncident: resolveIncident(placements),
     ...stages,
     /** Registers this process as the worker of every stage queue. */
-    startWorkers: () => startWorkers(jobs, { ...stages, assessPending: () => sweep() }),
+    startWorkers: () =>
+      startWorkers(jobs, {
+        ...stages,
+        assessPending: () => sweep(),
+        geocodeIncidents: () => untilDone(stages.geocodeIncidents),
+        deduplicateIncidents: () => untilDone(stages.deduplicateIncidents),
+      }),
     /** Runs this process's workers until every stage queue is empty. */
     drainJobs: () => jobs.drain(),
     /** Sends a scan job for the feed, as its cron would. */
@@ -115,3 +135,13 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, asses
 }
 
 export type Pipeline = ReturnType<typeof createPipeline>;
+
+/** Runs a stage that takes a batch at a time until a run finds nothing left to do, adding up its summaries. */
+async function untilDone<S extends Record<string, number>>(stage: () => Promise<S>): Promise<S> {
+  let total: S | undefined;
+  for (;;) {
+    const summary = await stage();
+    total = total ? (Object.fromEntries(Object.entries(total).map(([key, count]) => [key, count + summary[key]!])) as S) : summary;
+    if (Object.values(summary).every((count) => count === 0)) return total;
+  }
+}

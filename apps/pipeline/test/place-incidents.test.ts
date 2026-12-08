@@ -1,0 +1,285 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
+import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
+import { fakeHttp, rss } from "./fake-http.ts";
+import { fakeLlm } from "./fake-llm.ts";
+import { usePipeline } from "./harness.ts";
+import { AIRE, scenario } from "./scenario.ts";
+
+const llm = fakeLlm();
+const georef = fakeGeocoder("fake-georef");
+const fallback = fakeGeocoder("fake-photon");
+const pipeline = usePipeline({ llm: llm.stages, geocoders: [georef.geocoder, fallback.geocoder] });
+
+const { publish, settle } = scenario(pipeline);
+
+beforeEach(async () => {
+  llm.reset();
+  georef.reset();
+  fallback.reset();
+  await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+  await pipeline.loadSources([AIRE]);
+});
+
+describe("the urban area's polygon decides where an Incident belongs", () => {
+  it("an Incident in Colastiné or Santo Tomé belongs to Gran Santa Fe; one in Recreo is dismissed, its Publication kept", async () => {
+    llm.script("colastiné", { incidents: [{ crimeType: "robo", locationText: "Ruta 1 km 2", localityHint: "Santa Fe", locationPrecision: "address" }] });
+    llm.script("santo tomé", { incidents: [{ crimeType: "hurto", locationText: "Luján 2500", localityHint: "Santo Tomé", locationPrecision: "address" }] });
+    llm.script("recreo", { incidents: [{ crimeType: "homicidio", locationText: "Brasil 1700", localityHint: "Recreo", locationPrecision: "address" }] });
+    georef.knows("Ruta 1 km 2", PLACES.colastine);
+    georef.knows("Luján 2500", PLACES.santoTome);
+    georef.knows("Brasil 1700", PLACES.recreo);
+    const urls = [
+      await publish("colastine", "Robo en Colastiné."),
+      await publish("santo-tome", "Hurto en Santo Tomé."),
+      await publish("recreo", "Homicidio en Recreo."),
+    ];
+
+    const incidents = await settle(urls);
+
+    expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.urbanArea, i.status, i.dismissalReason]]))).toEqual({
+      "Ruta 1 km 2": ["gran-santa-fe", "confirmed", null],
+      "Luján 2500": ["gran-santa-fe", "confirmed", null],
+      "Brasil 1700": [null, "dismissed", "outside_urban_area"],
+    });
+    expect((await pipeline.publications()).map((p) => p.url).sort()).toEqual([...urls].sort());
+  });
+});
+
+describe("geocoding", () => {
+  it("asks Georef with the Publication's locality first and the fallback only when Georef fails, recording which one placed it", async () => {
+    llm.script("gálvez", { incidents: [{ locationText: "Bv. Gálvez y Rivadavia", localityHint: "Santa Fe", locationPrecision: "intersection" }] });
+    llm.script("candioti", {
+      incidents: [{ crimeType: "hurto", locationText: "barrio Candioti", neighborhood: "Candioti", locationPrecision: "neighborhood" }],
+    });
+    georef.knows("Bv. Gálvez y Rivadavia", PLACES.downtownSantaFe, "intersection");
+    fallback.knows("Candioti", [-60.69, -31.632], "neighborhood");
+    const urls = [await publish("galvez", "Robo en Gálvez."), await publish("candioti", "Robo en Candioti.")];
+
+    const incidents = await settle(urls);
+
+    expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.provenance.geocoder, i.geocodedPrecision, i.status]]))).toEqual({
+      "Bv. Gálvez y Rivadavia": ["fake-georef", "intersection", "confirmed"],
+      "barrio Candioti": ["fake-photon", "neighborhood", "confirmed"],
+    });
+    expect(georef.queries.find((q) => q.precision === "intersection")).toEqual({
+      locationText: "Bv. Gálvez y Rivadavia",
+      neighborhood: "Candioti",
+      locality: "Santa Fe",
+      precision: "intersection",
+    });
+    expect(fallback.queries.map((q) => q.locationText)).toEqual(["barrio Candioti"]);
+  });
+
+  it("a place no geocoder resolves leaves the Incident pending review, out of the map", async () => {
+    llm.script("descampado", { incidents: [{ locationText: "un descampado", localityHint: "Santa Fe", locationPrecision: "none" }] });
+
+    const [incident] = await settle([await publish("descampado", "Robo en un descampado.")]);
+
+    expect(incident).toMatchObject({ status: "pending_review", reviewReason: "unresolved_location", location: null, urbanArea: null });
+  });
+
+  it("when only the locality is found, a locality outside the urban area dismisses it, one inside leaves it pending", async () => {
+    llm.script("laguna paiva", { incidents: [{ locationText: null, localityHint: "Laguna Paiva", locationPrecision: "none" }] });
+    llm.script("en la ciudad", { incidents: [{ crimeType: "hurto", locationText: null, localityHint: "Santa Fe", locationPrecision: "none" }] });
+    fallback.knows("Laguna Paiva", [-60.66, -31.31], "none");
+    fallback.knows("Santa Fe", PLACES.downtownSantaFe, "none");
+
+    const incidents = await settle([await publish("paiva", "Balacera en Laguna Paiva."), await publish("ciudad", "Hurto en la ciudad.")]);
+
+    expect(Object.fromEntries(incidents.map((i) => [i.localityHint, [i.status, i.reviewReason, i.dismissalReason, i.location]]))).toEqual({
+      "Laguna Paiva": ["dismissed", null, "outside_urban_area", null],
+      "Santa Fe": ["pending_review", "unresolved_location", null, null],
+    });
+  });
+
+  it("a geocoder that is down hands over to the next one; when no one could answer, the run fails to be retried", async () => {
+    llm.script("arrebato", { incidents: [{ locationText: "Moreno 3600", locationPrecision: "address" }] });
+    georef.goDown();
+    await pipeline.assessPublications([await publish("arrebato", "Un arrebato.")]);
+
+    await expect(pipeline.geocodeIncidents()).rejects.toThrow(/No geocoder could answer/);
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ status: "confirmed", location: null }]);
+
+    fallback.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await pipeline.geocodeIncidents();
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ status: "confirmed", provenance: { geocoder: "fake-photon" } }]);
+  });
+});
+
+/** About 55 m north of downtown Santa Fe, and about 600 m. */
+const NEAR: [number, number] = [-60.7, -31.6325];
+const FAR_BUT_CLOSE: [number, number] = [-60.7, -31.6276];
+
+describe("deduplication", () => {
+  it("two media reporting the same robbery at the same corner on the same day make one Incident with both Publications", async () => {
+    llm.script("kiosco", { incidents: [{ crimeType: "robo_con_arma", locationText: "Bv. Gálvez y Rivadavia", locationPrecision: "intersection" }] });
+    llm.script("gálvez", { incidents: [{ crimeType: "robo_con_arma", locationText: "Bv. Gálvez 1500", locationPrecision: "address" }] });
+    georef.knows("Bv. Gálvez y Rivadavia", PLACES.downtownSantaFe, "intersection");
+    georef.knows("Bv. Gálvez 1500", NEAR);
+    const first = await publish("kiosco", "Asaltaron un kiosco.");
+    const second = await publish("galvez", "Robo en Gálvez.", "2026-12-01");
+
+    const incidents = await settle([first, second]);
+
+    expect(incidents).toMatchObject([{ status: "confirmed", publicationUrls: [first, second].sort() }]);
+    // The later report placed it more precisely: the Incident keeps the address.
+    expect(incidents[0]).toMatchObject({ locationText: "Bv. Gálvez 1500", geocodedPrecision: "address" });
+    expect(llm.seen.judge).toEqual([]);
+  });
+
+  it.each([
+    ["same", [["confirmed", 2]]],
+    ["different", [["confirmed", 1], ["confirmed", 1]]],
+  ] as const)("a doubtful pair goes to the model, which merges them when it says %s", async (verdict, expected) => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "Arrebato a una mujer", locationText: "Moreno 3600" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", title: "Le robaron la cartera", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    fallback.knows("barrio Sur", FAR_BUT_CLOSE, "neighborhood");
+    llm.judgeSays(verdict);
+
+    const incidents = await settle([await publish("arrebato", "Un arrebato."), await publish("cartera", "Robo de cartera.", "2026-12-02")]);
+
+    expect(incidents.map((i) => [i.status, i.publicationUrls.length])).toEqual(expected);
+    expect(llm.seen.judge).toEqual([["Arrebato a una mujer", "Le robaron la cartera"]]);
+  });
+
+  it("when the model is not sure either, both stay apart, pending review, each pointing to the other", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    fallback.knows("barrio Sur", FAR_BUT_CLOSE, "neighborhood");
+    llm.judgeSays("unsure");
+
+    const [a, b] = await settle([await publish("arrebato", "Un arrebato."), await publish("cartera", "Robo de cartera.")]);
+
+    expect(a).toMatchObject({ status: "pending_review", reviewReason: "possible_duplicate", possibleDuplicateOf: b!.id });
+    expect(b).toMatchObject({ status: "pending_review", reviewReason: "possible_duplicate", possibleDuplicateOf: a!.id });
+  });
+
+  it("once the month's model budget is spent, a doubtful pair is left to a reviewer", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    fallback.knows("barrio Sur", FAR_BUT_CLOSE, "neighborhood");
+    llm.judgeSays("same");
+    await pipeline.assessPublications([await publish("arrebato", "Un arrebato."), await publish("cartera", "Robo de cartera.")]);
+    llm.costEachCall(25);
+    await pipeline.assessPublications([await publish("caro", "Una nota que agota el presupuesto.")]);
+
+    await pipeline.geocodeIncidents();
+    await pipeline.deduplicateIncidents();
+
+    expect((await pipeline.extractedIncidents()).map((i) => i.reviewReason)).toEqual(["possible_duplicate", "possible_duplicate"]);
+    expect(llm.seen.judge).toEqual([]);
+  });
+
+  it("records what the model spent deciding duplicates", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    fallback.knows("barrio Sur", FAR_BUT_CLOSE, "neighborhood");
+
+    await settle([await publish("arrebato", "Un arrebato."), await publish("cartera", "Robo de cartera.")]);
+
+    expect((await pipeline.spendByStage()).find((s) => s.stage === "deduplicate")).toMatchObject({ model: "fake/judge", calls: 1 });
+  });
+
+  it("never compares Incidents of another type, too far apart or days apart, nor two that one Publication reports", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
+    llm.script("hurto", { incidents: [{ crimeType: "hurto", locationText: "Moreno 3600" }] });
+    llm.script("lejos", { incidents: [{ crimeType: "robo", locationText: "Santo Tomé centro" }] });
+    llm.script("semana", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600", occurredOn: "2026-11-20", daysBeforePublication: null }] });
+    llm.script("imprenta", {
+      incidents: [
+        { crimeType: "danos", locationText: "Peñaloza 5300", daysBeforePublication: 1 },
+        { crimeType: "danos", locationText: "Peñaloza 5300", daysBeforePublication: 0 },
+      ],
+    });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Peñaloza 5300", PLACES.downtownSantaFe);
+    georef.knows("Santo Tomé centro", PLACES.santoTome);
+    llm.judgeSays("same");
+
+    const incidents = await settle([
+      await publish("arrebato", "Un arrebato."),
+      await publish("hurto", "Un hurto."),
+      await publish("lejos", "Otro lejos."),
+      await publish("semana", "Otro de la semana pasada."),
+      await publish("imprenta", "Dos veces la imprenta."),
+    ]);
+
+    expect(incidents.map((i) => i.status)).toEqual(Array(6).fill("confirmed"));
+    expect(llm.seen.judge).toEqual([]);
+  });
+});
+
+describe("a follow-up settles a pending Incident", () => {
+  beforeEach(() => {
+    llm.script("hallaron muerto", { incidents: [{ crimeType: "homicidio", unconfirmedCause: true, locationText: "Ayacucho 227" }] });
+    georef.knows("Ayacucho 227", PLACES.downtownSantaFe);
+    georef.knows("Ayacucho 200", NEAR);
+  });
+
+  it("a later note that confirms the crime confirms it, and the Incident gathers both Publications", async () => {
+    llm.script("confirmaron", { incidents: [{ crimeType: "homicidio", locationText: "Ayacucho 200", daysBeforePublication: 1 }] });
+    const first = await publish("hallazgo", "Hallaron muerto a un hombre.");
+    const pending = await settle([first]);
+    expect(pending).toMatchObject([{ status: "pending_review", reviewReason: "unconfirmed_cause" }]);
+
+    const followUp = await publish("autopsia", "Confirmaron que fue un homicidio.", "2026-12-02");
+    const incidents = await settle([followUp]);
+
+    expect(incidents).toMatchObject([{ id: pending[0]!.id, status: "confirmed", reviewReason: null, publicationUrls: [followUp, first].sort() }]);
+  });
+
+  it("a later note that rules the crime out dismisses it", async () => {
+    llm.script("accidente", { incidents: [{ crimeType: "homicidio", ruledOut: true, locationText: "Ayacucho 200", daysBeforePublication: 1 }] });
+    const first = await publish("hallazgo", "Hallaron muerto a un hombre.");
+    const followUp = await publish("accidente", "Fue un accidente doméstico.", "2026-12-02");
+
+    const incidents = await settle([first, followUp]);
+
+    expect(incidents).toMatchObject([{ status: "dismissed", dismissalReason: "ruled_out", publicationUrls: [followUp, first].sort() }]);
+  });
+
+  it("a note that rules out a crime never dismisses a confirmed Incident: it stays apart, dismissed", async () => {
+    llm.script("balearon", { incidents: [{ crimeType: "homicidio", locationText: "Ayacucho 227" }] });
+    llm.script("accidente", { incidents: [{ crimeType: "homicidio", ruledOut: true, locationText: "Ayacucho 200" }] });
+
+    const incidents = await settle([await publish("balearon", "Lo balearon."), await publish("accidente", "Fue un accidente.", "2026-12-02")]);
+
+    expect(incidents.map((i) => i.status).sort()).toEqual(["confirmed", "dismissed"]);
+  });
+});
+
+describe("the geocoding and deduplication stages in the job pipeline", () => {
+  const http = fakeHttp();
+  const llm = fakeLlm();
+  const georef = fakeGeocoder();
+  const pipeline = usePipeline({ http: http.client, llm: llm.stages, geocoders: [georef.geocoder] });
+
+  it("given two feeds that report the same shooting, one Incident of Gran Santa Fe remains, with both Publications", async () => {
+    const aire = { feed: "https://www.airedesantafe.com.ar/rss.xml", url: "https://www.airedesantafe.com.ar/policiales/balacera-n1" };
+    const uno = { feed: "https://www.unosantafe.com.ar/rss.xml", url: "https://www.unosantafe.com.ar/policiales/balacera-n2" };
+    for (const { feed, url } of [aire, uno]) {
+      http.serve(feed, rss([{ url, title: "Balacera", publishedAt: "2026-12-02T10:00:00.000Z" }]));
+      http.serve(url, "<article><p>Una balacera contra un frente en Barranquitas.</p></article>");
+    }
+    llm.script("balacera", { incidents: [{ crimeType: "balacera_sin_heridos", locationText: "Estrada 6200", locationPrecision: "address" }] });
+    georef.knows("Estrada 6200", PLACES.downtownSantaFe);
+    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await pipeline.loadSources([
+      { slug: "aire", name: "Aire", type: "portal", feeds: [{ kind: "rss", url: aire.feed, schedule: "0 * * * *" }] },
+      { slug: "uno", name: "Uno", type: "portal", feeds: [{ kind: "rss", url: uno.feed, schedule: "0 * * * *" }] },
+    ]);
+
+    await pipeline.scanFeed(aire.feed);
+    await pipeline.scanFeed(uno.feed);
+    await pipeline.drainJobs();
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([
+      { crimeType: "balacera_sin_heridos", status: "confirmed", urbanArea: "gran-santa-fe", publicationUrls: [aire.url, uno.url] },
+    ]);
+  });
+});

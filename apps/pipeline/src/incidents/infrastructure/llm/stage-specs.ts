@@ -1,4 +1,4 @@
-import type { IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
+import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
 import { keywordFilter } from "../keyword-filter.ts";
 import { anthropicModels } from "./anthropic.ts";
 import { googleModels } from "./google.ts";
@@ -12,6 +12,8 @@ import { typeSafeJev } from "./typesafe-jev.ts";
  * - `anthropic:<model>[:batch]`, e.g. `anthropic:claude-haiku-5-5`;
  * - `google:<model>`, e.g. `google:gemini-2.5-flash-lite`;
  * - `openai-decisions[:<model>]` and `jev[:<model>]` (filter and classifier only: they do not extract).
+ *
+ * The duplicate judge takes `anthropic:<model>` or `google:<model>`.
  */
 export type StageSpec = string;
 
@@ -20,12 +22,14 @@ export const DEFAULT_STAGE_SPECS = {
   filter: "keyword",
   classifier: "anthropic:claude-haiku-5-5",
   extractor: "anthropic:claude-sonnet-5-5",
+  judge: "anthropic:claude-haiku-5-5",
 };
 
 type Provider = {
   filter?: () => PublicationFilter;
   classifier?: () => PublicationClassifier;
   extractor?: () => IncidentExtractor;
+  judge?: () => DuplicateJudge;
 };
 
 function provider(spec: StageSpec, transport: LlmTransport): Provider {
@@ -58,6 +62,7 @@ export const classifierFrom = (spec: StageSpec, transport: LlmTransport = fetchL
   stage(spec, "classifier", transport)();
 export const extractorFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) =>
   stage(spec, "extractor", transport)();
+export const judgeFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) => stage(spec, "judge", transport)();
 
 /**
  * Where the stages run: `jobs` in pg-boss jobs (the `worker`, and `scan`, which works the jobs it
@@ -80,7 +85,7 @@ function unfitForJobs(spec: StageSpec): string | undefined {
 }
 
 /**
- * The LLM stages the environment names (`LLM_FILTER`, `LLM_CLASSIFIER`, `LLM_EXTRACTOR`), falling back
+ * The LLM stages the environment names (`LLM_FILTER`, `LLM_CLASSIFIER`, `LLM_EXTRACTOR`, `LLM_DEDUPLICATOR`), falling back
  * to the defaults. For `jobs`, a spec that cannot run in a job is refused up front, so the worker does
  * not start with it. API keys are read only when a model is called.
  */
@@ -89,6 +94,7 @@ export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: S
     LLM_FILTER: env.LLM_FILTER || DEFAULT_STAGE_SPECS.filter,
     LLM_CLASSIFIER: env.LLM_CLASSIFIER || DEFAULT_STAGE_SPECS.classifier,
     LLM_EXTRACTOR: env.LLM_EXTRACTOR || DEFAULT_STAGE_SPECS.extractor,
+    LLM_DEDUPLICATOR: env.LLM_DEDUPLICATOR || DEFAULT_STAGE_SPECS.judge,
   };
   if (runner === "jobs") {
     for (const [variable, spec] of Object.entries(specs)) {
@@ -101,5 +107,6 @@ export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: S
     filter: filterFrom(specs.LLM_FILTER, transport),
     classifier: classifierFrom(specs.LLM_CLASSIFIER, transport),
     extractor: extractorFrom(specs.LLM_EXTRACTOR, transport),
+    judge: judgeFrom(specs.LLM_DEDUPLICATOR, transport),
   };
 }

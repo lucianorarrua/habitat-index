@@ -1,6 +1,8 @@
 import {
   callFailure,
   type Classification,
+  type DuplicateJudge,
+  type DuplicateVerdict,
   type DiscardReason,
   type IncidentDraft,
   type IncidentExtractor,
@@ -39,24 +41,27 @@ export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
     domestic: false,
     drugSalePoint: false,
     unconfirmedCause: false,
+    ruledOut: false,
     ...overrides,
   };
 }
 
 /**
  * Fake LLM stages: each Publication gets the answers scripted for the first key its text contains (ignoring case);
- * unscripted Publications pass the filter and report no crime. Every model call costs `costPerCall`
- * USD, and the Publications each stage saw are recorded.
+ * unscripted Publications pass the filter and report no crime. The duplicate judge answers `unsure`
+ * unless a test sets its verdict with `judgeSays`. Every model call costs `costPerCall` USD, and the
+ * Publications each stage saw (and the pairs of titles the judge was asked about) are recorded.
  */
 export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) {
   const scripts = new Map<string, Script>();
-  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[] };
+  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][] };
   let cost = costPerCall;
+  let verdict: DuplicateVerdict = "unsure";
 
   const scriptOf = (publication: PublicationText) =>
     [...scripts].find(([key]) => publication.text.toLowerCase().includes(key.toLowerCase()))?.[1] ?? {};
-  const usage = (model: string, publications: PublicationText[]): LlmUsage[] =>
-    publications.map(() => ({ model, inputTokens: 1000, outputTokens: 100, costUsd: cost }));
+  const usage = (model: string, calls: number): LlmUsage[] =>
+    Array.from({ length: calls }, () => ({ model, inputTokens: 1000, outputTokens: 100, costUsd: cost }));
 
   const filter: PublicationFilter = {
     name: "fake-filter",
@@ -70,13 +75,13 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     async classify(publications) {
       seen.classify.push(...publications.map((p) => p.url));
       const down = publications.findIndex((p) => scriptOf(p).outage);
-      if (down >= 0) throw new LlmStageError("provider outage", usage("fake/classifier", publications.slice(0, down)));
+      if (down >= 0) throw new LlmStageError("provider outage", usage("fake/classifier", down));
       const answers = publications.map((p): Classification => {
         const { discardReason, incidents } = scriptOf(p);
         if (discardReason || !incidents) return { reportsIncident: false, discardReason: discardReason ?? "not_crime" };
         return { reportsIncident: true };
       });
-      return { answers, usage: usage("fake/classifier", publications) };
+      return { answers, usage: usage("fake/classifier", publications.length) };
     },
   };
   const extractor: IncidentExtractor = {
@@ -89,15 +94,27 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
         const incidents = (scriptOf(p).incidents ?? []).map(draft);
         return { incidents, discardReason: incidents.length === 0 ? ("no_locatable_incident" as const) : null };
       });
-      return { answers, usage: usage("fake/extractor", publications) };
+      return { answers, usage: usage("fake/extractor", publications.length) };
+    },
+  };
+
+  const judge: DuplicateJudge = {
+    name: "fake/judge@test-v1",
+    async judge(questions) {
+      seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
+      return { answers: questions.map(() => ({ verdict })), usage: usage("fake/judge", questions.length) };
     },
   };
 
   return {
-    stages: { filter, classifier, extractor },
+    stages: { filter, classifier, extractor, judge },
     seen,
     script(key: string, script: Script) {
       scripts.set(key, script);
+    },
+    /** Sets what the duplicate judge answers from now on. */
+    judgeSays(answer: DuplicateVerdict) {
+      verdict = answer;
     },
     /** Changes what each later model call costs. */
     costEachCall(usd: number) {
@@ -106,6 +123,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     reset() {
       scripts.clear();
       cost = costPerCall;
+      verdict = "unsure";
       for (const list of Object.values(seen)) list.length = 0;
     },
   };

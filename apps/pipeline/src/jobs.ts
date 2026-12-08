@@ -10,6 +10,10 @@ export const STORE_PUBLICATION = "store-publication";
 export const ASSESS_PUBLICATION = "assess-publication";
 /** Sweeps the Publications still unassessed: those deferred by the budget or whose job gave up. */
 export const ASSESS_PENDING = "assess-pending";
+/** Geocodes the Incidents not geocoded yet, then asks for their deduplication. */
+export const GEOCODE_INCIDENTS = "geocode-incidents";
+/** Compares the geocoded Incidents with the earlier ones, merging duplicates. */
+export const DEDUPLICATE_INCIDENTS = "deduplicate-incidents";
 
 type AssessPublicationJob = { url: string };
 
@@ -34,6 +38,10 @@ const QUEUE_POLICIES: Record<string, QueuePolicy> = {
   [ASSESS_PUBLICATION]: "standard",
   // One sweep at a time: two would pick the same Publications.
   [ASSESS_PENDING]: "singleton",
+  // Each sweeps every Incident waiting for it, so one at a time; deduplication must also never run
+  // twice at once, or two duplicates could each miss the other.
+  [GEOCODE_INCIDENTS]: "singleton",
+  [DEDUPLICATE_INCIDENTS]: "singleton",
 };
 
 /**
@@ -64,6 +72,9 @@ export type Stages = {
   storePublication: (lead: PublicationLead) => Promise<{ stored: boolean; url: string }>;
   assessPublications: (urls: string[]) => Promise<unknown>;
   assessPending: () => Promise<unknown>;
+  /** Each runs its stage over every Incident waiting for it. */
+  geocodeIncidents: () => Promise<unknown>;
+  deduplicateIncidents: () => Promise<unknown>;
 };
 
 /** Runs each stage's use case for the jobs of its queue. */
@@ -79,11 +90,21 @@ export async function startWorkers(boss: PgBoss, stages: Stages) {
       if (stored) await boss.send(ASSESS_PUBLICATION, { url } satisfies AssessPublicationJob);
     }
   });
+  // The Incidents an assessment stores go on to geocoding, and from there to deduplication.
   await boss.work<AssessPublicationJob>(ASSESS_PUBLICATION, { batchSize: ASSESS_BATCH }, async (jobs) => {
     await stages.assessPublications(jobs.map(({ data }) => data.url));
+    await boss.send(GEOCODE_INCIDENTS, {});
   });
   await boss.work(ASSESS_PENDING, async () => {
     await stages.assessPending();
+    await boss.send(GEOCODE_INCIDENTS, {});
+  });
+  await boss.work(GEOCODE_INCIDENTS, async () => {
+    await stages.geocodeIncidents();
+    await boss.send(DEDUPLICATE_INCIDENTS, {});
+  });
+  await boss.work(DEDUPLICATE_INCIDENTS, async () => {
+    await stages.deduplicateIncidents();
   });
 }
 
