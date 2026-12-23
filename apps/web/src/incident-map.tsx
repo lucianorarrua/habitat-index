@@ -1,8 +1,13 @@
 import { CRIME_TYPES, type ExportedIncident, isPrecise } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useRef, useState } from "react";
 import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
 import { loadUrbanArea } from "./urban-area.ts";
+
+// MapLibre looks for its worker next to its own module, where Vite neither serves nor bundles it; without
+// it no tile of the base map is drawn.
+maplibregl.setWorkerUrl(workerUrl);
 
 /** MapLibre's own credit, as its default attribution control shows it; kept because this map replaces that control. */
 const MAPLIBRE_CREDIT = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>';
