@@ -31,7 +31,7 @@ const pipeline = createPipeline(db, {
   llm,
   // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
   geocoders: [
-    georefGeocoder({ http, defaultLocality: GRAN_SANTA_FE.mainLocality }),
+    georefGeocoder({ http, province: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
     photonGeocoder({ http, state: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
   ],
 });

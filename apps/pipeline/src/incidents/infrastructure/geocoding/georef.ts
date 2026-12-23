@@ -17,6 +17,8 @@ type GeorefResponse = { direcciones?: GeorefAddress[] };
 
 export type GeorefOptions = {
   http: HttpClient;
+  /** The province the urban area lies in: without it Georef finds a "Santo Tomé" in Corrientes. */
+  province: string;
   /** The census locality asked when the Publication names none: the urban area's main city. */
   defaultLocality: string;
   baseUrl?: string;
@@ -27,16 +29,22 @@ const STREET_PLACES: ReadonlySet<LocationPrecision> = new Set(["address", "inter
 
 /**
  * Georef (datos.gob.ar), the main geocoder (docs/adr/0002): it normalizes Argentine addresses and
- * intersections against official street data. It is always given the locality, so it does not mistake
- * a street of one town for its namesake in the next. A neighborhood or a bare locality is not its job,
+ * intersections against official street data. It is always given the locality and
+ * the province, so it does not mistake a street of one town for its namesake in the next, nor the town for
+ * its namesake in another province. A neighborhood or a bare locality is not its job,
  * nor a query it rejects: it answers `null`, and the fallback tries.
  */
-export function georefGeocoder({ http, defaultLocality, baseUrl = API }: GeorefOptions): Geocoder {
+export function georefGeocoder({ http, province, defaultLocality, baseUrl = API }: GeorefOptions): Geocoder {
   return {
     name: "georef",
     async locate({ locationText, locality, precision }) {
       if (!locationText || !STREET_PLACES.has(precision)) return null;
-      const params = new URLSearchParams({ direccion: addressText(locationText), localidad_censal: locality ?? defaultLocality, max: "1" });
+      const params = new URLSearchParams({
+        direccion: addressText(locationText),
+        localidad_censal: locality ?? defaultLocality,
+        provincia: province,
+        max: "1",
+      });
       const response = await getUnlessRejected(http, `${baseUrl}/direcciones?${params}`);
       if (!response) return null;
       const [found] = (JSON.parse(response.body.toString("utf8")) as GeorefResponse).direcciones ?? [];

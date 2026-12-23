@@ -9,7 +9,7 @@ Las ubicaciones de los **Hechos** se geocodifican con la API Georef (datos.gob.a
 
 ## Consequences
 
-- A Georef hay que pasarle la localidad que extrajo el LLM; si no, confunde calles homónimas de Santa Fe y Santo Tomé.
+- A Georef hay que pasarle la localidad que extrajo el LLM; si no, confunde calles homónimas de Santa Fe y Santo Tomé. También la provincia: sin ella, ubica "calle Sarmiento" de Santo Tomé en Santo Tomé, Corrientes.
 - Cada **Hecho** registra qué geocodificador lo resolvió y con qué **Precisión de ubicación**.
 - Los datos de Georef se publican bajo CC-BY 4.0 y los de OpenStreetMap bajo ODbL, así que hay que darles atribución en la app.
 - El respaldo es Photon, consultado por su endpoint estructurado (`/structured`) y siempre con la provincia: sin ella, ubica "Recreo" en Catamarca. Un resultado en otra localidad que la pedida no cuenta, porque Photon devuelve el homónimo más parecido que encuentre en cualquier lado.
