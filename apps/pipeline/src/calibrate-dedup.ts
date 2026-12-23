@@ -7,11 +7,13 @@ import { fetchHttpClient } from "./http/http-client.ts";
 import {
   DEDUP_RADIUS_METERS,
   DEDUP_WINDOW_DAYS,
+  type Geocoder,
   type GeocodedPlace,
   georefGeocoder,
   isSureDuplicate,
   locateWith,
   photonGeocoder,
+  type PlaceQuery,
   SURE_DUPLICATE_METERS,
   UNLOCATED_CANDIDATES,
 } from "./incidents/index.ts";
@@ -28,40 +30,99 @@ import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
  *
  *   pnpm -F @habitat/pipeline calibrate-dedup [--places places.json] [--out report.json]
  *
- * `--places` caches the geocoded places: read when it exists, written when it does not.
+ * `--places` caches what the geocoders answered to each query, so a later run only asks what is missing. An
+ * answer given while a geocoder was failing is not cached, since that geocoder may have placed it better.
+ * Use a new file after changing a geocoder.
  */
 const { values } = parseArgs({ options: { places: { type: "string" }, out: { type: "string" } } });
 const GOLDEN_SET = fileURLToPath(new URL("../../../evals/golden-set", import.meta.url));
 
 const incidents = await readGoldenIncidents(GOLDEN_SET);
 
-async function geocodeAll(): Promise<(GeocodedPlace | null)[]> {
-  const http = fetchHttpClient();
-  const { province, mainLocality } = GRAN_SANTA_FE;
-  const geocoders = [georefGeocoder({ http, province, defaultLocality: mainLocality }), photonGeocoder({ http, state: province, defaultLocality: mainLocality })];
-  const places: (GeocodedPlace | null)[] = [];
+/** Where a query was placed and by which geocoder; both null when none could. */
+type Located = { place: GeocodedPlace | null; geocoder: string | null };
+/** The `--places` file: each answer by the query that got it. */
+type PlacesCache = Record<string, Located>;
+
+async function readPlaces(file: string | undefined): Promise<PlacesCache> {
+  if (!file) return {};
+  let content: string;
+  try {
+    content = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+  const cache = JSON.parse(content);
+  // It used to be a list of places that did not say which geocoder gave each, nor whether one had failed.
+  if (Array.isArray(cache)) throw new Error(`${file} has the old format, which does not say which geocoder placed each Incident: give --places a new file.`);
+  return cache;
+}
+
+const { province, mainLocality } = GRAN_SANTA_FE;
+const http = fetchHttpClient();
+/** How many Incidents each geocoder failed on, even when the next one placed them. */
+const errors: Record<string, number> = {};
+
+/** `locateWith` hides a failure when another geocoder answers: this counts it on the way. */
+function countingErrors(geocoder: Geocoder): Geocoder {
+  errors[geocoder.name] = 0;
+  return {
+    name: geocoder.name,
+    async locate(query) {
+      try {
+        return await geocoder.locate(query);
+      } catch (error) {
+        errors[geocoder.name]!++;
+        process.stderr.write(`\n${geocoder.name} failed: ${error}\n`);
+        throw error;
+      }
+    },
+  };
+}
+const geocoders = [
+  georefGeocoder({ http, province, defaultLocality: mainLocality }),
+  photonGeocoder({ http, state: province, defaultLocality: mainLocality }),
+].map(countingErrors);
+const totalErrors = () => Object.values(errors).reduce((sum, count) => sum + count, 0);
+
+async function geocodeAll(): Promise<Located[]> {
+  const cache = await readPlaces(values.places);
+  const answers: Located[] = [];
   for (const [i, incident] of incidents.entries()) {
-    const { place } = await locateWith(geocoders, {
+    const query: PlaceQuery = {
       locationText: incident.locationText,
       neighborhood: incident.neighborhood,
       locality: incident.locality,
       precision: incident.locationPrecision,
-    });
-    places.push(place);
+    };
+    const key = JSON.stringify(query);
+    let answer = cache[key];
+    if (!answer) {
+      const errorsBefore = totalErrors();
+      const located = await locateWith(geocoders, query);
+      answer = { place: located.place, geocoder: located.place ? located.geocoder : null };
+      if (totalErrors() === errorsBefore) cache[key] = answer;
+    }
+    answers.push(answer);
     process.stderr.write(`\rGeocoded ${i + 1}/${incidents.length}`);
   }
   process.stderr.write("\n");
-  return places;
+  if (values.places) await writeFile(values.places, JSON.stringify(cache));
+  return answers;
 }
 
-let places: (GeocodedPlace | null)[];
-try {
-  places = JSON.parse(await readFile(values.places ?? "", "utf8"));
-} catch {
-  places = await geocodeAll();
-  if (values.places) await writeFile(values.places, JSON.stringify(places));
-}
-const placed: PlacedGold[] = incidents.map((incident, i) => ({ ...incident, place: places[i] ?? null }));
+const answers = await geocodeAll();
+const placed: PlacedGold[] = incidents.map((incident, i) => ({ ...incident, place: answers[i]!.place }));
+const isLocated = ({ place }: Located) => place !== null && place.precision !== "none";
+const geocoding = {
+  incidents: incidents.length,
+  /** Placed finer than a locality, by geocoder. */
+  located: Object.fromEntries(geocoders.map(({ name }) => [name, answers.filter((a) => isLocated(a) && a.geocoder === name).length])),
+  localityOnly: answers.filter((a) => a.place !== null && !isLocated(a)).length,
+  notFound: answers.filter((a) => a.place === null).length,
+  errors,
+};
 const { duplicates, distinct } = goldPairs(placed);
 
 const grid = [];
@@ -88,9 +149,12 @@ const sureWrong = distinct.filter(sure);
 const sureRight = duplicates.filter(sure);
 const missed = duplicates.filter((p) => p.meters > DEDUP_RADIUS_METERS || p.days > DEDUP_WINDOW_DAYS);
 
+const byGeocoder = (counts: Record<string, number>) => Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(", ");
 console.log(
-  `Labeled Incidents: ${incidents.length}; geocoded finer than a locality: ${placed.filter((p) => p.place && p.place.precision !== "none").length}.`,
+  `Labeled Incidents: ${geocoding.incidents}; geocoded finer than a locality: ${answers.filter(isLocated).length} (${byGeocoder(geocoding.located)}); ` +
+    `only their locality found: ${geocoding.localityOnly}; not found: ${geocoding.notFound}.`,
 );
+console.log(`Incidents each geocoder failed on: ${byGeocoder(errors)}.${totalErrors() > 0 ? " NOT A CLEAN MEASUREMENT: run it again." : ""}`);
 console.log(`Same-type pairs from different Publications: ${duplicates.length} duplicates, ${distinct.length} distinct.`);
 console.table(grid);
 console.log(
@@ -106,6 +170,8 @@ for (const pair of missed) {
 const unlocated = unlocatedMatches(placed, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS);
 // The same cap as the matching done today, where the candidates are the ones with no place.
 const unlocatedSummary = summarizeUnlocated(unlocated, UNLOCATED_CANDIDATES);
+/** Not even their locality was found, so nothing tells they lie outside: they would stay pending too. */
+const outsideNotFound = placed.filter((p) => !p.inUrbanArea && p.place === null);
 console.log(
   `Incidents of the urban area with no place: ${unlocatedSummary.unlocated}; with a located candidate: ${unlocatedSummary.withCandidates}, ` +
     `the right one among them in ${unlocatedSummary.withTheirIncident}. ` +
@@ -114,6 +180,7 @@ console.log(
 for (const { incident, candidates } of unlocated.filter((match) => match.candidates.length > 0)) {
   console.log(`  ${incident.publicationId} (${incident.duplicateGroup}): ${candidates.map((c) => `${c.publicationId} (${c.duplicateGroup})`).join(", ")}`);
 }
+console.log(`Incidents labeled outside the urban area that would stay pending, with no place found: ${outsideNotFound.length}.`);
 if (values.out) {
-  await writeFile(values.out, JSON.stringify({ grid, unlocated: unlocatedSummary, missed: missed.map(({ a, b, meters, days }) => ({ group: a.duplicateGroup, meters, days, a: a.locationText, b: b.locationText })) }, null, 2));
+  await writeFile(values.out, JSON.stringify({ geocoding, grid, unlocated: { ...unlocatedSummary, outsideNotFound: outsideNotFound.length }, missed: missed.map(({ a, b, meters, days }) => ({ group: a.duplicateGroup, meters, days, a: a.locationText, b: b.locationText })) }, null, 2));
 }

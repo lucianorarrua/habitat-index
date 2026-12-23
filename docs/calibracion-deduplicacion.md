@@ -12,7 +12,7 @@ La dirección inversa (un **Hecho** entrante sin ubicación comparado con **Hech
 
 ## Cómo se midió
 
-Con `pnpm -F @habitat/pipeline calibrate-dedup`, el 2026-12-23, sobre las etiquetas de `evals/golden-set/` (sin los textos): se geocodificaron los 263 hechos etiquetados igual que en el pipeline, con **Georef como geocodificador principal y Photon de respaldo**, y se armaron todos los pares del mismo tipo que vienen de publicaciones distintas. 213 hechos quedaron ubicados con más detalle que la localidad. Son 91 pares de duplicados (mismo `grupo_duplicado`) y 1841 pares distintos.
+Con `pnpm -F @habitat/pipeline calibrate-dedup`, el 2026-12-23, sobre las etiquetas de `evals/golden-set/` (sin los textos): se geocodificaron los 263 hechos etiquetados igual que en el pipeline, con **Georef como geocodificador principal y Photon de respaldo**, y se armaron todos los pares del mismo tipo que vienen de publicaciones distintas. 213 hechos quedaron ubicados con más detalle que la localidad: 128 por Georef y 85 por Photon. De otros 37 solo se encontró la localidad, y de 13, nada. Ninguno de los dos servicios falló durante la corrida; el comando avisa si alguno falla, porque entonces la medición no sirve. Son 91 pares de duplicados (mismo `grupo_duplicado`) y 1841 pares distintos.
 
 | Radio | ±días | Pares de duplicados que son candidatos (de 91) | Pares distintos que son candidatos |
 |---|---|---|---|
@@ -44,6 +44,7 @@ Cuando la nota da solo el nombre de una calle, Georef devuelve un tramo cualquie
 Hoy una nota posterior sin ubicación solo se compara con pendientes sin ubicación: si el **Hecho** que cuenta ya está en el mapa, queda un pendiente repetido. El mismo comando mide cuántas veces pasa, con las reglas del caso directo: mismo tipo, N = 3 días, localidades compatibles, otra **Publicación** y hasta 3 candidatos, los más cercanos en fecha primero.
 
 - De los **21** hechos del núcleo que quedaron sin ubicación, **4** tienen al menos un **Hecho** ubicado, publicado el mismo día o antes, con el que compararse. En los 4 el correcto está entre los candidatos, y es el primero.
+- Aparte de esos 21, hay otros **13** hechos, etiquetados fuera del núcleo, de los que no se encontró ni la localidad (por ejemplo, "zona oeste de Rosario" o "Merlo"). Como nada muestra que estén afuera, también quedarían pendientes. No se cuentan acá, porque un **Hecho** del núcleo no puede ser el mismo.
 - Costaría **4 consultas** más al modelo si reconoce cada uno, y **11** como máximo.
 - Evitaría unos **2 pendientes** repetidos, no 4: tres de esas notas cuentan el mismo **Hecho** y nombran el mismo barrio, así que hoy el caso directo ya puede unirlas entre sí.
 

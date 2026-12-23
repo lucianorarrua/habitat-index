@@ -71,7 +71,7 @@ export function unlocatedMatches(incidents: PlacedGold[], meters: number, days: 
   return inside
     .filter((incident) => !located(incident))
     .map((incident) => {
-      const apart = (other: PlacedGold) => daysBetween(incident.occurredOn, other.occurredOn);
+      const daysApart = (other: PlacedGold) => daysBetween(incident.occurredOn, other.occurredOn);
       const candidates = inside
         .filter(
           (other) =>
@@ -79,10 +79,10 @@ export function unlocatedMatches(incidents: PlacedGold[], meters: number, days: 
             other.crimeType === incident.crimeType &&
             other.publicationId !== incident.publicationId &&
             other.publishedOn <= incident.publishedOn &&
-            apart(other) <= days &&
+            daysApart(other) <= days &&
             mayShareLocality({ localityHint: incident.locality }, { localityHint: other.locality }),
         )
-        .sort((a, b) => apart(a) - apart(b));
+        .sort((a, b) => daysApart(a) - daysApart(b));
       return { incident, candidates: candidates.filter((c, i) => !candidates.slice(0, i).some((earlier) => merged(earlier, c))) };
     });
 }
