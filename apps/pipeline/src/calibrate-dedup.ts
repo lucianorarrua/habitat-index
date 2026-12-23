@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { callsFor, findsItsIncident, goldPairs, type GoldPair, type PlacedGold, unlocatedMatches, within } from "./evaluation/dedup-calibration.ts";
+import { goldPairs, type GoldPair, type PlacedGold, summarizeUnlocated, unlocatedMatches, within } from "./evaluation/dedup-calibration.ts";
 import { readGoldenIncidents } from "./evaluation/golden-set.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import {
@@ -103,22 +103,15 @@ for (const pair of missed) {
     `  missed ${pair.a.duplicateGroup}: ${Math.round(pair.meters)} m, ${pair.days} d — "${pair.a.locationText}" (${pair.a.place?.precision}) / "${pair.b.locationText}" (${pair.b.place?.precision})`,
   );
 }
-const unlocated = unlocatedMatches(placed, DEDUP_WINDOW_DAYS);
-const comparable = unlocated.filter(({ candidates }) => candidates.length > 0);
-const calls = (recognized: boolean) => comparable.reduce((sum, match) => sum + callsFor(match, UNLOCATED_CANDIDATES, recognized), 0);
-const unlocatedSummary = {
-  unlocated: unlocated.length,
-  withCandidates: comparable.length,
-  withTheirIncident: comparable.filter((match) => findsItsIncident(match, UNLOCATED_CANDIDATES)).length,
-  modelCalls: calls(true),
-  modelCallsAtMost: calls(false),
-};
+const unlocated = unlocatedMatches(placed, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS);
+// The same cap as the matching done today, where the candidates are the ones with no place.
+const unlocatedSummary = summarizeUnlocated(unlocated, UNLOCATED_CANDIDATES);
 console.log(
   `Incidents of the urban area with no place: ${unlocatedSummary.unlocated}; with a located candidate: ${unlocatedSummary.withCandidates}, ` +
     `the right one among them in ${unlocatedSummary.withTheirIncident}. ` +
     `Model calls: ${unlocatedSummary.modelCalls} if it recognizes each, ${unlocatedSummary.modelCallsAtMost} at most.`,
 );
-for (const { incident, candidates } of comparable) {
+for (const { incident, candidates } of unlocated.filter((match) => match.candidates.length > 0)) {
   console.log(`  ${incident.publicationId} (${incident.duplicateGroup}): ${candidates.map((c) => `${c.publicationId} (${c.duplicateGroup})`).join(", ")}`);
 }
 if (values.out) {

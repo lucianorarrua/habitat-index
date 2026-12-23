@@ -11,6 +11,7 @@ type GeorefAddress = {
   calle: Street | null;
   calle_cruce_1: Street | null;
   localidad_censal: { nombre: string | null } | null;
+  /** Its schema allows a known address with no point, though no recorded answer has come so. */
   ubicacion: { lat: number | null; lon: number | null } | null;
 };
 type GeorefResponse = { direcciones?: GeorefAddress[] };

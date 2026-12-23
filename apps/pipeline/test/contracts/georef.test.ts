@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { HttpClient } from "../../src/http/http-client.ts";
 import { georefGeocoder } from "../../src/incidents/index.ts";
 import { fakeHttp } from "../fake-http.ts";
 import { recorded } from "./fixtures.ts";
@@ -6,6 +7,8 @@ import { recorded } from "./fixtures.ts";
 const API = "https://apis.datos.gob.ar/georef/api/direcciones";
 const query = (direccion: string, localidad = "Santa Fe") =>
   `${API}?${new URLSearchParams({ direccion, localidad_censal: localidad, provincia: "Santa Fe", max: "1" })}`;
+
+const georefWith = (http: HttpClient) => georefGeocoder({ http, province: "Santa Fe", defaultLocality: "Santa Fe" });
 
 // Recorded from apis.datos.gob.ar/georef on 2026-12-23.
 describe("Georef contract (recorded responses)", () => {
@@ -17,7 +20,7 @@ describe("Georef contract (recorded responses)", () => {
   http.serve(query("7 de Marzo 2000"), recorded("georef-other-town.json"));
   // Without the province, Georef answers with the Sarmiento of Santo Tomé, Corrientes.
   http.serve(query("Sarmiento", "Santo Tomé"), recorded("georef-street.json"));
-  const georef = georefGeocoder({ http: http.client, province: "Santa Fe", defaultLocality: "Santa Fe" });
+  const georef = georefWith(http.client);
 
   it("places an address, asking with the Publication's locality and its text cleaned up", async () => {
     const place = await georef.locate({
@@ -68,7 +71,7 @@ describe("Georef contract (recorded responses)", () => {
     down.serve(query("Javier de la Rosa 400"), "error code: 521", 521);
 
     await expect(
-      georefGeocoder({ http: down.client, province: "Santa Fe", defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      georefWith(down.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).rejects.toThrow(/521/);
   });
 
@@ -80,7 +83,7 @@ describe("Georef contract (recorded responses)", () => {
     busy.serve(query("Javier de la Rosa 400"), "{}", status);
 
     await expect(
-      georefGeocoder({ http: busy.client, province: "Santa Fe", defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      georefWith(busy.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).rejects.toThrow(String(status));
   });
 
@@ -89,7 +92,7 @@ describe("Georef contract (recorded responses)", () => {
     strict.serve(query("Javier de la Rosa 400"), JSON.stringify({ errores: [{ mensaje: "Parámetro inválido" }] }), 400);
 
     expect(
-      await georefGeocoder({ http: strict.client, province: "Santa Fe", defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      await georefWith(strict.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).toBeNull();
   });
 });

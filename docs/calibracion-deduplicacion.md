@@ -41,12 +41,13 @@ Cuando la nota da solo el nombre de una calle, Georef devuelve un tramo cualquie
 
 ## El caso inverso
 
-Hoy una nota posterior sin ubicación crea un **Hecho** pendiente nuevo, aunque el **Hecho** que cuenta ya esté en el mapa. El mismo comando mide cuántas veces pasa, con las reglas del caso directo: mismo tipo, N = 3 días, localidades compatibles, otra **Publicación** y hasta 3 candidatos, los más cercanos en fecha primero.
+Hoy una nota posterior sin ubicación solo se compara con pendientes sin ubicación: si el **Hecho** que cuenta ya está en el mapa, queda un pendiente repetido. El mismo comando mide cuántas veces pasa, con las reglas del caso directo: mismo tipo, N = 3 días, localidades compatibles, otra **Publicación** y hasta 3 candidatos, los más cercanos en fecha primero.
 
 - De los **21** hechos del núcleo que quedaron sin ubicación, **4** tienen al menos un **Hecho** ubicado, publicado el mismo día o antes, con el que compararse. En los 4 el correcto está entre los candidatos, y es el primero.
-- Costaría **4 consultas** más al modelo si reconoce cada uno, y **8** como máximo.
+- Costaría **4 consultas** más al modelo si reconoce cada uno, y **11** como máximo.
+- Evitaría unos **2 pendientes** repetidos, no 4: tres de esas notas cuentan el mismo **Hecho** y nombran el mismo barrio, así que hoy el caso directo ya puede unirlas entre sí.
 
-**Recomendación: implementarlo**, en una issue aparte y con las reglas del caso directo: decide siempre el modelo, solo "el mismo" fusiona y una duda no marca posible duplicado. Evita pendientes repetidos a cambio de unas pocas consultas al modelo más barato.
+**Recomendación: implementarlo**, en una issue aparte y con las reglas del caso directo: decide siempre el modelo, solo "el mismo" fusiona y una duda no marca posible duplicado. Evita pendientes repetidos, y suma esas **Publicaciones** al **Hecho** que está en el mapa, a cambio de unas pocas consultas al modelo más barato.
 
 Límites de la medición: son 4 notas de solo 2 **Hechos** reales. Se hizo sobre las etiquetas a mano de publicaciones reales, no sobre lo que extrae el LLM (no había `ANTHROPIC_API_KEY`), y el conjunto es una muestra: con todas las publicaciones de cada día habrá más candidatos por **Hecho**, siempre con el tope de 3 consultas. Las etiquetas no dicen la hora, así que un candidato del mismo día pudo haber llegado después. Conviene repetirla con **Hechos** extraídos cuando haya volumen.
 
