@@ -58,7 +58,7 @@ const isMainTown = ({ nombre, departamento, provincia }: GeorefTown) =>
  * Georef (datos.gob.ar), the main geocoder (docs/adr/0002): it normalizes Argentine addresses and
  * intersections against official street data. It is always given the locality and
  * the province, so it does not mistake a street of one town for its namesake in the next, nor the town for
- * its namesake in another province. Only when the locality is surely a town of another province is the
+ * its namesake in another province. Only when the locality looks like a town of another province alone is the
  * street looked up there (see `townElsewhere`), so that the Incident is seen to lie outside the urban area.
  * A neighborhood or a bare locality is not its job, nor a query it rejects: it answers `null`, and the
  * fallback tries.
@@ -73,11 +73,12 @@ export function georefGeocoder({ http, province, defaultLocality, baseUrl = API 
   }
 
   /**
-   * The id of the town of another province that `locality` names, or `null` when that is not certain, since
+   * The id of the town of another province that `locality` names, or `null` when there is any sign it may not be, since
    * an Incident placed there is dismissed with no review. Nothing in the province may have a similar name
    * (Georef's search forgives typos and missing words), and exactly one main town elsewhere must have that
    * very name. Not finding it in the province is not enough: Georef does not list a city's districts, so
-   * "Alto Verde", of Santa Fe, only shows up as small towns of Mendoza and Tucumán.
+   * "Alto Verde", of Santa Fe, only shows up as small towns of Mendoza and Tucumán. A district named
+   * exactly as a main town elsewhere still gets through: an accepted limit (docs/adr/0002).
    */
   async function findTownElsewhere(locality: string): Promise<string | null> {
     const inProvince = await ask("asentamientos", { nombre: locality, provincia: province, max: "1" });
