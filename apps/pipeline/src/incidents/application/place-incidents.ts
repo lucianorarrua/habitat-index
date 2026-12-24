@@ -24,6 +24,7 @@ import {
   sharesNamedArea,
   SURE_DUPLICATE_METERS,
   typesOfSameCrime,
+  UNDATED_PAST_DAYS,
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository } from "../domain/ports.ts";
@@ -127,8 +128,8 @@ export type Recomparison = {
  * possible duplicates, so a matching town alone never takes a confirmed Incident off the map. Those that name a place in
  * common go first here too.
  *
- * An unknown date says only that the crime happened by the day of the note that recalls it, maybe years before. So one that
- * matched none so far is also compared with those of the same type that happened up to that day, and with others of unknown
+ * An unknown date says only that the crime happened well before the note that recalls it, maybe years. So one that
+ * matched none so far is also compared with those of the same type that happened at least `UNDATED_PAST_DAYS` before that note, and with others of unknown
  * date, by place alone (see `mayRecall`). A dated one looks, the other way round, for those that recall it, and takes
  * in every one. The search goes on after each join, so that the order they arrive in matters no more than its cap makes it:
  * `RECALL_CANDIDATES` questions for each report, first about those at the same door, then those that name a place in common,
@@ -159,7 +160,7 @@ export const deduplicateIncidents =
         const isSameDoor = distanceMeters !== null && distanceMeters <= SURE_DUPLICATE_METERS && isPrecise(incident.geocodedPrecision) && isPrecise(candidate.geocodedPrecision);
         return isSameDoor ? 0 : namePlaceInCommon(incident, candidate) ? 1 : 2;
       };
-      return (await repo.recallCandidates(incident))
+      return (await repo.recallCandidates(incident, UNDATED_PAST_DAYS))
         .filter(({ incident: candidate, distanceMeters }) => mayFollowUp(incident, candidate) && mayRecall(cities, incident, candidate, distanceMeters))
         // The sort is stable: each rank stays nearest first.
         .sort((a, b) => rank(a.incident, a.distanceMeters) - rank(b.incident, b.distanceMeters));

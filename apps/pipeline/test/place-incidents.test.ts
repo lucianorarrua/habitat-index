@@ -375,6 +375,32 @@ describe("an Incident whose date is unknown and one that happened long before", 
     expect(llm.seen.judge).toEqual([]);
   });
 
+  describe("a crime of the weeks before the note is not the one it recalls", () => {
+    const recent = () => publish("crimen", "Mataron a un hombre.", "2026-11-17");
+    const APART = [
+      ["Un homicidio", "confirmed", null, "2026-11-17", null, 1],
+      ["Un homicidio pasado", "pending_review", "unknown_date", "2026-12-01", null, 1],
+    ];
+
+    it.each(["first", "last"])("so they are not compared, when the note comes %s", async (order) => {
+      llm.judgeSays("same");
+      const arrivals = order === "first" ? [recalled, recent] : [recent, recalled];
+      for (const arrive of arrivals) await settle([await arrive()]);
+
+      expect(await summary()).toEqual(APART);
+      expect(llm.seen.judge).toEqual([]);
+    });
+
+    it.each(["first", "last"])("nor through a later note that recalls the same, when the earlier note comes %s", async (order) => {
+      llm.judgeSays("same");
+      const later = () => publish("otro-recuerdo", "Otro aniversario del crimen.", "2027-02-01");
+      const notes = order === "first" ? [recalled, later] : [later, recalled];
+      for (const arrive of [...notes, recent]) await settle([await arrive()]);
+
+      expect(await summary()).toEqual([APART[0], ["Un homicidio pasado", "pending_review", "unknown_date", "2026-12-01", null, 2]]);
+    });
+  });
+
   it.each(["dated first", "dated between", "dated last"])("two notes that recall it months apart end in it, %s", async (order) => {
     llm.judgeSays("same");
     const other = () => publish("otro-recuerdo", "Otro aniversario del crimen.", "2026-08-01");

@@ -4,30 +4,40 @@ Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando
 
 ## Hechos sin fecha conocida
 
-Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) guarda como provisoria la fecha de la **Publicación**: el crimen ocurrió ese día o cualquiera anterior. Primero se compara como los demás, a **N = 3 días** o menos de la nota. Si no coincide con ninguno, se lo busca **sin límite hacia atrás** entre los del mismo **Tipo de delito** ocurridos hasta el día de la nota, y entre los otros sin fecha conocida:
+Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) guarda como provisoria la fecha de la **Publicación**. El crimen ocurrió bastante antes: a uno del último mes, más o menos, el extractor le pone una fecha aproximada, no desconocida. Primero se compara como los demás, a **N = 3 días** o menos de la nota. Si no coincide con ninguno, se lo busca **sin límite hacia atrás** entre los del mismo **Tipo de delito** ocurridos **30 días** o más antes de la nota (`UNDATED_PAST_DAYS`), y entre los otros sin fecha conocida:
 
 - a menos de **X = 1000 m**; o
 - cuando la distancia no dice nada (alguno está ubicado solo en la calle, las dos notas nombran el barrio en el que se ubicó a uno, o alguno no tiene ubicación), si las notas no nombran localidades distintas y nombran una calle, un barrio o un lugar en común.
 
-Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es del mismo día o posterior, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada no cambia qué se une ni con qué fecha queda, salvo por el tope y por el primer límite de abajo.
+Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es de 30 días después o más, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada no cambia qué se une ni con qué fecha queda, salvo por el tope y por el primer límite de abajo.
 
 Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM y solo "el mismo" une, y queda la fecha conocida. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
 
+Los 30 días evitan unir dos crímenes distintos del mismo lugar cuando una nota cuenta uno reciente y recuerda otro viejo ("esta semana le robaron tres veces; años atrás ya le habían robado"). Si se unen dos **Hechos** sin fecha, queda como provisoria la de la nota más vieja, para que un crimen cercano a ella tampoco entre a través de la otra.
+
 ### Prueba con casos reales
 
-El 2026-12-24, sobre una copia de la base local (540 **Hechos**, 30 pendientes por fecha desconocida), `reprocess` hizo 19 consultas nuevas a `claude-code/claude-sonnet-5-6@dedup-v5`, y otras 3 fueron controles que la búsqueda no compara porque salen de una misma nota. No se volvieron a ubicar los **Hechos**.
+El 2026-12-24, sobre una copia de la base local (540 **Hechos**, 30 pendientes por fecha desconocida), se consultaron 22 pares a `claude-code/claude-sonnet-5-6@dedup-v5`, antes de que existiera el mínimo de 30 días. Tres eran controles que la búsqueda no compara porque salen de una misma nota. No se volvieron a ubicar los **Hechos**.
 
-| Respuesta | Pares | Qué eran, leyendo las notas |
+| Respuesta | Pares | Qué eran, leyendo las notas completas |
 |---|---|---|
-| el mismo | 8 | 8 correctos, entre ellos un homicidio de 2020 y otro de 2022 recordados por sus juicios |
+| el mismo | 8 | **7 correctos y 1 equivocado**: unió el robo a una heladería de "años atrás" con uno de esa misma semana, en la misma dirección |
 | distintos | 12 | ninguno se unió; incluye dos robos en una misma cochera y daños de distintos años a las mismas letras corpóreas |
 | duda | 2 | quedaron separados, sin sacar a nadie del mapa |
+
+El juez se equivocó porque solo ve título, tipo, fecha y lugar, y el título ("Robo anterior de caños...") servía para los dos. Por eso se agregaron los 30 días: ese par ya no se le pregunta. Con esa regla, `reprocess` une 7 pares, todos correctos según las notas:
+
+- un homicidio de 2020 y otro de 2022, recordados por sus juicios;
+- un geriátrico clandestino, un robo de fentanilo y daños en una plaza, con entre 56 días y 15 meses entre el **Hecho** y la nota;
+- dos pares de notas sin fecha: una usurpación y unos puntos de venta de drogas. En el de la usurpación el juez dudó en una corrida y dijo "el mismo" en otra: la misma pregunta puede tener otra respuesta.
 
 Una segunda corrida no encontró nada más. Es una muestra chica, de una base con poca historia: conviene repetirla después de la **Carga histórica**.
 
 ### Límites conocidos
 
 - Un **Hecho** sin fecha ni ubicación cuya nota no nombra ningún lugar en común con la otra no se compara fuera de los **N = 3 días**. Puede unirse a través de otra nota de esos días que sí tenga lugar, pero solo si llega antes que ella.
+- Un **Hecho** con fecha de entre 4 y 30 días antes de la nota no se compara, aunque sea el mismo. Tampoco uno de los **N = 3 días** cercanos que no sea candidato por las reglas comunes: los puntos de venta de drogas de Pompeya quedan separados del mismo **Hecho** cargado con la fecha del derribo.
+- Dentro de los **N = 3 días** sí se compara con las reglas comunes, así que ahí el juez todavía puede confundir un crimen viejo con uno de esos días.
 - Solo se busca entre los del mismo **Tipo de delito**, no entre tipos que pueden ser el mismo caso.
 - Si hay más de 3 candidatos y el correcto no está entre los primeros, queda pendiente para una revisión humana.
 

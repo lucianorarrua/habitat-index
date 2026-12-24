@@ -215,13 +215,13 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       return rows.map(toDedupIncident);
     },
 
-    async recallCandidates(incident) {
+    async recallCandidates(incident, undatedPastDays) {
       const distance = incident.location ? distanceTo(incident.location) : sql<null>`NULL::float8`;
       const isUndated = sql`(${incidents.reviewReason} IS NOT DISTINCT FROM 'unknown_date')`;
-      // Two unknown dates may be any one day; a known one must not come after the note that recalls the other.
+      // Two unknown dates may be any one day; a known one must come long enough before the note that recalls the other.
       const mayCoincide = hasUnknownDate(incident)
-        ? sql`(${isUndated} OR ${incidents.occurredOn} <= ${incident.occurredOn}::date)`
-        : sql`(${isUndated} AND ${incidents.occurredOn} >= ${incident.occurredOn}::date)`;
+        ? sql`(${isUndated} OR ${incidents.occurredOn} <= ${incident.occurredOn}::date - ${undatedPastDays}::int)`
+        : sql`(${isUndated} AND ${incidents.occurredOn} >= ${incident.occurredOn}::date + ${undatedPastDays}::int)`;
       const rows = await db
         .select({ row: incidents, distanceMeters: distance })
         .from(incidents)
