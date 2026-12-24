@@ -12,7 +12,7 @@ import { CENSUS_SOURCE } from "@habitat/shared";
 import { parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
-import { type CensusRow, DATASET_URL, downloadRadios, RADIOS_FILE, tractsTouching } from "./census-dataset.ts";
+import { type CensusRow, DATASET_URL, downloadTracts, TRACTS_DATASET_FILE, tractsTouching } from "./census-dataset.ts";
 
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 const TRACTS_FILE = new URL("../src/urban-areas/infrastructure/gran-santa-fe-census-2022.json", import.meta.url);
@@ -23,7 +23,7 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.from(await response.arrayBuffer());
 }
 
-const { file, version, sha256 } = await downloadRadios(download);
+const { file, version, sha256 } = await downloadTracts(download);
 const rows = (await parquetReadObjects({
   // A copy with its own ArrayBuffer, which is what the reader takes.
   file: new Uint8Array(file).buffer,
@@ -33,7 +33,7 @@ const rows = (await parquetReadObjects({
 const tracts = tractsTouching(rows, GRAN_SANTA_FE.polygon);
 
 const source = {
-  url: `${DATASET_URL}/${RADIOS_FILE}`,
+  url: `${DATASET_URL}/${TRACTS_DATASET_FILE}`,
   name: CENSUS_SOURCE.name,
   attribution: CENSUS_SOURCE.attribution,
   version,

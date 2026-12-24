@@ -4,7 +4,7 @@ import { type Geom, intersection } from "polyclip-ts";
 import type { CensusTract, MultiPolygon } from "../src/urban-areas/index.ts";
 
 export const DATASET_URL = "https://data.source.coop/nlebovits/censo-argentino/2022";
-export const RADIOS_FILE = "radios.parquet";
+export const TRACTS_DATASET_FILE = "radios.parquet";
 
 export type Download = (url: string) => Promise<Buffer>;
 
@@ -18,15 +18,15 @@ export type CensusRow = {
 type Versions = { current_version: string; versions: { version: string; assets: Record<string, { sha256: string }> }[] };
 
 /** Downloads the current version of the tracts file and checks it against the sha256 the dataset publishes for it. */
-export async function downloadRadios(download: Download): Promise<{ file: Buffer; version: string; sha256: string }> {
+export async function downloadTracts(download: Download): Promise<{ file: Buffer; version: string; sha256: string }> {
   const { current_version: version, versions } = JSON.parse((await download(`${DATASET_URL}/versions.json`)).toString("utf8")) as Versions;
-  const published = versions.find((entry) => entry.version === version)?.assets[RADIOS_FILE]?.sha256;
-  if (!published) throw new Error(`The dataset publishes no sha256 of ${RADIOS_FILE} for its current version, ${version}`);
+  const published = versions.find((entry) => entry.version === version)?.assets[TRACTS_DATASET_FILE]?.sha256;
+  if (!published) throw new Error(`The dataset publishes no sha256 of ${TRACTS_DATASET_FILE} for its current version, ${version}`);
 
-  const file = await download(`${DATASET_URL}/${RADIOS_FILE}`);
+  const file = await download(`${DATASET_URL}/${TRACTS_DATASET_FILE}`);
   const sha256 = createHash("sha256").update(file).digest("hex");
   if (sha256 !== published) {
-    throw new Error(`The sha256 of the downloaded ${RADIOS_FILE} is ${sha256}, but version ${version} publishes ${published}`);
+    throw new Error(`The sha256 of the downloaded ${TRACTS_DATASET_FILE} is ${sha256}, but version ${version} publishes ${published}`);
   }
   return { file, version, sha256 };
 }

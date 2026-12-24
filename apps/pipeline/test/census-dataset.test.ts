@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { type CensusRow, downloadRadios, tractsTouching } from "../scripts/census-dataset.ts";
+import { type CensusRow, downloadTracts, tractsTouching } from "../scripts/census-dataset.ts";
 import type { MultiPolygon } from "../src/urban-areas/index.ts";
 
 const VERSIONS_URL = "https://data.source.coop/nlebovits/censo-argentino/2022/versions.json";
@@ -24,13 +24,13 @@ describe("download the census tracts file", () => {
   it("returns the file with its version and sha256 when it is the published one", async () => {
     const sha256 = createHash("sha256").update("the parquet").digest("hex");
 
-    const radios = await downloadRadios(dataset("the parquet", sha256));
+    const radios = await downloadTracts(dataset("the parquet", sha256));
 
     expect(radios).toEqual({ file: Buffer.from("the parquet"), version: "1.3.1", sha256 });
   });
 
   it("rejects a file whose sha256 is not the one its version publishes", async () => {
-    await expect(downloadRadios(dataset("something else", "a".repeat(64)))).rejects.toThrow(/sha256.*1\.3\.1/);
+    await expect(downloadTracts(dataset("something else", "a".repeat(64)))).rejects.toThrow(/sha256.*1\.3\.1/);
   });
 });
 
