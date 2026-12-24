@@ -233,10 +233,10 @@ describe("reprocessing the Incidents already stored", () => {
 
   describe("when one recalls a crime with no date", () => {
     beforeEach(() => {
-      const robbery = { crimeType: "hurto", neighborhood: null, locationPrecision: "address" } as const;
-      llm.script("hurto uno", { incidents: [{ ...robbery, title: "Uno", locationText: "Moreno 3600" }] });
-      llm.script("hurto dos", { incidents: [{ ...robbery, title: "Dos", locationText: "Moreno 3100" }] });
-      llm.script("recuerdan", { incidents: [{ ...robbery, title: "Pasado", locationText: "Peñaloza 9999", daysBeforePublication: null, undatedPast: true }] });
+      const theft = { crimeType: "hurto", neighborhood: null, locationPrecision: "address" } as const;
+      llm.script("hurto uno", { incidents: [{ ...theft, title: "Uno", locationText: "Moreno 3600" }] });
+      llm.script("hurto dos", { incidents: [{ ...theft, title: "Dos", locationText: "Moreno 3100" }] });
+      llm.script("recuerdan", { incidents: [{ ...theft, title: "Pasado", locationText: "Peñaloza 9999", daysBeforePublication: null, undatedPast: true }] });
       georef.knows("Moreno 3600", PLACES.downtownSantaFe);
       georef.knows("Moreno 3100", CLOSE);
       // A wrong point kept it from being compared: today's geocoder puts it by the others.

@@ -253,17 +253,17 @@ export const mayAskAnyJudgeUnlocated = (incoming: DedupIncident, candidate: Dedu
   candidate.location === null && incoming.crimeType === candidate.crimeType && mayShareLocality([], incoming, candidate);
 
 /**
- * How many Incidents out of the date window one is compared with when either date is unknown: any crime of the past may be
+ * How many more Incidents one is compared with, whatever their dates, when either date is unknown: any crime of the past may be
  * the one a note recalls, so with no cap the model calls would grow with the history.
  */
-export const RECALLED_CANDIDATES = 3;
+export const RECALL_CANDIDATES = 3;
 
 /**
  * Whether two Incidents of the same type, at least one with an unknown date, may be one crime by where they
  * happened, whatever their dates: within `DEDUP_RADIUS_METERS` or, when no distance is known (see `knownDistance`; `null`
  * when either has no place), if their towns do not differ and both notes name a place in common.
  */
-export function mayBeRecalled(cities: City[], a: DedupIncident, b: DedupIncident, distanceMeters: number | null): boolean {
+export function mayRecall(cities: City[], a: DedupIncident, b: DedupIncident, distanceMeters: number | null): boolean {
   if (a.crimeType !== b.crimeType || !(hasUnknownDate(a) || hasUnknownDate(b))) return false;
   if (distanceMeters !== null && distanceMeters <= DEDUP_RADIUS_METERS) return true;
   return knownDistance(a, b, distanceMeters) === null && mayShareLocality(cities, a, b) && namePlaceInCommon(a, b);

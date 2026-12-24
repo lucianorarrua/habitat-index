@@ -9,9 +9,9 @@ Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`)
 - a menos de **X = 1000 m**; o
 - cuando la distancia no dice nada (alguno está ubicado solo en la calle, las dos notas nombran el barrio en el que se ubicó a uno, o alguno no tiene ubicación), si las notas no nombran localidades distintas y nombran una calle, un barrio o un lugar en común.
 
-Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es del mismo día o posterior, y absorbe a todos los que el modelo reconozca. Así el orden de llegada no cambia qué se une ni con qué fecha queda, salvo por el tope.
+Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es del mismo día o posterior, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada no cambia qué se une ni con qué fecha queda, salvo por el tope y por el primer límite de abajo.
 
-Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALLED_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM y solo "el mismo" une, y queda la fecha conocida. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM y solo "el mismo" une, y queda la fecha conocida. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
 
 ### Prueba con casos reales
 
@@ -27,7 +27,7 @@ Una segunda corrida no encontró nada más. Es una muestra chica, de una base co
 
 ### Límites conocidos
 
-- Un **Hecho** sin fecha ni ubicación cuya nota no nombra ningún lugar en común con la otra no se compara fuera de los **N = 3 días**.
+- Un **Hecho** sin fecha ni ubicación cuya nota no nombra ningún lugar en común con la otra no se compara fuera de los **N = 3 días**. Puede unirse a través de otra nota de esos días que sí tenga lugar, pero solo si llega antes que ella.
 - Solo se busca entre los del mismo **Tipo de delito**, no entre tipos que pueden ser el mismo caso.
 - Si hay más de 3 candidatos y el correcto no está entre los primeros, queda pendiente para una revisión humana.
 

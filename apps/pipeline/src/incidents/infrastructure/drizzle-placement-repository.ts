@@ -36,6 +36,11 @@ export const toDedupIncident = (row: Row): DedupIncident => ({
 
 const tuple = (point: Point | null): [number, number] | null => (point ? [point.longitude, point.latitude] : null);
 
+const geography = ({ longitude, latitude }: Point) => sql`ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography`;
+
+/** How far each Incident lies from the point, in meters: null for one with no place. */
+const distanceTo = (point: Point) => sql<number | null>`ST_Distance(${incidents.location}::geography, ${geography(point)})`;
+
 /** The provenance with the geocoder that placed the Incident, or unchanged when none did. */
 const withGeocoder = (geocoder: string | null) =>
   geocoder ? sql`${incidents.provenance} || ${JSON.stringify({ geocoder })}::jsonb` : incidents.provenance;
@@ -138,8 +143,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
 
     async candidates(incident, radiusMeters, windowDays) {
       if (!incident.location) return [];
-      const point = sql`ST_SetSRID(ST_MakePoint(${incident.location.longitude}, ${incident.location.latitude}), 4326)::geography`;
-      const distance = sql<number>`ST_Distance(${incidents.location}::geography, ${point})`;
+      const distance = distanceTo(incident.location);
       const rows = await db
         .select({ row: incidents, distanceMeters: distance })
         .from(incidents)
@@ -149,7 +153,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.crimeType} = ${incident.crimeType}
             AND ${incidents.location} IS NOT NULL
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
-            AND ST_DWithin(${incidents.location}::geography, ${point}, ${radiusMeters})
+            AND ST_DWithin(${incidents.location}::geography, ${geography(incident.location)}, ${radiusMeters})
             AND ${isComparableWith(incident.id)}`,
         )
         .orderBy(distance, incidents.id);
@@ -158,7 +162,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
 
     async placedCandidates(incident, types, windowDays) {
       if (!incident.location) return [];
-      const distance = sql<number>`ST_Distance(${incidents.location}::geography, ST_SetSRID(ST_MakePoint(${incident.location.longitude}, ${incident.location.latitude}), 4326)::geography)`;
+      const distance = distanceTo(incident.location);
       const rows = await db
         .select({ row: incidents, distanceMeters: distance })
         .from(incidents)
@@ -211,11 +215,8 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       return rows.map(toDedupIncident);
     },
 
-    async recalledCandidates(incident) {
-      const point = tuple(incident.location);
-      const distance = point
-        ? sql<number | null>`ST_Distance(${incidents.location}::geography, ST_SetSRID(ST_MakePoint(${point[0]}, ${point[1]}), 4326)::geography)`
-        : sql<number | null>`NULL::float8`;
+    async recallCandidates(incident) {
+      const distance = incident.location ? distanceTo(incident.location) : sql<null>`NULL::float8`;
       const isUndated = sql`(${incidents.reviewReason} IS NOT DISTINCT FROM 'unknown_date')`;
       // Two unknown dates may be any one day; a known one must not come after the note that recalls the other.
       const mayCoincide = hasUnknownDate(incident)

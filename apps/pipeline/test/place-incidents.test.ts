@@ -439,6 +439,45 @@ describe("an Incident whose date is unknown and one that happened long before", 
     expect(llm.seen.judge).toEqual([]);
   });
 
+  describe("when a third one brings them together", () => {
+    const permutations = (names: string[]): string[][] =>
+      names.length < 2 ? [names] : names.flatMap((name) => permutations(names.filter((other) => other !== name)).map((rest) => [name, ...rest]));
+
+    // Only here do the two notes meet: one with no place is compared with a placed one only when they name a place in common.
+    it.each([["crime", "vague", "placed"], ["vague", "crime", "placed"], ["vague", "placed", "crime"]])("two notes that recall it, one with no place: %s, %s, %s", async (...order) => {
+      llm.script("vaga", { incidents: [{ ...RECALLED, title: "Sin lugar", locationText: "una vivienda" }] });
+      llm.judgeSays("same");
+      const arrive = { crime: dated, vague: () => publish("vaga", "Una nota vaga.", "2026-12-02"), placed: recalled };
+      for (const name of order) await settle([await arrive[name as keyof typeof arrive]()]);
+
+      expect(await summary()).toEqual([["Un homicidio", "confirmed", null, "2024-03-05", null, 3]].map((row) => [expect.any(String), ...row.slice(1)]));
+    });
+
+    it.each(permutations(["wounded", "death", "recalled"]))("a wounded person who died, recalled years later: %s, %s, %s", async (...order) => {
+      llm.script("balearon", { incidents: [{ ...DATED, crimeType: "herido_arma_fuego", title: "Un herido" }] });
+      llm.judgeSays("same");
+      const arrive = { wounded: () => publish("herido", "Balearon a un hombre.", "2024-03-04"), death: dated, recalled };
+      for (const name of order) await settle([await arrive[name as keyof typeof arrive]()]);
+
+      expect((await summary()).map(([, status, , , , notes]) => [status, notes])).toEqual([["confirmed", 3]]);
+    });
+  });
+
+  it("asks about one at the same address before others put at the same point only for their neighborhood", async () => {
+    for (const [i, name] of ["uno", "dos", "tres"].entries()) {
+      llm.script(`caso ${name}`, { incidents: [{ ...DATED, title: name, locationText: `Zona ${name}`, locationPrecision: "neighborhood" }] });
+      georef.knows(`Zona ${name}`, PLACES.downtownSantaFe, "neighborhood");
+      await settle([await publish(name, `El caso ${name}.`, `202${i}-03-05`)]);
+    }
+    await settle([await dated()]);
+    llm.judgeSays("different");
+
+    await settle([await recalled()]);
+
+    expect(llm.seen.judge[0]).toEqual(["Un homicidio", "Un homicidio pasado"]);
+    expect(llm.seen.judge).toHaveLength(3);
+  });
+
   it("placed kilometers away on its street, is compared with no distance when the notes name the street", async () => {
     llm.script("aniversario", { incidents: [{ ...RECALLED, crimeType: "otro", locationText: "José Gollán al 10.100" }] });
     llm.script("mataron", { incidents: [{ ...DATED, crimeType: "otro", locationText: "calle Gollán al 10.100" }] });

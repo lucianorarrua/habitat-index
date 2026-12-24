@@ -87,7 +87,7 @@ export interface PlacementRepository {
    * before. Nearest first, those with no known distance (either has no place) last, then the closest in date. It leaves out
    * those with an unknown date and an open doubt about duplicates, and those that share a Publication with it.
    */
-  recalledCandidates(incident: DedupIncident): Promise<{ incident: DedupIncident; distanceMeters: number | null }[]>;
+  recallCandidates(incident: DedupIncident): Promise<{ incident: DedupIncident; distanceMeters: number | null }[]>;
   /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
   markDeduplicated(id: string): Promise<void>;
 }

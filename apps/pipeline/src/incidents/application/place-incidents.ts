@@ -1,3 +1,4 @@
+import { isPrecise } from "@habitat/shared";
 import type { City } from "../domain/locality.ts";
 import {
   DEDUP_RADIUS_METERS,
@@ -11,15 +12,15 @@ import {
   LOOSE_CANDIDATES,
   mayAskAnyJudge,
   mayAskAnyJudgeUnlocated,
-  mayBeRecalled,
   mayBeSameCrime,
   mayBeSameUnlocated,
   mayFollowUp,
+  mayRecall,
   merge,
   namePlaceInCommon,
   type PlaceQuery,
   placementOf,
-  RECALLED_CANDIDATES,
+  RECALL_CANDIDATES,
   sharesNamedArea,
   SURE_DUPLICATE_METERS,
   typesOfSameCrime,
@@ -126,11 +127,12 @@ export type Recomparison = {
  * possible duplicates, so a matching town alone never takes a confirmed Incident off the map. Those that name a place in
  * common go first here too.
  *
- * An unknown date says only that the crime happened by the day of the note that recalls it, maybe years before. So one that matched none so far is also
- * compared with those of the same type that happened up to that day, and with others of unknown date, by place alone (see
- * `mayBeRecalled`). A report that dates a crime looks, the other way round, for the ones of unknown date that recall it, and takes in
- * every one of them, so the order they arrive in does not matter. Each asks about up to `RECALLED_CANDIDATES`: those at
- * the same door first, then those that name a place in common, then the nearest. Here too only a "same" has any effect.
+ * An unknown date says only that the crime happened by the day of the note that recalls it, maybe years before. So one that
+ * matched none so far is also compared with those of the same type that happened up to that day, and with others of unknown
+ * date, by place alone (see `mayRecall`). A dated one looks, the other way round, for those that recall it, and takes
+ * in every one. The search goes on after each join, so that the order they arrive in matters no more than its cap makes it:
+ * `RECALL_CANDIDATES` questions for each report, first about those at the same door, then those that name a place in common,
+ * then the nearest. Here too only a "same" has any effect.
  *
  * A judge that was not measured (see `isMeasuredJudge`) is not asked about the pairs that only the words of the notes
  * tell apart: see `mayAskAnyJudge` and `mayAskAnyJudgeUnlocated`. Nor is it about an unknown date out of the window. Nor, once a nearer one left a doubt, about any with no known distance.
@@ -150,13 +152,15 @@ export const deduplicateIncidents =
       return !answer || isCallFailure(answer) ? ("unsure" as const) : answer.verdict;
     }
 
-    /** The Incidents out of the window that may be `incident`, one of the two dates being unknown, in the order to ask about them. */
-    async function recalledCandidates(incident: DedupIncident) {
+    /** The Incidents that may be `incident` when either date is unknown, in the order to ask about them. */
+    async function rankedRecalls(incident: DedupIncident) {
       // At the same door, then naming a place in common, then the rest.
-      const rank = (candidate: DedupIncident, distanceMeters: number | null) =>
-        distanceMeters !== null && distanceMeters <= SURE_DUPLICATE_METERS ? 0 : namePlaceInCommon(incident, candidate) ? 1 : 2;
-      return (await repo.recalledCandidates(incident))
-        .filter(({ incident: candidate, distanceMeters }) => mayFollowUp(incident, candidate) && mayBeRecalled(cities, incident, candidate, distanceMeters))
+      const rank = (candidate: DedupIncident, distanceMeters: number | null) => {
+        const isSameDoor = distanceMeters !== null && distanceMeters <= SURE_DUPLICATE_METERS && isPrecise(incident.geocodedPrecision) && isPrecise(candidate.geocodedPrecision);
+        return isSameDoor ? 0 : namePlaceInCommon(incident, candidate) ? 1 : 2;
+      };
+      return (await repo.recallCandidates(incident))
+        .filter(({ incident: candidate, distanceMeters }) => mayFollowUp(incident, candidate) && mayRecall(cities, incident, candidate, distanceMeters))
         // The sort is stable: each rank stays nearest first.
         .sort((a, b) => rank(a.incident, a.distanceMeters) - rank(b.incident, b.distanceMeters));
     }
@@ -169,6 +173,27 @@ export const deduplicateIncidents =
       return { ...target, ...merged };
     }
 
+    /**
+     * Joins `incident` with those that may be the same crime when either date is unknown, and tells what it ends as. One with
+     * an unknown date goes into the other. It goes on after each join, since what was joined may be compared with
+     * others, and asks up to `RECALL_CANDIDATES` questions in all, about none of the ones in `asked`.
+     */
+    async function joinRecalls(incident: DedupIncident, asked: Set<string>): Promise<DedupIncident> {
+      let current = incident;
+      let candidates = await rankedRecalls(current);
+      for (let questions = 0; questions < RECALL_CANDIDATES; questions++) {
+        const next = candidates.find(({ incident: candidate }) => !asked.has(candidate.id));
+        if (!next) break;
+        const { incident: candidate, distanceMeters } = next;
+        asked.add(candidate.id);
+        if ((await ask(candidate, current, knownDistance(candidate, current, distanceMeters))) !== "same") continue;
+        current = hasUnknownDate(current) ? await join(candidate, current) : await join(current, candidate);
+        // Read again: it now has the other's Publications too, and no two crimes of one Publication are the same.
+        candidates = await rankedRecalls(current);
+      }
+      return current;
+    }
+
     for (const incoming of await repo.undeduplicated(limit)) {
       summary.compared++;
       const byPlaceInCommon = (a: DedupIncident, b: DedupIncident) => Number(namePlaceInCommon(incoming, b)) - Number(namePlaceInCommon(incoming, a));
@@ -178,9 +203,9 @@ export const deduplicateIncidents =
         ? (await repo.candidates(incoming, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS)).filter(({ incident }) => mayFollowUp(incoming, incident))
         : [];
       const asked = new Set<string>();
-      const askAbout = (candidate: DedupIncident, distanceMeters: number | null, report = incoming) => {
+      const askAbout = (candidate: DedupIncident, distanceMeters: number | null) => {
         asked.add(candidate.id);
-        return ask(candidate, report, distanceMeters);
+        return ask(candidate, incoming, distanceMeters);
       };
       let doubtful: DedupIncident | undefined;
       const doubt = (candidate: DedupIncident) => {
@@ -233,31 +258,11 @@ export const deduplicateIncidents =
           }
         }
       }
-      const recalls = measured && incoming.dismissalReason !== "outside_urban_area";
-      if (!target && recalls && hasUnknownDate(incoming)) {
-        const recalled = (await recalledCandidates(incoming)).filter(({ incident }) => !asked.has(incident.id)).slice(0, RECALLED_CANDIDATES);
-        for (const { incident: candidate, distanceMeters } of recalled) {
-          if ((await askAbout(candidate, knownDistance(candidate, incoming, distanceMeters))) === "same") {
-            target = candidate;
-            break;
-          }
-        }
-      }
       let settled = target ? await join(target, incoming) : incoming;
-      // One that was dated before was already compared with those that may recall it.
-      if (recalls && !hasUnknownDate(incoming) && (!target || hasUnknownDate(target))) {
-        let recalling = await recalledCandidates(settled);
-        for (let questions = 0; questions < RECALLED_CANDIDATES; questions++) {
-          const next = recalling.find(({ incident }) => !asked.has(incident.id));
-          if (!next) break;
-          const { incident: candidate, distanceMeters } = next;
-          if ((await askAbout(candidate, knownDistance(candidate, settled, distanceMeters), settled)) !== "same") continue;
-          settled = await join(settled, candidate);
-          // It now has the other's Publications, and no two crimes of one Publication are the same.
-          recalling = await recalledCandidates(settled);
-        }
-      }
-      if (target) continue;
+      // A dated one that the report changed neither in type nor in place was already compared with those that may recall it.
+      const isNews = !target || hasUnknownDate(target) || settled.crimeType !== target.crimeType || settled.location !== target.location;
+      if (measured && isNews && incoming.dismissalReason !== "outside_urban_area") settled = await joinRecalls(settled, asked);
+      if (settled.id !== incoming.id) continue;
       if (doubtful && incoming.status !== "dismissed" && !recomparison) {
         await repo.markPossibleDuplicates(doubtful, settled);
         summary.possibleDuplicates++;
