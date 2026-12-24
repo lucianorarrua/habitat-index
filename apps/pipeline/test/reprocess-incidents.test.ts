@@ -255,6 +255,24 @@ describe("reprocessing the Incidents already stored", () => {
       expect(report.merged).toMatchObject([{ kept: { title: "Uno", occurredOn: "2024-03-05" }, absorbed: { title: "Pasado" } }]);
       expect(await stored()).toMatchObject([{ status: "confirmed", occurredOn: "2024-03-05" }]);
       expect(await pipeline.reprocessIncidents({ apply: true })).toMatchObject({ merged: [], settled: [] });
+      expect(llm.seen.recalls).toEqual([{ titles: ["Uno", "Pasado"], excerpts: ["a\n\nHurto uno.", "b\n\nRecuerdan un hurto."] }]);
+    });
+
+    it("reads no notes to compare two with a date, and changes nothing when the model does not answer about the recalled one", async () => {
+      await settle([await publish("a", "Hurto uno.", "2024-03-05")]);
+      await settle([await publish("b", "Recuerdan un hurto.")]);
+      await settle([await publish("c", "Hurto dos.", "2024-03-05")]);
+      expect(llm.seen.judge).toHaveLength(1);
+      expect(llm.seen.recalls).toEqual([]);
+      georef.knows("Peñaloza 9999", CLOSE);
+      const before = await stored();
+      llm.judgeFails();
+
+      await expect(pipeline.reprocessIncidents({ apply: true })).rejects.toThrow(ReprocessInterrupted);
+      expect(await stored()).toEqual(before);
+      // What it knew about the dated pair stood: only the recalled one was asked about, with the notes.
+      expect(llm.seen.judge).toHaveLength(2);
+      expect(llm.seen.recalls).toHaveLength(1);
     });
 
     it("joining it with a possible duplicate does not settle that doubt, as a confirmed report would", async () => {

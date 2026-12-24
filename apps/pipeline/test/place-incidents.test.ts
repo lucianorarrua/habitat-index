@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { connect, sql } from "@habitat/db";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
+import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeHttp, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -12,6 +14,8 @@ const fallback = fakeGeocoder("fake-photon");
 const pipeline = usePipeline({ llm: llm.stages, geocoders: [georef.geocoder, fallback.geocoder] });
 
 const { publish, settle } = scenario(pipeline);
+const { db, close } = connect(testDatabaseUrl());
+afterAll(close);
 
 beforeEach(async () => {
   llm.reset();
@@ -323,6 +327,57 @@ describe("an Incident whose date is unknown", () => {
       "Robo a mano armada": ["confirmed", null, null],
     });
     expect(llm.seen.judge).toEqual([]);
+  });
+});
+
+describe("what the model reads of the notes", () => {
+  const THEFT = { crimeType: "robo", title: "Un robo", locationText: "Moreno 3600", neighborhood: null, dateApproximate: true } as const;
+  const RECALLED = { ...THEFT, title: "Un robo pasado", dateApproximate: false, daysBeforePublication: null, undatedPast: true } as const;
+
+  beforeEach(() => {
+    llm.script("robaron", { incidents: [THEFT] });
+    llm.script("recuerdan", { incidents: [RECALLED] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+  });
+
+  it.each([
+    ["in the order they came out", ["primera", "segunda"]],
+    ["the later one first", ["segunda", "primera"]],
+  ])("is the first one published of each Incident, only when it looks for a crime recalled with no date, when they arrive %s", async (_, arrivals) => {
+    llm.judgeSays("same");
+    const days: Record<string, string> = { primera: "2024-12-01", segunda: "2024-12-02" };
+    for (const slug of arrivals) await settle([await publish(slug, `Robaron, dice la ${slug}.`, days[slug])]);
+    expect(llm.seen.judge).toHaveLength(1);
+    expect(llm.seen.recalls).toEqual([]);
+
+    await settle([await publish("recuerdo", "Recuerdan un robo.")]);
+
+    expect(llm.seen.judge).toHaveLength(2);
+    expect(llm.seen.recalls).toEqual([{ titles: ["Un robo", "Un robo pasado"], excerpts: ["primera\n\nRobaron, dice la primera.", "recuerdo\n\nRecuerdan un robo."] }]);
+  });
+
+  it("is nothing when the note has no text", async () => {
+    await settle([await publish("con-texto", "Robaron.", "2024-12-01")]);
+    const url = await publish("sin-texto", "Recuerdan un robo.");
+    await pipeline.assessPublications([url]);
+    await pipeline.geocodeIncidents();
+    await db.execute(sql`UPDATE publication SET title = NULL, content = '' WHERE url = ${url}`);
+
+    await pipeline.deduplicateIncidents();
+
+    expect(llm.seen.recalls.map(({ excerpts }) => excerpts)).toEqual([["con-texto\n\nRobaron.", null]]);
+  });
+
+  it.each([
+    ["two of unknown date", "recuerdan"],
+    ["one of unknown date and a dated one", "robaron"],
+  ])("is nothing for %s in the usual search, which asks about them once for all", async (_, first) => {
+    llm.judgeSays("different");
+    await settle([await publish("una", `Una nota: ${first}.`, "2026-12-01")]);
+    await settle([await publish("otra", "Otra nota: recuerdan.", "2026-12-02")]);
+
+    expect(llm.seen.judge).toHaveLength(1);
+    expect(llm.seen.recalls).toEqual([]);
   });
 });
 

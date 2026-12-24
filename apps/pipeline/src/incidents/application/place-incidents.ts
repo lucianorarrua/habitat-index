@@ -27,7 +27,7 @@ import {
   UNDATED_PAST_DAYS,
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
-import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository } from "../domain/ports.ts";
+import { type DuplicateJudge, type Geocoder, isCallFailure, type PairJudge, type PlacementRepository } from "../domain/ports.ts";
 import { isMeasuredJudge } from "../domain/measured-judges.ts";
 import { type Budget, recordingSpend } from "./budget.ts";
 
@@ -133,7 +133,8 @@ export type Recomparison = {
  * date, by place alone (see `mayRecall`). A dated one looks, the other way round, for those that recall it, and takes
  * in every one. The search goes on after each join, so that the order they arrive in seldom matters (docs/calibracion-deduplicacion.md lists when it does):
  * `RECALL_CANDIDATES` questions for each report, first about those at the same door, then those that name a place in common,
- * then the nearest. Here too only a "same" has any effect.
+ * then the nearest. Here too only a "same" has any effect. The model
+ * reads the notes in this search alone (see `DuplicateJudge`), and is not asked here about one it was already asked about above.
  *
  * A judge that was not measured (see `isMeasuredJudge`) is not asked about the pairs that only the words of the notes
  * tell apart: see `mayAskAnyJudge` and `mayAskAnyJudgeUnlocated`. Nor is it about an unknown date out of the window. Nor, once a nearer one left a doubt, about any with no known distance.
@@ -142,16 +143,17 @@ export const deduplicateIncidents =
   (repo: PlacementRepository, judge: DuplicateJudge, budget: Budget, cities: City[], recomparison?: Recomparison) =>
   async (limit = STAGE_BATCH): Promise<DeduplicationSummary> => {
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
-    const measured = isMeasuredJudge(judge.name);
+    const measured = isMeasuredJudge("pairs", judge.name);
 
-    async function ask(a: DedupIncident, b: DedupIncident, distanceMeters: number | null) {
-      const asked = [{ a, b, distanceMeters }];
-      const [paid] = (await judge.alreadyPaid?.(asked)) ?? [];
-      const questions = paid ? asked : await budget.affordable(asked, judge.maxCostUsd);
+    async function ask<Q>(asked: PairJudge<Q>, question: Q) {
+      const [paid] = (await asked.alreadyPaid?.([question])) ?? [];
+      const questions = paid ? [question] : await budget.affordable([question], asked.maxCostUsd);
       if (questions.length === 0) return "unsure" as const;
-      const [answer] = await recordingSpend(budget, "deduplicate", (record) => judge.judge(questions, record));
+      const [answer] = await recordingSpend(budget, "deduplicate", (record) => asked.judge(questions, record));
       return !answer || isCallFailure(answer) ? ("unsure" as const) : answer.verdict;
     }
+
+    const withNote = async (incident: DedupIncident) => ({ ...incident, excerpt: await repo.noteExcerpt(incident.id) });
 
     /** The Incidents that may be `incident` when either date is unknown, in the order to ask about them. */
     async function rankedRecalls(incident: DedupIncident) {
@@ -187,7 +189,8 @@ export const deduplicateIncidents =
         if (!next) break;
         const { incident: candidate, distanceMeters } = next;
         asked.add(candidate.id);
-        if ((await ask(candidate, current, knownDistance(candidate, current, distanceMeters))) !== "same") continue;
+        const question = { a: await withNote(candidate), b: await withNote(current), distanceMeters: knownDistance(candidate, current, distanceMeters) };
+        if ((await ask(judge.recall, question)) !== "same") continue;
         current = hasUnknownDate(current) ? await join(candidate, current) : await join(current, candidate);
         // Read again: it now has the other's Publications too, and no two crimes of one Publication are the same.
         candidates = await rankedRecalls(current);
@@ -206,7 +209,7 @@ export const deduplicateIncidents =
       const asked = new Set<string>();
       const askAbout = (candidate: DedupIncident, distanceMeters: number | null) => {
         asked.add(candidate.id);
-        return ask(candidate, incoming, distanceMeters);
+        return ask(judge, { a: candidate, b: incoming, distanceMeters });
       };
       let doubtful: DedupIncident | undefined;
       const doubt = (candidate: DedupIncident) => {
@@ -263,7 +266,7 @@ export const deduplicateIncidents =
       // A dated one that the report changed in neither type, place nor date was already compared with those that may recall it.
       const isNews =
         !target || hasUnknownDate(target) || settled.crimeType !== target.crimeType || settled.location !== target.location || settled.occurredOn !== target.occurredOn;
-      if (measured && isNews && incoming.dismissalReason !== "outside_urban_area") settled = await joinRecalls(settled, asked);
+      if (isMeasuredJudge("recall", judge.recall.name) && isNews && incoming.dismissalReason !== "outside_urban_area") settled = await joinRecalls(settled, asked);
       if (settled.id !== incoming.id) continue;
       if (doubtful && incoming.status !== "dismissed" && !recomparison) {
         await repo.markPossibleDuplicates(doubtful, settled);

@@ -414,9 +414,27 @@ export const asPossibleDuplicate = (incident: Standing): Standing => ({
 });
 
 /**
+ * How much of a note the duplicate judge reads about a crime recalled with no date, in characters. Nine in ten of the notes it would have read on 2026-12-24 fit whole, which matters
+ * because a note often recalls an old crime at its end. Two of them add some 3,500 tokens to a question at most.
+ */
+export const EXCERPT_CHARS = 6000;
+
+/** The start of a note, cut between words at `EXCERPT_CHARS`, or `null` when it has no text. */
+export function excerptOf(text: string): string | null {
+  const whole = text.trim();
+  return (whole.length <= EXCERPT_CHARS ? whole : whole.slice(0, EXCERPT_CHARS + 1).replace(/\s+\S*$/, "").slice(0, EXCERPT_CHARS)) || null;
+}
+
+/** An Incident with the start of a note that reports it, or `null` when there is none to read. */
+export type RecalledIncident = DedupIncident & { excerpt: string | null };
+
+/**
  * What a model is asked about two candidates that are not surely the same Incident: `distanceMeters` is
  * null when one of them has no place, so only the words of each report tell where it happened.
  */
 export type DuplicateQuestion = { a: DedupIncident; b: DedupIncident; distanceMeters: number | null };
+
+/** What it is asked when either date is unknown and only that brings them together (see `mayRecall`): it reads their notes too. */
+export type RecallQuestion = DuplicateQuestion & { a: RecalledIncident; b: RecalledIncident };
 
 export type DuplicateVerdict = "same" | "different" | "unsure";

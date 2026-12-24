@@ -1,24 +1,51 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_STAGE_SPECS, isMeasuredJudge, judgeFrom, unmeasuredJudgeWarning } from "../src/incidents/index.ts";
+import { DEFAULT_STAGE_SPECS, isMeasuredJudge, judgeFrom, type RecalledIncident, unmeasuredJudgeWarning } from "../src/incidents/index.ts";
+import { duplicatePrompt, recallPrompt } from "../src/incidents/infrastructure/llm/prompts.ts";
+import { TASKS } from "../src/incidents/infrastructure/llm/structured-stages.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
 import { AIRE, scenario } from "./scenario.ts";
 
+const SAMPLED = judgeFrom("claude-code:claude-sonnet-5-6");
+
 it.each([
-  ["the one of the sample", judgeFrom("claude-code:claude-sonnet-5-6").name, true],
-  ["the same model behind another provider", "anthropic/claude-sonnet-5-6@dedup-v5", false],
-  ["the same model with another prompt", "claude-code/claude-sonnet-5-6@dedup-v4", false],
-  ["the default one", judgeFrom(DEFAULT_STAGE_SPECS.judge).name, false],
-])("%s (%s) was measured: %s", (_, name, measured) => {
-  expect(isMeasuredJudge(name)).toBe(measured);
-  if (measured) expect(unmeasuredJudgeWarning(name)).toBeUndefined();
-  else expect(unmeasuredJudgeWarning(name)).toContain(name);
+  ["the one of the sample", "pairs", SAMPLED.name, true],
+  ["the one of the sample, with the notes", "recall", SAMPLED.recall.name, true],
+  ["the one of the sample, with the notes, for every pair", "pairs", SAMPLED.recall.name, false],
+  ["the one of the sample, without the notes, for a crime recalled with no date", "recall", SAMPLED.name, false],
+  ["the same model behind another provider", "pairs", "anthropic/claude-sonnet-5-6@dedup-v5", false],
+  ["the same model with another prompt", "pairs", "claude-code/claude-sonnet-5-6@dedup-v4", false],
+  ["the default one", "pairs", judgeFrom(DEFAULT_STAGE_SPECS.judge).name, false],
+  ["the default one, with the notes", "recall", judgeFrom(DEFAULT_STAGE_SPECS.judge).recall.name, false],
+] as const)("%s (for %s, %s) was measured: %s", (_, use, name, measured) => {
+  expect(isMeasuredJudge(use, name)).toBe(measured);
+});
+
+it("warns about a judge that was not measured for some use, naming it", () => {
+  expect(unmeasuredJudgeWarning(SAMPLED)).toBeUndefined();
+  const warning = unmeasuredJudgeWarning({ name: SAMPLED.name, recall: { name: "fake/unmeasured@test-v1" } });
+  expect(warning).toContain("judge fake/unmeasured@test-v1 was not measured");
+});
+
+// What was measured is the prompt as it was sent: a change of wording needs another version, and another measure.
+it.each([
+  ["dedup-v5", TASKS.deduplicate.system, duplicatePrompt, "3bdc5f4b04f49fa2"],
+  ["dedup-v7", TASKS.recall.system, recallPrompt, "159c579b97d5a640"],
+] as const)("the prompt %s is the one that was measured", (_, system, promptOf, hash) => {
+  const incident = {
+    ...{ id: "a", crimeType: "robo", occurredOn: "2026-12-01", occurredOnApproximate: true, locationText: "Moreno 3600", neighborhood: null, localityHint: "Santa Fe" },
+    ...{ locationPrecision: "address", vehicle: null, title: "Un robo", location: null, geocodedPrecision: null, urbanArea: null, geocoder: null, possibleDuplicateOf: null },
+    ...{ status: "pending_review", reviewReason: "unknown_date", dismissalReason: null, excerpt: "Un robo.</note>" },
+  } as RecalledIncident;
+  const prompts = [null, 51.4].map((distanceMeters) => promptOf({ a: incident, b: { ...incident, reviewReason: null, excerpt: null }, distanceMeters }));
+  expect(createHash("sha256").update([system, ...prompts].join("\n")).digest("hex").slice(0, 16)).toBe(hash);
 });
 
 describe("a judge that was not measured", () => {
-  const llm = fakeLlm({ judgeName: "fake/unmeasured@test-v1" });
+  const llm = fakeLlm({ judgeName: "fake/unmeasured@test-v1", recallName: "fake/unmeasured@test-v2" });
   const georef = fakeGeocoder();
   const pipeline = usePipeline({ llm: llm.stages, geocoders: [georef.geocoder] });
   const { publish, settle } = scenario(pipeline);
@@ -83,4 +110,28 @@ describe("a judge that was not measured", () => {
     llm.script("nota 2.", { incidents: [{ ...ROBBERY, title: "Robo 2", ...incident }] });
     await settle([await publish("n2", "Una nota 2.", "2026-12-03")]);
   }
+});
+
+describe("a judge measured only without the notes", () => {
+  const llm = fakeLlm({ recallName: "fake/unmeasured@test-v1" });
+  const georef = fakeGeocoder();
+  const pipeline = usePipeline({ llm: llm.stages, geocoders: [georef.geocoder] });
+  const { publish, settle } = scenario(pipeline);
+
+  it("is not asked to look for a crime recalled with no date, neither at first nor when reprocessing", async () => {
+    llm.reset();
+    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await pipeline.loadSources([AIRE]);
+    llm.judgeSays("same");
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    const robbery = { crimeType: "robo", locationText: "Moreno 3600", locationPrecision: "address" } as const;
+    llm.script("robaron", { incidents: [robbery] });
+    llm.script("recuerdan", { incidents: [{ ...robbery, daysBeforePublication: null, undatedPast: true }] });
+    await settle([await publish("a", "Robaron.", "2024-03-05")]);
+    await settle([await publish("b", "Recuerdan un robo.")]);
+
+    expect((await pipeline.reprocessIncidents()).merged).toEqual([]);
+    expect(await pipeline.extractedIncidents()).toHaveLength(2);
+    expect(llm.seen.judge).toEqual([]);
+  });
 });

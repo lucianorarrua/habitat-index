@@ -11,7 +11,7 @@ Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`)
 
 Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es de 30 días después o más, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada casi nunca cambia qué se une ni con qué fecha queda. Las excepciones son el tope y los casos que figuran en los límites de abajo.
 
-Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM y solo "el mismo" une, y queda la fecha conocida. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM, que solo en esta búsqueda lee además el comienzo de una nota de cada **Hecho** (ver "Muestra con el comienzo de cada nota"), y solo "el mismo" une, y queda la fecha conocida. Un par que ya se consultó en la búsqueda común no se vuelve a consultar acá. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
 
 Los 30 días evitan unir dos crímenes distintos del mismo lugar cuando una nota cuenta uno reciente y recuerda otro viejo ("esta semana le robaron tres veces; años atrás ya le habían robado"). Si se unen dos **Hechos** sin fecha, queda como provisoria la de la nota más vieja, para que un crimen cercano a ella tampoco entre después a través de la otra. No lo evita si el crimen se une a la otra nota antes de que llegue la más vieja (ver los límites).
 
@@ -25,7 +25,7 @@ El 2026-12-24, sobre una copia de la base local (540 **Hechos**, 30 pendientes p
 | distintos | 12 | ninguno se unió; incluye dos robos en una misma cochera y daños de distintos años a las mismas letras corpóreas |
 | duda | 2 | quedaron separados, sin sacar a nadie del mapa |
 
-El juez se equivocó porque solo ve título, tipo, fecha y lugar, y el título ("Robo anterior de caños...") servía para los dos. Por eso se agregaron los 30 días: ese par ya no se le pregunta. Con esa regla, `reprocess` une 7 pares, todos correctos según las notas:
+El juez se equivocó porque solo veía título, tipo, fecha y lugar, y el título ("Robo anterior de caños...") servía para los dos. Por eso se agregaron los 30 días: ese par ya no se le pregunta. Uno parecido con más días de diferencia sí, así que después se sumaron las notas a lo que ve en esta búsqueda. Con esa regla, `reprocess` une 7 pares, todos correctos según las notas:
 
 - un homicidio de 2020 y otro de 2022, recordados por sus juicios;
 - un geriátrico clandestino, un robo de fentanilo y daños en una plaza, con entre 56 días y 15 meses entre el **Hecho** y la nota;
@@ -65,7 +65,7 @@ En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo segú
 
 ### Muestra con el modelo real
 
-El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
+El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual de esas comparaciones es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
 
 - **6 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte) y los 4 pares de tipos distintos de `dup-07`.
 - **10 pares de hechos distintos** del conjunto de evaluación, de tipos que pueden ser el mismo caso, confirmados, del núcleo y con 3 días o menos de diferencia, con los títulos y lugares de las etiquetas y ubicados con los geocodificadores reales. Solo 2 pasan los filtros, así que el pipeline solo consultaría esos. Los otros 8 no los pasan: se eligieron a mano entre los más cercanos en lugar y fecha, y 4 de ellos comparan los mismos dos hechos de barrio Guadalupe (un doble homicidio y un motociclista baleado un día después).
@@ -79,7 +79,7 @@ El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prom
 | `gs-0068` / `gs-0306` (`dup-07`) | 0 m | el mismo | el mismo |
 | `gs-0237` / `gs-0306` (`dup-07`) | 0 m | el mismo | el mismo |
 | `gs-0202` / `gs-0285` (pasa los filtros) | 347 m | distintos | distintos |
-| `gs-0012` / `gs-0145` (pasa los filtros) | sin dato (calle) | distintos | duda |
+| `gs-0012` / `gs-0145` (pasa los filtros) | sin dato (calle) | distintos (etiqueta dudosa, ver "Muestra con el comienzo de cada nota") | duda |
 | `gs-0213` / `gs-0255` | 1133 m | distintos | distintos |
 | `gs-0197` / `gs-0255` | 1180 m | distintos | distintos |
 | `gs-0255` / `gs-0262` | 1188 m | distintos | distintos |
@@ -97,7 +97,7 @@ Antes de activar las comparaciones por barrio y las de un **Hecho** sin ubicaci�
 
 **De 21 pares distintos no unió ninguno.** De 18 del mismo hecho unió 10, dudó en 7 y separó 1. Del par restante las notas no alcanzan para saberlo, y el modelo dudó.
 
-Por eso las comparaciones quedan activadas para ese juez, y solo para ese (ver "Jueces medidos"), y la pregunta sigue llevando solo título, tipo, fecha y lugar. Agregar un fragmento de cada nota podría recuperar parte de las 7 dudas; queda para #22, y obligaría a repetir esta muestra.
+Por eso las comparaciones quedan activadas para ese juez, y solo para ese (ver "Jueces medidos"), y la pregunta sigue llevando solo título, tipo, fecha y lugar. Agregar las notas recupera las 7 dudas, pero une un par distinto (ver "Muestra con el comienzo de cada nota").
 
 | Par | Esperado | Respuesta |
 |---|---|---|
@@ -144,9 +144,34 @@ Por eso las comparaciones quedan activadas para ese juez, y solo para ese (ver "
 
 Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría otro modelo. El juez por defecto (`anthropic:claude-haiku-5-5`) no se pudo medir, porque la licencia de Claude Code no lo ofrece y no había clave de API: **antes de habilitarle estas comparaciones, a él o a cualquier otro juez, hay que repetir la muestra**. Photon no respondía durante el ensayo, así que los **Hechos** que dependen de él conservaron la ubicación que ya tenían. Los pares equivalentes del conjunto de evaluación tampoco se pudieron medir por eso; se hace con `calibrate-dedup --judge`.
 
+### Muestra con el comienzo de cada nota
+
+El juez tiene dos prompts. El de siempre (`dedup-v5`) ve título, tipo, fecha y lugar. El de la búsqueda de **Hechos** sin fecha conocida (`dedup-v7`) ve además, de cada **Hecho**, el comienzo de una nota: la primera publicada, hasta 6000 caracteres (`EXCERPT_CHARS`), que alcanzan para la nota entera en 9 de cada 10. Si no hay texto, el prompt lo dice. El texto va marcado como cita, para que nada escrito en una nota pase por una instrucción. Cada prompt guarda sus respuestas aparte.
+
+El 2026-12-24 se probó con `claude-code:claude-sonnet-5-6` darle las notas en todas las comparaciones. Se repitieron las tres muestras de este documento, sin los controles de una misma nota: 76 pares, una consulta por par. La primera corrida (`dedup-v6`) unió un par distinto cuyas notas contaban los mismos dos robos. Se le aclaró al prompt que primero resuelva cuál de los crímenes de su nota es cada **Hecho** (`dedup-v7`) y se corrió una segunda y última vez. **Lo volvió a unir.**
+
+| El mismo / duda / distintos | Sin las notas (`dedup-v4` y `v5`) | `dedup-v6` | `dedup-v7` |
+|---|---|---|---|
+| 42 pares distintos | **1** / 6 / 35 | **1** / 0 / 41 | **1** / 1 / 40 |
+| 33 pares del mismo hecho | 23 / 9 / 1 | 33 / 0 / 0 | 33 / 0 / 0 |
+| 1 par que las notas no aclaran | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
+| De ellos, con algún **Hecho** sin fecha: 15 distintos | **1** / 0 / 14 | 0 / 0 / 15 | 0 / 1 / 14 |
+| De ellos, con algún **Hecho** sin fecha: 10 iguales | 7 / 3 / 0 | 10 / 0 / 0 | 10 / 0 / 0 |
+
+- **El par que unió mal con las notas**: "Robo de cables de iluminación en un club de Colastiné Norte" (2026-11-25) y "Segundo robo de cables en un club de Colastiné Norte" (2026-11-28). Las dos notas cuentan los dos robos y se parecen mucho. Sin las notas respondía "distintos". Los dos tienen fecha y están a 3 días, así que esa pregunta la hace la búsqueda común.
+- **Por eso las notas se usan solo en la búsqueda de Hechos sin fecha**, donde no unió ningún par distinto. El resto sigue con `dedup-v5`, sin cambios.
+- **Una etiqueta dudosa**: `gs-0012` / `gs-0145` figura como distinto en el conjunto de evaluación, pero las dos notas cuentan el mismo asalto del 28 de septiembre en barrio Yapeyú. Se vio después de que el juez lo uniera, y acá se cuenta como igual. Con la etiqueta original serían 43 distintos (sin las notas 1 / 7 / 35, `dedup-v6` 2 / 0 / 41, `dedup-v7` 2 / 1 / 40) y 32 iguales (23 / 8 / 1, y 32 / 0 / 0 con los dos). No es de los que tienen un **Hecho** sin fecha. Corregir la etiqueta queda para #22.
+
+La evidencia es chica:
+
+- Entre los 15 distintos con algún **Hecho** sin fecha, el único difícil es el de la heladería, que dio "distintos" con `dedup-v6` y duda con `dedup-v7`. Hoy ni siquiera se consulta, por los 30 días.
+- De esos 25 pares, con las reglas actuales solo 6 llegan a la búsqueda que lee las notas: 5 iguales y 1 distinto, todos bien respondidos. Los demás están a 3 días o menos, donde pregunta la búsqueda común con `dedup-v5`, o no cumplen los 30 días.
+- Son los mismos pares con los que se decidieron las reglas, y el prompt se corrigió después de ver la primera corrida.
+- En los **Hechos** que ya se habían unido no quedó guardado de qué nota salió cada uno: se usó la nota cuyas palabras repite su lugar guardado.
+
 ### Jueces medidos
 
-Las comparaciones que agregó #38 y que ninguna distancia respalda corren solo con un juez de la lista `MEASURED_JUDGES` (`apps/pipeline/src/incidents/domain/measured-judges.ts`). Cada entrada es proveedor, modelo y versión del prompt. Hoy hay una: `claude-code/claude-sonnet-5-6@dedup-v5`. El proveedor cuenta: el mismo modelo por la API de Anthropic no se midió, así que es otro juez.
+Las comparaciones que agregó #38 y que ninguna distancia respalda corren solo con un juez de la lista `MEASURED_JUDGES` (`apps/pipeline/src/incidents/domain/measured-judges.ts`). Cada entrada es proveedor, modelo y versión del prompt, y vale para un solo uso. Hoy hay una por uso: `claude-code/claude-sonnet-5-6@dedup-v5` para las comparaciones comunes (`pairs`) y `claude-code/claude-sonnet-5-6@dedup-v7` para la búsqueda de **Hechos** sin fecha conocida (`recall`), que no corre con un juez que no esté en su lista. El proveedor cuenta: el mismo modelo por la API de Anthropic no se midió, así que es otro juez.
 
 Con cualquier otro, incluido el juez por defecto, no se comparan:
 
@@ -209,5 +234,5 @@ Límites de la medición: son 4 notas de solo 2 **Hechos** reales. Se hizo sobre
 ## Cuándo recalibrar
 
 - Cuando cambie el prompt del extractor o el geocodificador.
-- Cuando cambie el prompt o el modelo del juez de duplicados: repetir las dos muestras con el modelo real. Si une aunque sea un par distinto, no activar el cambio. Si no une ninguno, agregarlo a `MEASURED_JUDGES`; hasta entonces, las comparaciones sin distancia no corren con él.
+- Cuando cambie el prompt o el modelo del juez de duplicados: repetir las muestras con el modelo real. Si une aunque sea un par distinto de los de ese uso, no activar el cambio. Si no une ninguno, agregarlo a `MEASURED_JUDGES` para ese uso; hasta entonces, las comparaciones sin distancia no corren con él.
 - Cuando se agreguen grupos de duplicados al conjunto de evaluación.

@@ -1,9 +1,10 @@
 import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType, Point } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
-import { asPossibleDuplicate, type DedupIncident, hasUnknownDate, type Placement } from "../domain/placement.ts";
+import { asPossibleDuplicate, type DedupIncident, excerptOf, hasUnknownDate, type Placement } from "../domain/placement.ts";
 import type { PlacementRepository, ReprocessRepository, ReviewRepository } from "../domain/ports.ts";
 import { extractedWhere } from "./drizzle-repository.ts";
+import { articleText } from "./html-text.ts";
 
 const { distinctIncidents, incidents, incidentPublications, publications, urbanAreas } = schema;
 
@@ -295,6 +296,18 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             .where(sql`${incidents.id} = ${self.id}`);
         }
       });
+    },
+
+    async noteExcerpt(id) {
+      const [note] = await db
+        .select({ title: publications.title, content: publications.content })
+        .from(incidentPublications)
+        .innerJoin(publications, sql`${publications.id} = ${incidentPublications.publicationId}`)
+        .where(sql`${incidentPublications.incidentId} = ${id}`)
+        // By URL when two came out at once, so that the question, and so its remembered answer, stays the same.
+        .orderBy(sql`coalesce(${publications.publishedAt}, ${publications.fetchedAt}), ${publications.url}`)
+        .limit(1);
+      return note ? excerptOf(articleText(note.content, note.title)) : null;
     },
 
     async markDeduplicated(id) {

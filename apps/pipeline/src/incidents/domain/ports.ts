@@ -1,7 +1,7 @@
 import type { CrimeType, IncidentExport, Point } from "@habitat/shared";
 import type { DiscardReason, ExtractedIncident, IncidentDraft, LocationPrecision, Provenance, PublicationText } from "./extraction.ts";
 import type { ExportableIncident } from "./incident.ts";
-import type { DedupIncident, DuplicateQuestion, DuplicateVerdict, GeocodedPlace, Merged, Placement, PlaceQuery } from "./placement.ts";
+import type { DedupIncident, DuplicateQuestion, DuplicateVerdict, GeocodedPlace, Merged, Placement, PlaceQuery, RecallQuestion } from "./placement.ts";
 
 export interface IncidentRepository {
   /**
@@ -88,6 +88,11 @@ export interface PlacementRepository {
    * those with an unknown date and an open doubt about duplicates, and those that share a Publication with it.
    */
   recallCandidates(incident: DedupIncident, undatedPastDays: number): Promise<{ incident: DedupIncident; distanceMeters: number | null }[]>;
+  /**
+   * What the duplicate judge reads of the Incident's note when a date is unknown (see `excerptOf` in the domain): of the first one published when it has several,
+   * since later ones follow up on it or only mention it. `null` when it has none with text.
+   */
+  noteExcerpt(id: string): Promise<string | null>;
   /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
   markDeduplicated(id: string): Promise<void>;
 }
@@ -115,11 +120,20 @@ export interface ReprocessRepository extends PlacementRepository {
 }
 
 /** Decides, for two candidates that are not surely one Incident, whether they are; `unsure` keeps them apart. */
-export interface DuplicateJudge {
+export interface PairJudge<Question> {
   readonly name: string;
-  readonly maxCostUsd: CostBound<DuplicateQuestion>;
-  readonly alreadyPaid?: AlreadyPaid<DuplicateQuestion>;
-  judge(questions: DuplicateQuestion[], record?: RecordSpend): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
+  readonly maxCostUsd: CostBound<Question>;
+  readonly alreadyPaid?: AlreadyPaid<Question>;
+  judge(questions: Question[], record?: RecordSpend): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
+}
+
+/**
+ * The judge of every comparison, and `recall`, the same model with the prompt that also reads the notes, for the search that looks
+ * for a crime of unknown date whatever the dates. Only there: reading them everywhere merged two robberies of one place, days apart, that
+ * both notes told (see docs/calibracion-deduplicacion.md). Each has its own name, and so its own measure and remembered verdicts.
+ */
+export interface DuplicateJudge extends PairJudge<DuplicateQuestion> {
+  readonly recall: PairJudge<RecallQuestion>;
 }
 
 /** A pending Incident as a reviewer sees it. */

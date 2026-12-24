@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { type Db, schema, sql } from "@habitat/db";
 import type { DuplicateQuestion, DuplicateVerdict } from "../domain/placement.ts";
-import { type DuplicateJudge, isCallFailure } from "../domain/ports.ts";
-import { duplicatePrompt } from "./llm/prompts.ts";
+import { type DuplicateJudge, isCallFailure, type PairJudge } from "../domain/ports.ts";
+import { duplicatePrompt, recallPrompt } from "./llm/prompts.ts";
 
 const { duplicateVerdicts } = schema;
 
 /** The same pair, whichever comes first, asked of the same model with the same prompt and data. */
-function questionHash(judge: string, { a, b, distanceMeters }: DuplicateQuestion): string {
-  const [asked] = [duplicatePrompt({ a, b, distanceMeters }), duplicatePrompt({ a: b, b: a, distanceMeters })].sort();
+function questionHash<Q extends DuplicateQuestion>(judge: string, promptOf: (question: Q) => string, question: Q): string {
+  const [asked] = [promptOf(question), promptOf({ ...question, a: question.b, b: question.a })].sort();
   return createHash("sha256").update(`${judge}\n${asked}`).digest("hex");
 }
 
@@ -16,12 +16,18 @@ function questionHash(judge: string, { a, b, distanceMeters }: DuplicateQuestion
  * A duplicate judge that keeps its verdicts, so that comparing Incidents again asks only about what changed, and gives
  * the same answer about the rest. An answer it could not use is not kept.
  */
-export function rememberingJudge(db: Db, judge: DuplicateJudge): DuplicateJudge {
-  const verdictOf = async (question: DuplicateQuestion) => {
+export const rememberingJudge = (db: Db, judge: DuplicateJudge): DuplicateJudge => ({
+  ...remembering(db, judge, duplicatePrompt),
+  recall: remembering(db, judge.recall, recallPrompt),
+});
+
+function remembering<Q extends DuplicateQuestion>(db: Db, judge: PairJudge<Q>, promptOf: (question: Q) => string): PairJudge<Q> {
+  const hashOf = (question: Q) => questionHash(judge.name, promptOf, question);
+  const verdictOf = async (question: Q) => {
     const [row] = await db
       .select({ verdict: duplicateVerdicts.verdict })
       .from(duplicateVerdicts)
-      .where(sql`${duplicateVerdicts.questionHash} = ${questionHash(judge.name, question)}`);
+      .where(sql`${duplicateVerdicts.questionHash} = ${hashOf(question)}`);
     return row?.verdict as DuplicateVerdict | undefined;
   };
   return {
@@ -39,7 +45,7 @@ export function rememberingJudge(db: Db, judge: DuplicateJudge): DuplicateJudge 
         if (isCallFailure(answer)) continue;
         await db
           .insert(duplicateVerdicts)
-          .values({ questionHash: questionHash(judge.name, asked[i]!), judge: judge.name, verdict: answer.verdict })
+          .values({ questionHash: hashOf(asked[i]!), judge: judge.name, verdict: answer.verdict })
           .onConflictDoNothing();
       }
       const fresh = answers[Symbol.iterator]();
