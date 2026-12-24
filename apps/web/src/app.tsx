@@ -279,7 +279,11 @@ export function App({ urbanArea }: { urbanArea: string }) {
           onBaseMapChange={setBaseMap}
         />
 
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16" aria-live="polite">
+        {/* On a phone lying down, the card at the side leaves the notices the rest of the map. */}
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16 ${isOpen ? "max-desktop:beside:right-[380px] max-desktop:beside:pr-2" : ""}`}
+          aria-live="polite"
+        >
           {load.status === "ready" && showsMarks && visible.length === 0 && (
             load.data.incidents.length === 0 ? (
               <Notice>Todavía no hay hechos para mostrar.</Notice>
