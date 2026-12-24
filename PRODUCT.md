@@ -12,7 +12,7 @@ Primario: quien busca dónde vivir en Gran Santa Fe. Compara barrios antes de mu
 
 ## Product Purpose
 
-Muestra en un mapa dónde ocurrieron los **Hechos** que publicaron los medios locales, con su tipo, gravedad, fecha y lugar, y el enlace a cada **Publicación** que los respalda. Existe porque los datos oficiales no bajan del departamento y lo que sí tiene lugar y fecha está disperso en cientos de notas. Funciona si alguien puede mirar un lugar, entender qué pasó ahí y comprobarlo en la fuente.
+Muestra en un mapa dónde ocurrieron los **Hechos** que publicaron los medios locales, con su tipo, gravedad, fecha y lugar, y el enlace a cada **Publicación** que los respalda. Sobre ese mapa, la **Capa** del **Índice de seguridad** compara las partes de la ciudad entre sí. Existe porque los datos oficiales no bajan del departamento y lo que sí tiene lugar y fecha está disperso en cientos de notas. Funciona si alguien puede mirar un lugar, entender qué pasó ahí y comprobarlo en la fuente.
 
 ## Positioning
 
@@ -21,17 +21,20 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 ## Operating Context
 
 - Los datos son archivos estáticos por **Núcleo urbano** que exporta el pipeline: el mapa muestra la última exportación, no tiempo real (ADR 0003).
-- Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador.
+- Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador. El que se conoce por la calle cuenta para el Índice de seguridad; el que se conoce solo por el Barrio, no.
+- La mayor parte del mapa queda sin **Franja**: son **Celdas** con datos insuficientes o no residenciales.
 - Los Hechos pendientes de revisión no se exportan.
 
 ## Capabilities and Constraints
 
 - Primera UI (#10): mapa, marcadores, detalle, atribución, y filtros por período y por tipo de delito. Los filtros los sumó el mantenedor al alcance del ticket.
-- Vocabulario de `GLOSSARY.md`: Hecho, Publicación, Tipo de delito, Gravedad, Núcleo urbano. Interfaz en español rioplatense.
+- Capa del Índice de seguridad (spec #2), con el diseño acordado en #46 y en construcción (#42 a #51): Celdas coloreadas por Franja, Zonas, paneles de Celda, de Zona y de Barrio, y una página pública de metodología.
+- La Franja compara dentro del núcleo, con los Hechos de 24 meses. Los filtros no la cambian.
+- Vocabulario de `GLOSSARY.md`: Hecho, Publicación, Tipo de delito, Gravedad, Núcleo urbano, Capa, Franja, Zona, Barrio. En la interfaz, una Celda se llama «hexágono». Interfaz en español rioplatense.
 - Nunca se muestran nombres, apodos ni edades, ni el título original del medio.
 - La Gravedad es un número público de la taxonomía v1 (1 a 10); el tipo `otro` no tiene.
 - Atribución siempre visible: Georef (CC-BY 4.0), OpenStreetMap (ODbL) y la fuente del polígono del núcleo.
-- Fuera de alcance: celdas, índices, franjas, zonas y capa de vivienda.
+- Fuera de alcance: capa de costo de vivienda e Índice de habitabilidad.
 
 ## Brand Commitments
 
