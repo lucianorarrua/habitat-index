@@ -9,6 +9,7 @@
     "pipeline": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts",
     "evaluate": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/evaluate.ts",
     "trace-gran-santa-fe": "node scripts/trace-gran-santa-fe.ts",
+    "extract-census-tracts": "node scripts/extract-census-tracts.ts",
     "calibrate-dedup": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/calibrate-dedup.ts"
   },
   "dependencies": {
@@ -19,6 +20,8 @@
     "pg-boss": "^12.40.1"
   },
   "devDependencies": {
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
     "polyclip-ts": "^0.16.8",
     "vitest": "^5.1.2"
   }

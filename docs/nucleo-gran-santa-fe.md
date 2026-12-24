@@ -51,6 +51,7 @@ Ambos archivos llevan la fuente, la capa, la fecha de descarga y la atribución.
 
 ```sh
 pnpm -F @habitat/pipeline trace-gran-santa-fe   # descarga y regenera los dos archivos
+pnpm -F @habitat/pipeline extract-census-tracts   # vuelve a elegir los radios del censo que tocan el polígono (docs/censo-2022.md)
 pnpm -F @habitat/pipeline pipeline seed   # reemplaza el polígono y su fuente en la base
 pnpm -F @habitat/pipeline pipeline export   # vuelve a exportar urban-area.json con la versión nueva
 ```

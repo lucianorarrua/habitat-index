@@ -1,9 +1,16 @@
 import { type Point, URBAN_AREA_EXPORT_SCHEMA_VERSION, type UrbanAreaExport, urbanAreaExportSchema } from "@habitat/shared";
+import type { Census } from "../domain/census.ts";
 import type { UrbanArea } from "../domain/urban-area.ts";
-import type { UrbanAreaExportTarget, UrbanAreaRepository } from "../domain/ports.ts";
+import type { CensusRepository, UrbanAreaExportTarget, UrbanAreaRepository } from "../domain/ports.ts";
 
 /** Loads or replaces an urban area's polygon and its source. */
 export const loadUrbanArea = (repo: UrbanAreaRepository) => (urbanArea: UrbanArea) => repo.save(urbanArea);
+
+/** Loads or replaces the census tracts of a loaded urban area and their source. */
+export const loadCensus = (repo: CensusRepository) => (slug: string, census: Census) => repo.save(slug, census);
+
+/** The census tracts loaded for an urban area, or `undefined` when none are. */
+export const findCensus = (repo: CensusRepository) => (slug: string) => repo.find(slug);
 
 /** A point belongs to the urban area when it falls inside its polygon; an unknown urban area contains nothing. */
 export const isWithinUrbanArea = (repo: UrbanAreaRepository) => (slug: string, point: Point) =>

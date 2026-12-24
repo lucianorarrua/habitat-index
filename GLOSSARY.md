@@ -22,6 +22,11 @@ _Avoid_: Barrio, cluster, región
 División territorial oficial o popular del **Núcleo urbano**; es referencia visual y nivel posible de **Precisión de ubicación**, nunca unidad de cálculo.
 _Code_: neighborhood
 
+**Radio censal**:
+División del territorio con la que el INDEC cuenta las viviendas del censo 2022; dice en qué partes del **Núcleo urbano** vive gente. Se guarda entero todo radio que toca el núcleo, aunque una parte quede afuera.
+_Avoid_: Tracto, sección
+_Code_: CensusTract
+
 **Celda no residencial**:
 **Celda** sin viviendas según el censo (parques, río, zonas industriales); se muestra pero no participa del **Índice de habitabilidad**.
 

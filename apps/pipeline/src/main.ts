@@ -10,7 +10,7 @@ import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
-import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
+import { GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "./urban-areas/index.ts";
 
 const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.meta.url));
 
@@ -70,9 +70,10 @@ const untilStopped = () =>
 
 const commands: Record<string, (...args: string[]) => Promise<void>> = {
   migrate: () => migrate(db),
-  /** Loads the Gran Santa Fe urban area and its configured Sources. */
+  /** Loads the Gran Santa Fe urban area, its census tracts and its configured Sources. */
   async seed() {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await pipeline.loadCensus(GRAN_SANTA_FE.slug, GRAN_SANTA_FE_CENSUS);
     await pipeline.loadSources(GRAN_SANTA_FE_SOURCES);
   },
   /**

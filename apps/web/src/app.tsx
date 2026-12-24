@@ -10,6 +10,10 @@ import { IncidentList } from "./incident-list.tsx";
 import { type BaseMapState, IncidentMap } from "./incident-map.tsx";
 import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
 import { placeKey, samePlace } from "./marks.ts";
+import { NeighborhoodList } from "./neighborhood-list.tsx";
+import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
+import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
+import { BACK_LABEL, type Panel } from "./panels.ts";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 
@@ -17,19 +21,34 @@ type Load = { status: "loading" } | { status: "failed" } | { status: "ready"; da
 
 const NONE: ExportedIncident[] = [];
 
+/** The mark of an Incident, while the visitor can see it: it may be inside a cluster or out of sight. */
+const markOf = (incident: ExportedIncident) => `[data-place="${placeKey(incident)}"][tabindex="0"]`;
+
+/** The buttons that lead to the list of neighborhoods: its own on a desktop, the one of the filters on a phone. */
+const NEIGHBORHOODS_BUTTONS = ["[data-opens-neighborhoods]", "[data-opens-filters]"];
+
+/** Puts the focus on the first of these that can be seen or, with none, on the map. */
+function focusOn(selectors: string[]) {
+  const back = [...selectors, ".maplibregl-canvas"].flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]).find((element) => element.checkVisibility());
+  back?.focus({ preventScroll: true });
+}
+
 export function App({ urbanArea }: { urbanArea: string }) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [area, setArea] = useState<UrbanAreaExport>();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [selectedId, setSelectedId] = useState<string>();
-  // Each opening mounts a new detail, which takes the focus; going to the next Incident of the place does not.
+  const [panel, setPanel] = useState<Panel>();
+  // Each opening mounts a new card, which takes the focus; going to the next Incident of the place does not.
   const [opening, setOpening] = useState(0);
   const [baseMap, setBaseMap] = useState<BaseMapState>("ok");
-  const detail = useRef<HTMLElement>(null);
+  const card = useRef<HTMLElement>(null);
+  /** Where the focus goes when the card closes: what opened it, in order of preference. */
+  const returnTo = useRef<string[]>([]);
   const count = useRef<HTMLParagraphElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
   const listDialog = useRef<HTMLDialogElement>(null);
+  const neighborhoodsDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,46 +81,60 @@ export function App({ urbanArea }: { urbanArea: string }) {
   // Only an address or an intersection gets a mark: the centre of a street or a neighborhood is not the place.
   const mappable = useMemo(() => recent.filter((incident) => isPrecise(incident.geocodedPrecision)), [recent]);
   const visible = useMemo(() => mappable.filter((incident) => types.has(incident.crimeType)), [mappable, types]);
-  const withoutPlace = useMemo(
-    () => recent.filter((incident) => !isPrecise(incident.geocodedPrecision) && types.has(incident.crimeType)).length,
-    [recent, types],
-  );
+  /** The ones that pass the filters, with a mark or without. */
+  const filtered = useMemo(() => recent.filter((incident) => types.has(incident.crimeType)), [recent, types]);
+  const withoutPlace = filtered.length - visible.length;
+  const { neighborhoods, unnamed } = useMemo(() => groupByNeighborhood(load.status === "ready" ? load.data.incidents : NONE, filtered), [load, filtered]);
 
-  const selected = visible.find((incident) => incident.id === selectedId);
-  const siblings = useMemo(() => (selected ? samePlace(visible, selected) : NONE), [visible, selected]);
+  const selected = panel?.kind === "incident" ? filtered.find((incident) => incident.id === panel.id) : undefined;
+  const selectedMark = selected && isPrecise(selected.geocodedPrecision) ? selected : undefined;
+  // Without a precise place, sharing a point only means sharing the centre of a street or a neighborhood.
+  const siblings = useMemo(() => (selectedMark ? samePlace(visible, selectedMark) : selected ? [selected] : NONE), [visible, selected, selectedMark]);
+  const neighborhood = panel?.kind === "neighborhood" ? neighborhoods.find(({ key }) => key === panel.key) : undefined;
 
   const hasOther = useMemo(() => load.status === "ready" && load.data.incidents.some((incident) => groupOf(incident.crimeType) === "other"), [load]);
 
   // An Incident that the filters leave out loses its detail for good: it must not open again with them.
+  const isGone = panel !== undefined && !selected && !neighborhood;
   useEffect(() => {
-    if (selectedId && !selected) setSelectedId(undefined);
-  }, [selectedId, selected]);
+    if (isGone) setPanel(undefined);
+  }, [isGone]);
 
-  const closeDetail = useCallback(() => {
-    const key = selected && placeKey(selected);
-    const hadFocus = detail.current?.contains(document.activeElement);
-    setSelectedId(undefined);
-    if (!key || !hadFocus) return;
-    requestAnimationFrame(() => {
-      // Its mark may be inside a cluster or out of sight: then the map itself takes the focus.
-      const back = document.querySelector<HTMLElement>(`[data-place="${key}"][tabindex="0"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
-      back?.focus({ preventScroll: true });
-    });
-  }, [selected]);
+  /** Shows a panel in the card, in place of the one that was there. */
+  const open = useCallback((next: Panel) => {
+    setPanel(next);
+    setOpening((count) => count + 1);
+  }, []);
 
+  const closePanel = useCallback(() => {
+    const hadFocus = card.current?.contains(document.activeElement);
+    setPanel(undefined);
+    if (!hadFocus) return;
+    const selectors = selectedMark ? [markOf(selectedMark)] : returnTo.current;
+    requestAnimationFrame(() => focusOn(selectors));
+  }, [selectedMark]);
+
+  const isOpen = panel !== undefined;
   useEffect(() => {
-    if (!selected) return;
+    if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]")) closeDetail();
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) closePanel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, closeDetail]);
+  }, [isOpen, closePanel]);
 
-  const select = useCallback((incident: ExportedIncident) => {
-    setSelectedId(incident.id);
-    setOpening((count) => count + 1);
-  }, []);
+  const select = useCallback((incident: ExportedIncident) => open({ kind: "incident", id: incident.id }), [open]);
+  /** From an Incident's detail, by the name of its neighborhood. */
+  const openNeighborhoodOf = (incident: ExportedIncident) => {
+    if (selectedMark) returnTo.current = [markOf(selectedMark)];
+    open({ kind: "neighborhood", key: neighborhoodKey(incident.neighborhood) });
+  };
+  const openNeighborhoods = () => {
+    // One sheet at a time, so that closing this one always leads to the map.
+    filterDialog.current?.close();
+    neighborhoodsDialog.current?.showModal();
+  };
   // These buttons go away when pressed, so the focus moves to the count, which says what came of it.
   const retry = () => {
     setAttempt((previous) => previous + 1);
@@ -114,7 +147,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const openList = () => listDialog.current?.showModal();
   const isReady = load.status === "ready";
   const generatedAt = isReady ? load.data.generatedAt : undefined;
-  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasOther={hasOther} generatedAt={generatedAt} withoutPlace={withoutPlace} />;
+  const filterPanel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasOther={hasOther} generatedAt={generatedAt} withoutPlace={withoutPlace} onOpenWithoutPlace={openNeighborhoods} />;
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
 
   return (
@@ -143,15 +176,15 @@ export function App({ urbanArea }: { urbanArea: string }) {
               Reintentar
             </button>
           )}
-          <div className="mt-6 hidden flex-1 desktop:block">{panel}</div>
+          <div className="mt-6 hidden flex-1 desktop:block">{filterPanel}</div>
         </div>
-        <button type="button" className="h-11 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={() => filterDialog.current?.showModal()}>
+        <button type="button" data-opens-filters className="h-11 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={() => filterDialog.current?.showModal()}>
           Filtros
         </button>
       </header>
 
       <main className="relative min-h-0 flex-1">
-        <IncidentMap incidents={visible} selected={selected} onSelect={select} onDismiss={closeDetail} detail={detail} onBaseMapChange={setBaseMap} />
+        <IncidentMap incidents={visible} selected={selectedMark} onSelect={select} onDismiss={closePanel} detail={card} onBaseMapChange={setBaseMap} />
 
         <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16" aria-live="polite">
           {load.status === "ready" && visible.length === 0 && (
@@ -173,14 +206,26 @@ export function App({ urbanArea }: { urbanArea: string }) {
           )}
         </div>
 
-        {selected && (
+        {selected && panel?.kind === "incident" && (
           <IncidentDetail
             key={opening}
-            ref={detail}
+            ref={card}
             incidents={siblings}
             index={Math.max(0, siblings.findIndex((incident) => incident.id === selected.id))}
-            onIndexChange={(index) => setSelectedId(siblings[index]?.id)}
-            onClose={closeDetail}
+            onIndexChange={(index) => setPanel({ ...panel, id: siblings[index]!.id })}
+            onClose={closePanel}
+            onOpenNeighborhood={openNeighborhoodOf}
+            back={panel.from && { label: BACK_LABEL[panel.from.kind], onBack: () => open({ ...panel.from!, returningTo: panel.id }) }}
+          />
+        )}
+        {neighborhood && panel?.kind === "neighborhood" && (
+          <NeighborhoodPanel
+            key={opening}
+            ref={card}
+            neighborhood={neighborhood}
+            returningTo={panel.returningTo}
+            onSelect={(incident) => open({ kind: "incident", id: incident.id, from: panel })}
+            onClose={closePanel}
           />
         )}
         <div className="hidden desktop:block">
@@ -192,7 +237,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
       </div>
 
       <Sheet ref={filterDialog} title="Filtros" tone="shell" footer={isReady ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
-        {panel}
+        {filterPanel}
       </Sheet>
       <Sheet ref={listDialog} title="Hechos" tone="surface" footer="Volver al mapa">
         {isReady ? (
@@ -207,6 +252,17 @@ export function App({ urbanArea }: { urbanArea: string }) {
         ) : (
           <p>{summary}</p>
         )}
+      </Sheet>
+      <Sheet ref={neighborhoodsDialog} title="Hechos sin marcador" tone="surface" footer="Volver al mapa">
+        <NeighborhoodList
+          neighborhoods={neighborhoods}
+          unnamed={unnamed}
+          onSelect={({ key }) => {
+            neighborhoodsDialog.current?.close();
+            returnTo.current = NEIGHBORHOODS_BUTTONS;
+            open({ kind: "neighborhood", key });
+          }}
+        />
       </Sheet>
     </div>
   );
