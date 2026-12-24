@@ -1,10 +1,11 @@
-import { CRIME_TYPE_CODES, CRIME_TYPES, type SecurityLayerExport, TAXONOMY_VERSION, type UrbanAreaExport } from "@habitat/shared";
+import { CENSUS_SOURCE, CRIME_TYPE_CODES, CRIME_TYPES, type SecurityLayerExport, TAXONOMY_VERSION, type UrbanAreaExport } from "@habitat/shared";
 import type { CSSProperties, ReactNode } from "react";
 import { BAND_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { HATCHED_SAMPLE } from "./ground.ts";
 import { BandScale } from "./layer-legend.tsx";
 import { cutsText, exampleWeights, formatWeight, layerValues } from "./methodology.ts";
+import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
 import { SeverityScale } from "./severity-scale.tsx";
 import type { Load } from "./use-export.ts";
 
@@ -20,20 +21,20 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
   const parameters = data?.parameters;
   const missing = missingText(layer);
   const cuts = parameters?.bandScale.kind === "cuts" ? parameters.bandScale.cuts : undefined;
-  const census = data?.sources.find(({ name }) => name.includes("Censo"));
+  const census = data?.sources.find(({ id }) => id === CENSUS_SOURCE.id);
   const otherSources = data?.sources.filter((source) => source !== census) ?? [];
   const areaSource = area.status === "ready" ? area.data.source : undefined;
 
   return (
     <article className="flex flex-col gap-4">
-      <h1 tabIndex={-1} className="text-brand font-bold outline-none">
+      <h1 tabIndex={-1} className="text-title font-semibold outline-none">
         Cómo se calcula el Índice de seguridad
       </h1>
       <div role="status" className="empty:-mt-4">
         {layer.status === "failed" && (
           <div className="flex flex-col items-start gap-3 rounded-panel border border-ink-soft p-4">
             <p>
-              <strong>No pudimos cargar el índice.</strong> La explicación está completa, pero faltan los valores: donde va cada uno dice «sin
+              <strong>{LAYER_LOAD_ERROR_MESSAGE}</strong> La explicación está completa, pero faltan los valores: donde va cada uno dice «sin
               dato».
             </p>
             <button type="button" className="h-11 rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onRetry}>
@@ -99,7 +100,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
         <p>
           El total es la <strong>Suma ponderada</strong>. Más alta es más hechos cerca, o más graves. No es una cantidad de delitos ni un
           porcentaje: sirve para comparar un hexágono con otro.
-          {values ? values.range && ` En Gran Santa Fe va de ${values.range.from} a ${values.range.to}.` : ` Cuánto vale en Gran Santa Fe: ${missing}.`}
+          {values ? values.range && ` En Gran Santa Fe va de ${values.range}.` : ` Cuánto vale en Gran Santa Fe: ${missing}.`}
         </p>
         <Example parameters={parameters} missing={missing} />
       </Section>
@@ -197,7 +198,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
         </p>
         <Table caption="Parámetros del índice" head={["Parámetro", "Valor"]}>
           <Parameter name="Tamaño del hexágono" value={values?.cellArea ?? missing}>
-            La superficie de cada Celda.
+            La superficie de cada uno.
           </Parameter>
           <Parameter name="Vecinos" value={values?.neighbors ?? missing}>
             Cuánto pesa un Hecho en los hexágonos de alrededor. En el suyo pesa 1.
@@ -226,20 +227,20 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
             Los Hechos. Mostramos el medio, la fecha y el enlace, nunca el título ni el texto de la nota.
           </Source>
           <Source
-            name={census?.name ?? "INDEC, Censo 2022"}
+            name={census?.name ?? CENSUS_SOURCE.name}
             licence={
               <>
                 <External href="https://creativecommons.org/licenses/by/4.0/deed.es">CC-BY 4.0</External>, según la descripción de los datos
               </>
             }
           >
-            Las viviendas por Radio censal del censo 2022. {census?.attribution ?? "INDEC / Rodriguez & de Grande (CONICET) / Nissim Lebovits"},{" "}
+            Las viviendas por Radio censal del censo 2022. {census?.attribution ?? CENSUS_SOURCE.attribution},{" "}
             <External href="https://source.coop/nlebovits/censo-argentino">censo-argentino</External>, versión {census?.version ?? missing}. Cambios:
             elegimos los radios que tocan Gran Santa Fe, dejamos solo el código, las viviendas y la forma de cada uno, y redondeamos las
             coordenadas.
           </Source>
-          {otherSources.map(({ name, attribution, version }) => (
-            <Source key={name} name={name} licence="Ver la fuente">
+          {otherSources.map(({ id, name, attribution, version }) => (
+            <Source key={id} name={name} licence="Ver la fuente">
               {attribution}, versión {version}.
             </Source>
           ))}

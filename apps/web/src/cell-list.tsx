@@ -7,16 +7,18 @@ import { countCells, countIncidents, formatNumber, formatSum } from "./text.ts";
 type Props = {
   layer: SecurityLayerExport;
   nameOf: (cell: SecurityCell) => string | null;
+  /** What the visitor reads while the Incidents, which name the Cells, are not loaded. */
+  incidentsStatus: string | undefined;
   onSelect: (cell: SecurityCell) => void;
 };
 
 /** The security Layer without the map: its Cells by Band, each one a way into its panel. */
-export function CellList({ layer, nameOf, onSelect }: Props) {
+export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
   const { bands, insufficient, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
   const row = (cell: SecurityCell, facts: string) => (
     <li key={cell.h3} className="border-t border-joint">
       <button type="button" className="block min-h-11 w-full py-2 text-left hover:bg-joint/50" onClick={() => onSelect(cell)}>
-        <span className="block font-semibold">{nameOf(cell) ?? "Sin un lugar conocido"}</span>
+        <span className="block font-semibold">{nameOf(cell) ?? (incidentsStatus ? "Hexágono" : "Sin un lugar conocido")}</span>
         <span className="text-ink-soft tabular-nums">{facts}</span>
       </button>
     </li>
@@ -28,6 +30,7 @@ export function CellList({ layer, nameOf, onSelect }: Props) {
         Hexágonos de Gran Santa Fe, de los que tienen más hechos cerca, o más graves, a los que tienen menos. Cuentan todos los tipos de delito
         de los últimos {layer.parameters.cutoffMonths} meses: los filtros no cambian esta lista.
       </p>
+      {incidentsStatus && <p className="mb-6">{incidentsStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.</p>}
       {bands.map(({ band, cells }) => (
         <Group key={band} title={`Franja ${band} de ${bands.length}`} color={bandColor(band, bands.length)} note={bandPhrase(band, bands.length)}>
           {cells.length > 0 ? (

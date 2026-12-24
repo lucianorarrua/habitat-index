@@ -1,13 +1,15 @@
 import { bandCount, type SecurityLayerExport, securityLayerExportSchema } from "@habitat/shared";
 import { cellToBoundary, isValidCell } from "h3-js";
-import { bandColor, MAX_BANDS } from "./bands.ts";
+import { bandColor } from "./bands.ts";
 
+/** What a visitor reads while the Layer is on its way. */
+export const LAYER_LOADING_MESSAGE = "Cargando el índice…";
 /** What a visitor reads when the Layer cannot be loaded; the detail goes to the console. */
 export const LAYER_LOAD_ERROR_MESSAGE = "No pudimos cargar el índice.";
 
 /**
  * Reads an urban area's static security Layer (Capa del Índice de seguridad) and validates it against the shared
- * schema, and that the web can draw it. Any failure throws an error whose message is `LAYER_LOAD_ERROR_MESSAGE`, with
+ * schema, and that its Cells exist. Any failure throws an error whose message is `LAYER_LOAD_ERROR_MESSAGE`, with
  * the detail as its `cause`.
  */
 export async function loadSecurityLayer(urbanArea: string): Promise<SecurityLayerExport> {
@@ -18,8 +20,6 @@ export async function loadSecurityLayer(urbanArea: string): Promise<SecurityLaye
     const layer = securityLayerExportSchema.parse(await response.json());
     const unknown = layer.cells.find(({ h3 }) => !isValidCell(h3));
     if (unknown) throw new Error(`${path} names ${unknown.h3}, which is not an H3 cell`);
-    const bands = bandCount(layer.parameters.bandScale);
-    if (bands > MAX_BANDS) throw new Error(`${path} has ${bands} Bands and the scale of colours has ${MAX_BANDS}`);
     return layer;
   } catch (cause) {
     throw new Error(LAYER_LOAD_ERROR_MESSAGE, { cause });
@@ -33,7 +33,8 @@ export type CellFeatures = {
   features: { type: "Feature"; geometry: { type: "Polygon"; coordinates: [number, number][][] }; properties: CellProperties }[];
 };
 
-const ringOf = (h3: string) => cellToBoundary(h3, true) as [number, number][];
+/** The outline of a Cell, closed. */
+export const ringOf = (h3: string) => cellToBoundary(h3, true) as [number, number][];
 
 /** The Cells as the map draws them. A non-residential one is not there: it looks like the base map, with no mark at all. */
 export function cellFeatures({ cells, parameters }: SecurityLayerExport): CellFeatures {

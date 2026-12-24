@@ -61,7 +61,6 @@ const withoutMarkText = (count: number): string =>
     ? "Con los filtros elegidos, no hay hechos sin marcador."
     : `Con los filtros elegidos, ${countIncidents(count)} no ${count === 1 ? "tiene" : "tienen"} marcador. Su ubicación es aproximada: solo se conoce la calle o el barrio.`;
 
+/** By their location and not by the map, whose marks may be hidden. */
 const withMarkText = (count: number): string =>
-  count === 0
-    ? "En el mapa no hay ninguno de este barrio."
-    : `En el mapa ${count === 1 ? "hay 1" : `hay ${formatNumber(count)}`} de este barrio.`;
+  `Con ubicación precisa ${count === 0 ? "no hay ninguno" : `hay ${formatNumber(count)}`} de este barrio.`;

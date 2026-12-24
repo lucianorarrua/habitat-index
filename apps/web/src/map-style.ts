@@ -1,5 +1,5 @@
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
-import { GROUND } from "./ground.ts";
+import { GROUND, INK, SURFACE } from "./ground.ts";
 
 /**
  * The base map of DESIGN.md: water, parks, streets and names, muted so they never compete with the Incidents.
@@ -21,7 +21,7 @@ const widthByZoom = (...stops: number[]): ExpressionSpecification =>
 /** How the names of streets, neighborhoods and towns are written on the ground. */
 export const NAME_PAINT = { "text-color": LABEL, "text-halo-color": GROUND, "text-halo-width": 1.4 };
 /** The same names with the Layer on: they would be lost on its darkest Bands. */
-export const NAME_PAINT_OVER_CELLS = { "text-color": "#1d2623", "text-halo-color": "#f8f9f7", "text-halo-width": 1.7 };
+export const NAME_PAINT_OVER_CELLS = { "text-color": INK, "text-halo-color": SURFACE, "text-halo-width": 1.7 };
 export const NAME_LAYERS = ["street-minor-name", "street-major-name", "neighborhood-name", "town-name"];
 
 /** The Cells go right under it: they cover the parks, and the water and the streets stay on top. */

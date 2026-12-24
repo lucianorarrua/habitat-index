@@ -1,7 +1,7 @@
 import type { SecurityLayerExport } from "@habitat/shared";
 import { BlockToggle } from "./block-toggle.tsx";
 import { LayerLegend } from "./layer-legend.tsx";
-import type { LayerView } from "./security-layer.ts";
+import { LAYER_LOADING_MESSAGE, type LayerView } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import type { Load } from "./use-export.ts";
 
@@ -28,7 +28,7 @@ export const LayerBlock = ({ layer, isOn, onToggle, view, onViewChange, failure,
     {isOn && (
       <div className="mt-1">
         <p className="text-label text-shell-muted" role="status">
-          {layer.status === "loading" && "Cargando el índice…"}
+          {layer.status === "loading" && LAYER_LOADING_MESSAGE}
           {layer.status === "failed" && failure}
         </p>
         {layer.status === "failed" && (

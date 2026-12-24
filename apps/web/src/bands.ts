@@ -1,6 +1,8 @@
+import { MAX_BANDS } from "@habitat/shared";
+import { INK, SURFACE } from "./ground.ts";
+
 /** The two colours of text that go on the ones below. */
-const LIGHT = "#f8f9f7";
-const DARK = "#1d2623";
+const [LIGHT, DARK] = [SURFACE, INK];
 
 /**
  * The colours of the ground (DESIGN.md, "La escala de Franjas"), from band 1 to the last. They live here and not
@@ -14,9 +16,8 @@ const SCALE = [
   { color: "#aeb1d0", text: DARK },
   { color: "#cacfe0", text: DARK },
 ] as const;
-
-/** With more, the colours cannot be told apart: the scale would have to be designed again. */
-export const MAX_BANDS = SCALE.length;
+// Fails to compile when the shared schema allows another number of Bands than there are colours.
+SCALE.length satisfies typeof MAX_BANDS;
 
 /** Both ends of the scale are always there; the Bands between them share out the other colours. */
 const stepOf = (band: number, count: number) => SCALE[Math.round(((band - 1) * (SCALE.length - 1)) / (count - 1))]!;

@@ -20,7 +20,7 @@ import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { BACK_LABEL, type Panel } from "./panels.ts";
-import { LAYER_LOAD_ERROR_MESSAGE, type LayerView, loadSecurityLayer } from "./security-layer.ts";
+import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, type LayerView, loadSecurityLayer } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
@@ -366,10 +366,10 @@ export function App({ urbanArea }: { urbanArea: string }) {
           <Segments legend="Qué muestra la lista" hidesLegend options={LIST_VIEWS} value={listView} onChange={setListView} tone="surface" />
         </div>
         {listView === "index" ? (
-          layer.status === "ready" && isReady ? (
-            <CellList layer={layer.data} nameOf={nameOfCell} onSelect={openListedCell} />
+          layer.status === "ready" ? (
+            <CellList layer={layer.data} nameOf={nameOfCell} incidentsStatus={isReady ? undefined : summary} onSelect={openListedCell} />
           ) : (
-            <p>{layer.status === "loading" ? "Cargando el índice…" : layer.status === "failed" ? LAYER_LOAD_ERROR_MESSAGE : summary}</p>
+            <p>{layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE}</p>
           )
         ) : isReady ? (
           <IncidentList

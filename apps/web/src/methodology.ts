@@ -1,10 +1,11 @@
-import { type BandScale, bandCount, dayOf, type SecurityIndexParameters, type SecurityLayerExport } from "@habitat/shared";
+import { type BandScale, bandCount, type CellStatus, dayOf, type SecurityIndexParameters, type SecurityLayerExport, weightAtAge } from "@habitat/shared";
 import { cellArea, getHexagonAreaAvg } from "h3-js";
+import { weightedSumRange } from "./cells.ts";
 import { formatDay } from "./dates.ts";
+import { sumRangeText } from "./text.ts";
 
 const twoDecimals = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 const twoDigits = new Intl.NumberFormat("es-AR", { maximumSignificantDigits: 2 });
-const oneDecimal = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const list = new Intl.ListFormat("es-AR");
 
 export const formatWeight = (value: number): string => twoDecimals.format(value);
@@ -22,15 +23,16 @@ export type LayerValues = {
   bands: string;
   minDwellings: string;
   /** The lowest and the highest weighted sum; `undefined` when no Cell has one. */
-  range: { from: string; to: string } | undefined;
+  range: string | undefined;
   cells: { banded: string; insufficient: string; nonResidential: string };
 };
 
-export function layerValues({ generatedAt, parameters, cells }: SecurityLayerExport): LayerValues {
+export function layerValues(layer: SecurityLayerExport): LayerValues {
+  const { generatedAt, parameters, cells } = layer;
   // H3's Cells are not the same size all over the world, so theirs is measured; the average of the world is for a Layer with none.
   const km2 = cells.length > 0 ? cells.reduce((sum, { h3 }) => sum + cellArea(h3, "km2"), 0) / cells.length : getHexagonAreaAvg(parameters.h3Resolution, "km2");
-  const sums = cells.flatMap(({ weightedSum }) => weightedSum ?? []);
-  const count = (status: SecurityLayerExport["cells"][number]["status"]) => twoDecimals.format(cells.filter((cell) => cell.status === status).length);
+  const range = weightedSumRange(layer);
+  const count = (status: CellStatus) => twoDecimals.format(cells.filter((cell) => cell.status === status).length);
   return {
     generatedOn: formatDay(dayOf(generatedAt)),
     cellArea: `${twoDigits.format(km2)}\u00a0km²`,
@@ -41,7 +43,7 @@ export function layerValues({ generatedAt, parameters, cells }: SecurityLayerExp
     cutoff: months(parameters.cutoffMonths),
     bands: bandsText(parameters.bandScale),
     minDwellings: `${twoDecimals.format(parameters.minDwellingsPerKm2)} por\u00a0km²`,
-    range: sums.length > 0 ? { from: oneDecimal.format(Math.min(...sums)), to: oneDecimal.format(Math.max(...sums)) } : undefined,
+    range: range && sumRangeText(...range),
     cells: { banded: count("banded"), insufficient: count("insufficient_data"), nonResidential: count("non_residential") },
   };
 }
@@ -69,7 +71,7 @@ type Example = { ageText: string; ageWeight: number; ringWeight: number };
 export function exampleWeights({ halfLifeMonths, cutoffMonths, neighborRingWeights }: SecurityIndexParameters): { old: Example; neighbor: Example } {
   const age = Math.min(halfLifeMonths, cutoffMonths);
   return {
-    old: { ageText: `hace ${months(age)}`, ageWeight: 2 ** (-age / halfLifeMonths), ringWeight: 1 },
+    old: { ageText: `hace ${months(age)}`, ageWeight: weightAtAge(age, halfLifeMonths), ringWeight: 1 },
     neighbor: { ageText: "hoy", ageWeight: 1, ringWeight: neighborRingWeights[0] ?? 0 },
   };
 }
