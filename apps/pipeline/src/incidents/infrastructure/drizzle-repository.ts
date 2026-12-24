@@ -61,7 +61,8 @@ export function drizzleIncidentRepository(db: Db): IncidentRepository {
         .innerJoin(incidentPublications, sql`${incidentPublications.incidentId} = ${incidents.id}`)
         .innerJoin(publications, sql`${publications.id} = ${incidentPublications.publicationId}`)
         .innerJoin(sources, sql`${sources.slug} = ${publications.sourceSlug}`)
-        .where(sql`${incidents.status} = 'confirmed'`)
+        // One still waiting to be compared may repeat another: it is left out until deduplication gets to it.
+        .where(sql`${incidents.status} = 'confirmed' AND ${incidents.deduplicatedAt} IS NOT NULL`)
         .groupBy(incidents.id)
         .orderBy(incidents.occurredOn, incidents.id);
       // The join on the polygon only lets through Incidents with a location.

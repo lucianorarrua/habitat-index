@@ -1,6 +1,6 @@
 import type { Point } from "@habitat/shared";
 import type { LocationPrecision } from "../domain/extraction.ts";
-import { CONFIRMED, dismissed, hasUnknownDate, merge, placementOf } from "../domain/placement.ts";
+import { CONFIRMED, dismissed, hasUnknownDate, mergeByReviewer, placementOf } from "../domain/placement.ts";
 import type { PlacementRepository, ReviewRepository } from "../domain/ports.ts";
 
 /** What a reviewer decides about a pending Incident. */
@@ -36,9 +36,9 @@ export const pendingIncidents = (repo: ReviewRepository) => () => repo.pending()
  * of its own keeps it, without the pointer. Dismissing one says nothing about whether its partner is
  * real, so a partner pending for the duplicate doubt alone stays so, now for a reviewer to look at on its
  * own. Merging settles the doubt the other way: the absorbing Incident is confirmed unless it was
- * dismissed, and the partner of the absorbed one, when it is not the absorbing one, is left as dismissing
- * would leave it. One whose date is unknown is never confirmed either, not even by merging another such one
- * into it. An Incident with no place is never confirmed: confirming one is refused (place it with
+ * dismissed or neither one's cause is confirmed (see `mergeByReviewer`), and the partner of the absorbed one,
+ * when it is not the absorbing one, is left as dismissing would leave it. One whose date is unknown is never
+ * confirmed either, not even by merging another such one into it. An Incident with no place is never confirmed: confirming one is refused (place it with
  * `locate` or `dismiss` it), and a merge that leaves it with no place leaves it pending on its location.
  */
 export const resolveIncident =
@@ -81,14 +81,7 @@ export const resolveIncident =
         const target = await repo.find(resolution.into);
         if (!target) throw new IncidentNotFound(`No Incident has the id ${resolution.into}.`);
         const partner = await pairedWith();
-        const merged = merge(target, incident);
-        const settled =
-          merged.status === "dismissed" || (hasUnknownDate(target) && hasUnknownDate(incident))
-            ? merged
-            : merged.location
-              ? { ...merged, ...CONFIRMED }
-              : { ...merged, status: "pending_review" as const, reviewReason: "unresolved_location" as const, dismissalReason: null };
-        await repo.merge(id, target.id, settled);
+        await repo.merge(id, target.id, mergeByReviewer(target, incident));
         if (partner && partner.id !== target.id) await repo.forgetPossibleDuplicate(partner.id);
         return;
       }

@@ -158,6 +158,62 @@ describe("review the pending Incidents by hand", () => {
     expect(await pipeline.extractedIncidents()).toMatchObject([{ title: "Asalto", crimeType: "robo_con_arma", localityHint: "Santa Fe", vehicle: null }]);
   });
 
+  it.each([
+    ["a death of unconfirmed cause into a wounded person", "Hallazgo", "Baleado"],
+    ["a wounded person into a death of unconfirmed cause", "Baleado", "Hallazgo"],
+  ])("merging %s does not make it a confirmed homicide", async (_, absorbed, into) => {
+    llm.script("hallaron", { incidents: [{ crimeType: "homicidio", title: "Hallazgo", unconfirmedCause: true, locationText: "Moreno 3100" }] });
+    llm.script("balearon", { incidents: [{ crimeType: "herido_arma_fuego", title: "Baleado", locationText: "Moreno 3600" }] });
+    await settle([await publish("balacera", "Lo balearon."), await publish("hallazgo", "Hallaron muerto a un hombre.", "2026-12-02")]);
+    const byTitle = Object.fromEntries((await pipeline.extractedIncidents()).map((i) => [i.title, i.id]));
+
+    await pipeline.resolveIncident(byTitle[absorbed]!, { action: "merge", into: byTitle[into]! });
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ crimeType: "herido_arma_fuego", title: "Baleado", status: "confirmed" }]);
+    expect(await standing()).toEqual({ Baleado: ["confirmed", null, 2] });
+  });
+
+  describe.each(["lesiones", "herido_arma_fuego"] as const)("merging a death of unconfirmed cause and a pending %s, whichever absorbs the other", (crimeType) => {
+    it.each([
+      ["possible_duplicate", "Pelea", "Hallazgo"],
+      ["possible_duplicate", "Hallazgo", "Pelea"],
+      ["unresolved_location", "Pelea", "Hallazgo"],
+      ["unresolved_location", "Hallazgo", "Pelea"],
+    ])("pending for %s: %s into %s confirms the crime nobody doubts", async (reason, absorbed, into) => {
+      const locationText = reason === "possible_duplicate" ? "Moreno 3100" : "un descampado";
+      llm.script("hallaron", { incidents: [{ crimeType: "homicidio", title: "Hallazgo", unconfirmedCause: true, locationText: "Moreno 3600" }] });
+      llm.script("pelea", { incidents: [{ crimeType, title: "Pelea", locationText }] });
+      const urls = [await publish("hallazgo", "Hallaron muerto a un hombre."), await publish("pelea", "Una pelea.")];
+      if (reason === "possible_duplicate") {
+        // The model cannot tell it from this one, so both are left pending.
+        llm.script("gresca", { incidents: [{ crimeType, title: "Gresca", locationText: "Moreno 3600" }] });
+        urls.push(await publish("gresca", "Una gresca."));
+      }
+      const idOf = Object.fromEntries((await settle(urls)).map((i) => [i.title, i.id]));
+      expect(await standing()).toMatchObject({ Hallazgo: ["pending_review", "unconfirmed_cause", 1], Pelea: ["pending_review", reason, 1] });
+
+      await pipeline.resolveIncident(idOf[absorbed]!, { action: "merge", into: idOf[into]! });
+
+      expect((await pipeline.extractedIncidents()).find((i) => i.id === idOf[into])).toMatchObject({ crimeType, title: "Pelea", status: "confirmed", reviewReason: null });
+      expect((await standing()).Pelea).toEqual(["confirmed", null, 2]);
+    });
+  });
+
+  it("merging two deaths of unconfirmed cause leaves one pending for that, until a reviewer confirms it", async () => {
+    llm.script("hallaron", { incidents: [{ crimeType: "homicidio", title: "Hallazgo", unconfirmedCause: true, locationText: "Moreno 3600" }] });
+    llm.script("cayó", { incidents: [{ crimeType: "homicidio", title: "Caída", unconfirmedCause: true, locationText: "Moreno 3100" }] });
+    const [first, second] = await settle([await publish("hallazgo", "Hallaron muerto a un hombre."), await publish("caida", "Un hombre cayó.", "2026-12-02")]);
+
+    await pipeline.resolveIncident(second!.id, { action: "merge", into: first!.id });
+
+    expect(await standing()).toEqual({ [first!.title]: ["pending_review", "unconfirmed_cause", 2] });
+    expect((await pipeline.pendingIncidents()).map((i) => [i.id, i.possibleDuplicateOf])).toEqual([[first!.id, null]]);
+
+    await pipeline.resolveIncident(first!.id, { action: "confirm" });
+
+    expect(await standing()).toEqual({ [first!.title]: ["confirmed", null, 2] });
+  });
+
   it("dismissing one keeps it out of the map, its Publication stored", async () => {
     llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio", title: "Estafa", locationText: "Moreno 3600" }] });
     const [pending] = await settle([await publish("estafa", "Una estafa.")]);

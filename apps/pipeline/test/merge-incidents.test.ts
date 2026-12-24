@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { merge } from "../src/incidents/domain/placement.ts";
+import { mayBeSameCrime, merge, mergeByReviewer } from "../src/incidents/domain/placement.ts";
 import type { DedupIncident } from "../src/incidents/index.ts";
 
 const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
@@ -81,5 +81,110 @@ describe("merging a later report into an Incident", () => {
     const theft = incident({ id: "incoming", crimeType: "robo_vehiculo", vehicle: "motorcycle" });
 
     expect(merge(incident({ id: "target", crimeType: "robo_con_arma" }), theft).vehicle).toBeNull();
+  });
+
+  it("follows the type it ends with: a more severe vehicle theft brings its vehicle, and a more severe other type drops it", () => {
+    const theft = incident({ crimeType: "robo_vehiculo", vehicle: "motorcycle" });
+    const minor = incident({ crimeType: "hurto" });
+    const armed = incident({ crimeType: "robo_con_arma" });
+
+    expect(merge(minor, theft)).toMatchObject({ crimeType: "robo_vehiculo", vehicle: "motorcycle" });
+    expect(merge(theft, armed)).toMatchObject({ crimeType: "robo_con_arma", vehicle: null });
+  });
+
+  it("takes the more severe type with its title, but not from a death whose cause is not confirmed", () => {
+    const target = incident({ id: "target", crimeType: "herido_arma_fuego", title: "Baleado" });
+    const death = incident({ id: "incoming", crimeType: "homicidio", title: "Homicidio" });
+
+    expect(merge(target, death)).toMatchObject({ crimeType: "homicidio", title: "Homicidio" });
+    expect(merge(target, { ...death, status: "pending_review", reviewReason: "unconfirmed_cause" })).toMatchObject({
+      crimeType: "herido_arma_fuego",
+      title: "Baleado",
+    });
+  });
+});
+
+describe("a reviewer merging into a death whose cause is not confirmed", () => {
+  const death = incident({ id: "target", crimeType: "homicidio", title: "Hallazgo", status: "pending_review", reviewReason: "unconfirmed_cause" });
+  const wounded = incident({ id: "incoming", crimeType: "herido_arma_fuego", title: "Baleado" });
+
+  it("confirms it with the type and title of the confirmed Incident, though less severe", () => {
+    expect(mergeByReviewer(death, wounded)).toMatchObject({ status: "confirmed", reviewReason: null, crimeType: "herido_arma_fuego", title: "Baleado" });
+  });
+
+  describe.each(["possible_duplicate", "unresolved_location"] as const)("and one pending only for %s", (reviewReason) => {
+    const place = reviewReason === "unresolved_location" ? { location: null, geocodedPrecision: null } : {};
+    const doubted = (crimeType: DedupIncident["crimeType"]) =>
+      incident({ id: "incoming", crimeType, title: "Otro", status: "pending_review", reviewReason, ...place });
+
+    it.each(["lesiones", "herido_arma_fuego"] as const)("takes its type and title, as nobody doubts its crime: %s", (crimeType) => {
+      expect(mergeByReviewer(death, doubted(crimeType))).toMatchObject({ status: "confirmed", reviewReason: null, crimeType, title: "Otro" });
+    });
+
+    it.each(["lesiones", "herido_arma_fuego"] as const)("keeps that type the other way around: %s", (crimeType) => {
+      expect(mergeByReviewer(doubted(crimeType), death)).toMatchObject({ status: "confirmed", reviewReason: null, crimeType, title: "Otro" });
+    });
+
+    it("takes its vehicle with its type", () => {
+      expect(mergeByReviewer(death, { ...doubted("robo_vehiculo"), vehicle: "car" })).toMatchObject({ crimeType: "robo_vehiculo", vehicle: "car" });
+    });
+
+    it("stays pending on its location when neither has a place", () => {
+      const noPlace = { location: null, geocodedPrecision: null };
+
+      expect(mergeByReviewer({ ...death, ...noPlace }, { ...doubted("lesiones"), ...noPlace })).toMatchObject({
+        status: "pending_review",
+        reviewReason: "unresolved_location",
+        crimeType: "lesiones",
+      });
+    });
+  });
+
+  it("follows the confirmed type in the vehicle too", () => {
+    const theft = incident({ id: "incoming", crimeType: "robo_vehiculo", vehicle: "car" });
+    const guessedTheft = { ...death, crimeType: "robo_vehiculo" as const, vehicle: "car" as const };
+
+    expect(mergeByReviewer(death, theft)).toMatchObject({ crimeType: "robo_vehiculo", vehicle: "car" });
+    expect(mergeByReviewer(guessedTheft, wounded)).toMatchObject({ crimeType: "herido_arma_fuego", vehicle: null });
+  });
+
+  it("keeps its own type and title, and stays pending, when the other's cause is not confirmed either", () => {
+    const other = { ...death, id: "incoming", crimeType: "lesiones" as const, title: "Otro" };
+
+    expect(mergeByReviewer(death, other)).toMatchObject({
+      status: "pending_review",
+      reviewReason: "unconfirmed_cause",
+      crimeType: "homicidio",
+      title: "Hallazgo",
+    });
+  });
+
+  it("takes the confirmed type but stays pending while neither has a place", () => {
+    const noPlace = { location: null, geocodedPrecision: null };
+
+    expect(mergeByReviewer({ ...death, ...noPlace }, { ...wounded, ...noPlace })).toMatchObject({
+      status: "pending_review",
+      reviewReason: "unresolved_location",
+      crimeType: "herido_arma_fuego",
+    });
+  });
+});
+
+describe("whether two notes placed only on a street, kilometers apart, may tell one crime", () => {
+  const onStreet = (locationText: string | null, neighborhood: string | null) =>
+    incident({ locationText, neighborhood, geocodedPrecision: "street" });
+
+  it.each([
+    ["the same neighborhood, one with its prefix", onStreet("Lamadrid", "barrio Chalet"), onStreet("Jujuy", "Chalet"), true],
+    ["the same neighborhood, abbreviated", onStreet("Lamadrid", "B° Chalet"), onStreet("Jujuy", "Barrio Chalet"), true],
+    ["a neighborhood the other names in its place", onStreet("Lamadrid", "Chalet"), onStreet("vivienda en barrio Chalet", null), true],
+    ["the same, the other way around", onStreet("B° Sur", null), onStreet("Jujuy", "barrio Sur"), true],
+    ["different neighborhoods", onStreet("Lamadrid", "barrio Chalet"), onStreet("Jujuy", "barrio Sur"), false],
+    ["no neighborhood at all", onStreet("Lamadrid", null), onStreet("Jujuy", null), false],
+    ["a prefix with no name", onStreet("Lamadrid", "barrio "), onStreet("barrio Sur", null), false],
+    ["only common words", onStreet("ruta 1, pasaje 5", null), onStreet("Ruta 11, pasaje 9, bulevar", null), false],
+  ])("%s", (_, a, b, expected) => {
+    expect(mayBeSameCrime(a, b, 9000)).toBe(expected);
+    expect(mayBeSameCrime(b, a, 9000)).toBe(expected);
   });
 });

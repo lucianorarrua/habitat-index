@@ -1,4 +1,4 @@
-import type { IncidentExport, Point } from "@habitat/shared";
+import type { CrimeType, IncidentExport, Point } from "@habitat/shared";
 import type { DiscardReason, ExtractedIncident, IncidentDraft, LocationPrecision, Provenance, PublicationText } from "./extraction.ts";
 import type { ExportableIncident } from "./incident.ts";
 import type { DedupIncident, DuplicateQuestion, DuplicateVerdict, GeocodedPlace, Merged, Placement, PlaceQuery } from "./placement.ts";
@@ -55,6 +55,11 @@ export interface PlacementRepository {
    * same Incident twice.
    */
   candidates(incident: DedupIncident, radiusMeters: number, windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
+  /**
+   * Already compared, confirmed Incidents with a place, of any of `types` and within `windowDays` of `incident`,
+   * however far, nearest first, leaving out those that share a Publication with it.
+   */
+  placedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
   /**
    * Already compared Incidents pending review with no place, of the same type and within `windowDays` of
    * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those

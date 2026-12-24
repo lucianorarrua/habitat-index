@@ -311,6 +311,172 @@ describe("an Incident whose date is unknown", () => {
       "Un robo": ["confirmed", null, null],
     });
   });
+
+  it("is not compared with a confirmed one of a related type, so no doubt takes that one off the map", async () => {
+    llm.script("hirieron", { incidents: [{ crimeType: "robo_con_arma", title: "Robo a mano armada", locationText: "Moreno 3600", occurredOn: "2026-11-30", daysBeforePublication: null }] });
+    llm.judgeSays("unsure");
+
+    const incidents = await settle([await publish("una", "Recuerdan un robo."), await publish("otra", "Hirieron a una mujer.", "2026-12-02")]);
+
+    expect(Object.fromEntries(incidents.map((i) => [i.title, [i.status, i.reviewReason, i.possibleDuplicateOf]]))).toEqual({
+      "Un robo pasado": ["pending_review", "unknown_date", null],
+      "Robo a mano armada": ["confirmed", null, null],
+    });
+    expect(llm.seen.judge).toEqual([]);
+  });
+});
+
+describe("the same crime, told differently", () => {
+  /** In Santa Fe too, about 9 km north: where a geocoder may put a street it knows no corner of. */
+  const ELSEWHERE_IN_TOWN: [number, number] = [-60.6914, -31.5791];
+
+  beforeEach(() => {
+    llm.script("baleado", { incidents: [{ crimeType: "herido_arma_fuego", title: "Hombre baleado", locationText: "Lamadrid al fondo", locationPrecision: "intersection" }] });
+    llm.script("detenido", { incidents: [{ crimeType: "herido_arma_fuego", title: "Herido de varios disparos", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+    llm.script("murió", { incidents: [{ crimeType: "homicidio", title: "Homicidio a tiros", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+    fallback.knows("Lamadrid al fondo", ELSEWHERE_IN_TOWN, "street");
+    georef.knows("Lamadrid y Jujuy", PLACES.downtownSantaFe, "intersection");
+  });
+
+  it("placed only on its street, kilometers away, it is still compared, with no distance, and takes the exact corner", async () => {
+    llm.judgeSays("same");
+    const first = await publish("ataque", "Un hombre baleado.");
+    const second = await publish("arresto", "Un detenido.", "2026-12-02");
+
+    const incidents = await settle([first, second]);
+
+    expect(incidents).toMatchObject([
+      { status: "confirmed", geocodedPrecision: "intersection", locationText: "Lamadrid y Jujuy", publicationUrls: [first, second].sort() },
+    ]);
+    expect(llm.seen.judge).toEqual([["Hombre baleado", "Herido de varios disparos"]]);
+  });
+
+  it.each(["different", "unsure"] as const)("placed only on a street, both stay confirmed, apart, when the model says %s", async (verdict) => {
+    llm.judgeSays(verdict);
+
+    const incidents = await settle([await publish("ataque", "Un hombre baleado."), await publish("muerte", "El herido murió.")]);
+
+    expect(incidents.map((i) => [i.status, i.possibleDuplicateOf])).toEqual([["confirmed", null], ["confirmed", null]]);
+    expect(llm.seen.judge).toHaveLength(1);
+  });
+
+  it("of related types at a known distance, both stay confirmed when the model says they are different", async () => {
+    llm.judgeSays("different");
+
+    const incidents = await settle([await publish("arresto", "Un detenido."), await publish("muerte", "El herido murió.")]);
+
+    expect(incidents.map((i) => [i.status, i.possibleDuplicateOf])).toEqual([["confirmed", null], ["confirmed", null]]);
+    expect(llm.seen.judge).toHaveLength(1);
+  });
+
+  it("of related types at a known distance, both are left pending, each pointing to the other, when the model is not sure", async () => {
+    llm.judgeSays("unsure");
+
+    const [a, b] = await settle([await publish("arresto", "Un detenido."), await publish("muerte", "El herido murió.")]);
+
+    expect(a).toMatchObject({ status: "pending_review", reviewReason: "possible_duplicate", possibleDuplicateOf: b!.id });
+    expect(b).toMatchObject({ status: "pending_review", reviewReason: "possible_duplicate", possibleDuplicateOf: a!.id });
+  });
+
+  it.each([
+    ["at a known distance, both are left pending", "Un detenido.", ["possible_duplicate", "possible_duplicate"]],
+    ["placed only on a street, both stay confirmed", "Un hombre baleado.", [null, null]],
+  ])("once the month's model budget is spent, %s", async (_, wounded, reasons) => {
+    llm.judgeSays("same");
+    await pipeline.assessPublications([await publish("herido", wounded), await publish("muerte", "El herido murió.")]);
+    llm.costEachCall(25);
+    await pipeline.assessPublications([await publish("caro", "Una nota que agota el presupuesto.")]);
+
+    await pipeline.geocodeIncidents();
+    await pipeline.deduplicateIncidents();
+
+    expect((await pipeline.extractedIncidents()).map((i) => i.reviewReason)).toEqual(reasons);
+    expect(llm.seen.judge).toEqual([]);
+  });
+
+  it("a doubt about one does not stop the search: the one the model recognizes afterwards absorbs it", async () => {
+    llm.script("tiroteo", { incidents: [{ crimeType: "balacera_sin_heridos", title: "Tiroteo", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+    llm.script("pelea", { incidents: [{ crimeType: "lesiones", title: "Pelea", locationText: "Jujuy 3000", locationPrecision: "address" }] });
+    georef.knows("Jujuy 3000", FAR_BUT_CLOSE);
+    llm.judgeSays((a) => (a === "Pelea" ? "same" : "unsure"));
+
+    const incidents = await settle([
+      await publish("tiros", "Un tiroteo."),
+      await publish("golpes", "Una pelea."),
+      await publish("muerte", "El herido murió.", "2026-12-02"),
+    ]);
+
+    expect(llm.seen.judge).toEqual([["Tiroteo", "Homicidio a tiros"], ["Pelea", "Homicidio a tiros"]]);
+    expect(incidents.map((i) => [i.crimeType, i.status, i.publicationUrls.length]).sort()).toEqual([
+      ["balacera_sin_heridos", "confirmed", 1],
+      ["homicidio", "confirmed", 2],
+    ]);
+  });
+
+  it("of related types at the same point, they are compared even when each note names another town", async () => {
+    llm.script("murió", { incidents: [{ crimeType: "homicidio", localityHint: "Colastiné", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+    llm.judgeSays("same");
+
+    const incidents = await settle([await publish("arresto", "Un detenido."), await publish("muerte", "El herido murió.")]);
+
+    expect(incidents).toMatchObject([{ crimeType: "homicidio", status: "confirmed" }]);
+  });
+
+  it("asks first about the ones that name a place in common, however far they were placed", async () => {
+    // Three armed robberies 700, 750 and 800 m away (north, south and west), and the same robbery, put kilometers away on its street.
+    const nearby = [["uno", [-60.7, -31.6267]], ["dos", [-60.7, -31.6397]], ["tres", [-60.7084, -31.633]]] as [string, [number, number]][];
+    for (const [name, point] of nearby) {
+      llm.script(`asalto ${name}`, { incidents: [{ crimeType: "robo_con_arma", title: `Asalto ${name}`, neighborhood: null, locationText: `Kiosco ${name}`, locationPrecision: "address" }] });
+      georef.knows(`Kiosco ${name}`, point);
+    }
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "Arrebato", neighborhood: null, locationText: "Lamadrid", locationPrecision: "street" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", title: "Cartera", neighborhood: null, locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+    fallback.knows("Lamadrid", ELSEWHERE_IN_TOWN, "street");
+    llm.judgeSays("different");
+    await settle([
+      ...(await Promise.all(nearby.map(([name]) => publish(name, `Un asalto ${name}.`)))),
+      await publish("arrebato", "Un arrebato."),
+    ]);
+    // The first four were compared with each other as they came in: only the last report's questions count.
+    llm.seen.judge.length = 0;
+
+    await settle([await publish("cartera", "Una cartera.", "2026-12-02")]);
+
+    expect(llm.seen.judge).toEqual([["Arrebato", "Cartera"], ["Asalto uno", "Cartera"], ["Asalto dos", "Cartera"]]);
+  });
+
+  it("is not compared by street when neither the street nor the neighborhood match", async () => {
+    llm.script("tiroteo", { incidents: [{ crimeType: "herido_arma_fuego", locationText: "Peñaloza al fondo", neighborhood: "Yapeyú", locationPrecision: "street" }] });
+    fallback.knows("Peñaloza al fondo", ELSEWHERE_IN_TOWN, "street");
+    llm.judgeSays("same");
+
+    await settle([await publish("arresto", "Un detenido."), await publish("otro", "Un tiroteo.")]);
+
+    expect(llm.seen.judge).toEqual([]);
+  });
+
+  it.each([
+    ["the death is reported later", ["detenido", "murió"]],
+    ["the note of the death comes first", ["murió", "detenido"]],
+  ])("a wounded person who dies is one homicide with both Publications, when %s", async (_, [first, second]) => {
+    llm.judgeSays("same");
+
+    const incidents = await settle([await publish("una", `Nota: ${first}.`), await publish("otra", `Nota: ${second}.`, "2026-12-02")]);
+
+    expect(incidents).toMatchObject([{ status: "confirmed", crimeType: "homicidio", title: "Homicidio a tiros" }]);
+    expect(incidents[0]!.publicationUrls).toHaveLength(2);
+    expect(llm.seen.judge).toHaveLength(1);
+  });
+
+  it("a death of unconfirmed cause is not joined to a wounded person: a reviewer decides", async () => {
+    llm.script("cuerpo", { incidents: [{ crimeType: "homicidio", unconfirmedCause: true, locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+    llm.judgeSays("same");
+
+    const incidents = await settle([await publish("arresto", "Un detenido."), await publish("hallazgo", "Un cuerpo.")]);
+
+    expect(incidents.map((i) => i.crimeType).sort()).toEqual(["herido_arma_fuego", "homicidio"]);
+    expect(llm.seen.judge).toEqual([]);
+  });
 });
 
 describe("a follow-up settles a pending Incident", () => {

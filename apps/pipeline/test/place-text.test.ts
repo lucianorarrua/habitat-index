@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { addressText } from "../src/incidents/infrastructure/geocoding/place-text.ts";
+
+describe("the address a geocoder is asked for", () => {
+  it.each([
+    ["esquina de calles Lamadrid y Jujuy", "Lamadrid y Jujuy"],
+    ["esquina de la calle Lamadrid y Jujuy", "Lamadrid y Jujuy"],
+    ["esquina de la calle Lamadrid y la calle Jujuy", "Lamadrid y Jujuy"],
+    ["intersección de las avenidas Freyre y Mendoza", "Freyre y Mendoza"],
+    ["intersección de la avenida Freyre y Mendoza", "avenida Freyre y Mendoza"],
+    ["intersección de la Av. Freyre y Mendoza", "Av. Freyre y Mendoza"],
+    ["inmediaciones del cruce de Lamadrid y Jujuy", "Lamadrid y Jujuy"],
+    ["en inmediaciones de la esquina de las calles Lamadrid y Jujuy", "Lamadrid y Jujuy"],
+    ["Esquina Lamadrid y Jujuy", "Lamadrid y Jujuy"],
+    ["esquina de Las Heras y Junín", "Las Heras y Junín"],
+    ["Las Heras y Junín", "Las Heras y Junín"],
+    ["calle Las Heras al 3200", "Las Heras 3200"],
+    ["Cruce Arenales 2300", "Cruce Arenales 2300"],
+    ["la calle 18", "calle 18"],
+  ])("%j is asked as %j", (locationText, asked) => {
+    expect(addressText(locationText)).toBe(asked);
+  });
+});

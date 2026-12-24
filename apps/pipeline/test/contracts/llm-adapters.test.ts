@@ -339,7 +339,7 @@ describe("duplicate judge contract", () => {
 
     const { answers, usage } = await judge.judge([question, question]);
 
-    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v3");
+    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v5");
     expect(answers).toEqual([{ verdict: "same" }, { verdict: "unsure" }]);
     expect(usage).toHaveLength(2);
     const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
@@ -355,13 +355,13 @@ describe("duplicate judge contract", () => {
     await judge.judge([{ a: { ...incident("a", "Robo sin lugar"), location: null }, b: incident("b", "Robo en Moreno"), distanceMeters: null }]);
 
     const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
-    expect(prompt).toContain("could not be geocoded: no distance is known");
+    expect(prompt).toContain("could not be geocoded precisely: no distance is known");
     expect(prompt).not.toContain("m apart");
   });
 
   it("is chosen with LLM_DEDUPLICATOR, Claude Haiku by default", () => {
-    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v3");
-    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v3");
+    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v5");
+    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v5");
     expect(() => llmStagesFromEnv({ LLM_DEDUPLICATOR: "jev" })).toThrow(/cannot act as the judge/);
   });
 });

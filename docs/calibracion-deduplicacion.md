@@ -6,6 +6,43 @@ Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando
 
 Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) se compara usando el día de la **Publicación**, así que solo encuentra **Hechos** de los **N = 3 días** cercanos a la nota. Decide siempre el LLM y solo "el mismo" fusiona: una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
 
+## El mismo hecho contado de otra manera
+
+Si un **Hecho** no coincide con ninguno por tipo y distancia, se lo compara con hasta **3** confirmados de fechas que difieren en **N = 3 días** o menos (primero los que nombran una calle o un barrio en común, y después los más cercanos) en dos casos que aparecieron con notas reales el 2026-12-24:
+
+- **Tipos que pueden ser el mismo caso**, a menos de **X**, aunque las notas nombren localidades distintas: un herido de bala que después muere, o un robo del que solo una nota menciona el arma. Los grupos están en `SAME_CRIME_TYPES`.
+- **Ubicado solo en la calle**: el punto puede caer en cualquier parte de la calle, a kilómetros, así que la distancia no dice nada. Se comparan si las notas nombran una calle o un barrio en común, y no localidades distintas.
+
+Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** más grave, con el título que lo cuenta. Si el modelo duda, falla o no queda presupuesto, los dos quedan pendientes como posible duplicado, igual que con los del mismo tipo. La excepción es cuando alguno está ubicado solo en la calle: sin una distancia que respalde la duda, los dos siguen confirmados. Vale solo para esta comparación: dos del mismo tipo a menos de **X** ya se compararon antes, por tipo y distancia, y ahí la duda los deja pendientes aunque alguno esté ubicado solo en la calle.
+
+### Muestra con el modelo real
+
+El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
+
+- **6 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte) y los 4 pares de tipos distintos de `dup-07`.
+- **10 pares de hechos distintos** del conjunto de evaluación, de tipos que pueden ser el mismo caso, confirmados, del núcleo y con 3 días o menos de diferencia, con los títulos y lugares de las etiquetas y ubicados con los geocodificadores reales. Solo 2 pasan los filtros, así que el pipeline solo consultaría esos. Los otros 8 no los pasan: se eligieron a mano entre los más cercanos en lugar y fecha, y 4 de ellos comparan los mismos dos hechos de barrio Guadalupe (un doble homicidio y un motociclista baleado un día después).
+
+| Par | Distancia | Esperado | Respuesta |
+|---|---|---|---|
+| Barrio Chalet: "esquina de calles Lamadrid y Jujuy" / "Lamadrid y Jujuy" | sin dato (calle) | el mismo | el mismo |
+| Colastiné Norte: heridos / homicidio | 0 m | el mismo | el mismo |
+| `gs-0010` / `gs-0068` (`dup-07`) | 0 m | el mismo | el mismo |
+| `gs-0010` / `gs-0237` (`dup-07`) | 0 m | el mismo | el mismo |
+| `gs-0068` / `gs-0306` (`dup-07`) | 0 m | el mismo | el mismo |
+| `gs-0237` / `gs-0306` (`dup-07`) | 0 m | el mismo | el mismo |
+| `gs-0202` / `gs-0285` (pasa los filtros) | 347 m | distintos | distintos |
+| `gs-0012` / `gs-0145` (pasa los filtros) | sin dato (calle) | distintos | duda |
+| `gs-0213` / `gs-0255` | 1133 m | distintos | distintos |
+| `gs-0197` / `gs-0255` | 1180 m | distintos | distintos |
+| `gs-0255` / `gs-0262` | 1188 m | distintos | distintos |
+| `gs-0049` / `gs-0173` | 1475 m | distintos | distintos |
+| `gs-0053` / `gs-0197` | 1787 m | distintos | distintos |
+| `gs-0001` / `gs-0302` | 2501 m | distintos | distintos |
+| `gs-0149` / `gs-0255` | sin dato (calle) | distintos | distintos |
+| `gs-0142` / `gs-0201` | sin dato (calle) | distintos | distintos |
+
+Reconoció los 6 pares del mismo hecho y no unió ninguno distinto. La única duda es sobre un par ubicado solo en la calle, así que los dos seguirían confirmados.
+
 ## Hechos pendientes sin ubicación
 
 Un **Hecho** pendiente de revisión que no tiene ubicación no puede ser candidato por distancia. Si una **Publicación** posterior no coincide con ningún **Hecho** ubicado, se la compara además con hasta **3** pendientes sin ubicación del mismo **Tipo de delito**, con fechas que difieren en **N = 3 días** o menos (los más cercanos en fecha primero). Si los dos nombran una localidad, tiene que ser la misma; si alguno no la nombra, puede estar en cualquiera. Quedan afuera los que comparten una **Publicación** con el entrante y los que tienen abierta una duda de posible duplicado.
@@ -59,4 +96,5 @@ Límites de la medición: son 4 notas de solo 2 **Hechos** reales. Se hizo sobre
 ## Cuándo recalibrar
 
 - Cuando cambie el prompt del extractor o el geocodificador.
+- Cuando cambie el prompt o el modelo del juez de duplicados: repetir la muestra con el modelo real.
 - Cuando se agreguen grupos de duplicados al conjunto de evaluación.
