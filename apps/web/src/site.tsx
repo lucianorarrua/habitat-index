@@ -3,8 +3,7 @@ import { App } from "./app.tsx";
 import { focusOn } from "./focus.ts";
 import { METHODOLOGY_PATH } from "./methodology-link.tsx";
 import { MethodologyPage } from "./methodology-page.tsx";
-import { loadSecurityLayer } from "./security-layer.ts";
-import { useExport } from "./use-export.ts";
+import { LabBar, useLab } from "./prototype/lab.tsx";
 
 const TITLES = { map: "Habitat Index: mapa de hechos de Gran Santa Fe", methodology: "Cómo se calcula el Índice de seguridad | Habitat Index" };
 
@@ -17,7 +16,9 @@ const pageAt = (pathname: string): keyof typeof TITLES => (pathname.replace(/(\.
  */
 export function Site({ urbanArea }: { urbanArea: string }) {
   // One for the two pages, so that trying again in either of them recovers both.
-  const [layer, reloadLayer] = useExport(loadSecurityLayer, urbanArea);
+  // PROTOTYPE (#45): computed here instead of loaded.
+  const { layer, lab } = useLab(urbanArea);
+  const reloadLayer = () => location.reload();
   const [page, setPage] = useState(() => pageAt(location.pathname));
   const [hasOpenedMap, setHasOpenedMap] = useState(page === "map");
   if (page === "map" && !hasOpenedMap) setHasOpenedMap(true);
@@ -64,6 +65,7 @@ export function Site({ urbanArea }: { urbanArea: string }) {
           <App urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} />
         </div>
       )}
+      {import.meta.env.DEV && page === "map" && <LabBar {...lab} />}
       {page === "methodology" && <MethodologyPage urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} />}
     </div>
   );

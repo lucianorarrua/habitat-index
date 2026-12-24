@@ -7,6 +7,7 @@
     "test": "vitest run",
     "setup": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts setup",
     "pipeline": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/main.ts",
+    "prototype:cell-size": "pnpm run pipeline export && node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/prototype-cell-size.ts",
     "evaluate": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/evaluate.ts",
     "trace-gran-santa-fe": "node scripts/trace-gran-santa-fe.ts",
     "extract-census-tracts": "node scripts/extract-census-tracts.ts",

@@ -47,11 +47,14 @@ export type CellFeatures = {
 export const ringOf = (h3: string) => cellToBoundary(h3, true) as [number, number][];
 
 /** The Cells as the map draws them. A non-residential one is not there: it looks like the base map, with no mark at all. */
-export function cellFeatures({ cells, parameters }: SecurityLayerExport): CellFeatures {
+export function cellFeatures({ cells, parameters, ...rest }: SecurityLayerExport): CellFeatures {
   const bands = bandCount(parameters.bandScale);
   return {
     type: "FeatureCollection",
     features: cells.flatMap((cell) => {
+      // PROTOTYPE (#45): painted in blue on demand.
+      const paints = (rest as { paintsNonResidential?: boolean }).paintsNonResidential;
+      if (cell.status === "non_residential" && paints) return [{ type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [ringOf(cell.h3)] }, properties: { status: "banded" as const, color: "#4a7fd0" } }];
       if (cell.status === "non_residential") return [];
       const properties: CellProperties = cell.status === "banded" ? { status: cell.status, color: bandColor(cell.band, bands) } : { status: cell.status };
       return [{ type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [ringOf(cell.h3)] }, properties }];

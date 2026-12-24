@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prototype:cell-size": "pnpm -F @habitat/pipeline prototype:cell-size && vite --port 5175 --strictPort",
     "build": "vite build",
     "typecheck": "tsc -p .",
     "test": "vitest run"
