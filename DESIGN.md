@@ -244,7 +244,7 @@ El panel del escritorio y la hoja «Capa y filtros» del celular tienen dos bloq
 
 ### Capa del Índice de seguridad
 **Palabras.** El nombre es «Índice de seguridad», pero la interfaz describe Hechos y no califica lugares: ni «seguro» o «peligroso», ni «más segura» o «menos segura».
-- En la interfaz, una **Celda** se llama «hexágono», que es lo que se ve. Es la única excepción al término de `GLOSSARY.md`; en el código y en los documentos sigue siendo Celda. **Zona**, **Franja** y **Barrio** se llaman igual.
+- En la interfaz, una **Celda** se llama «hexágono», que es lo que se ve. Es la única excepción al término de `GLOSSARY.md`; en el código y en los documentos sigue siendo Celda. La página de metodología usa las dos palabras, porque es donde se presenta el término «Celda». **Zona**, **Franja** y **Barrio** se llaman igual.
 - La Franja siempre va con su total («Franja 2 de 5») y con su frase:
 
 | Franja | Frase |
