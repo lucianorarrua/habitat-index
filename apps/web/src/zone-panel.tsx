@@ -47,7 +47,7 @@ export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
       <p className="mb-4">Una zona junta hexágonos vecinos de la misma franja. No es un barrio ni un límite oficial.</p>
       <dl>
         <WeightedSum layer={layer} value={sumRangeText(lowest, highest)}>
-          {zone.cells.length > 1 && "Son la más baja y la más alta de sus hexágonos. No se suman entre sí: un mismo hecho cuenta en varios."}
+          {zone.cells.length > 1 && "La zona va del hexágono con la suma más baja al de la más alta. No se suman entre sí: un mismo hecho cuenta en varios."}
         </WeightedSum>
       </dl>
       <button type="button" className="mt-5 min-h-11 w-full rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onOpenCell}>
