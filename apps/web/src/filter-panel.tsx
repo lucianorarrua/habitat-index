@@ -5,6 +5,7 @@ import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./cri
 import { formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
+import { SegmentedChoice } from "./segmented-choice.tsx";
 import { formatNumber, withoutPlaceText } from "./text.ts";
 import { GroupTile } from "./tile.tsx";
 
@@ -26,10 +27,11 @@ type Props = {
   onOpenWithoutPlace: () => void;
 };
 
+const PERIOD_OPTIONS = PERIODS.map((value) => ({ value, label: `${value} meses` }));
+
 /** The second block of the panel: the marks, their filters (period and crime types) and how to read them. Every change applies at once. */
 export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange, incidents, hasOther, generatedAt, withoutPlace, onOpenWithoutPlace }: Props) {
   const hasData = generatedAt !== undefined;
-  const periodName = useId();
   const counts = useMemo(() => {
     const byType = new Map<CrimeType, number>();
     for (const { crimeType } of incidents) byType.set(crimeType, (byType.get(crimeType) ?? 0) + 1);
@@ -42,31 +44,13 @@ export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange,
       <div className="-mb-3">
         <BlockToggle label="Hechos en el mapa" checked={showsMarks} onChange={onShowsMarksChange} />
       </div>
-      <fieldset>
-        <legend className="mb-2 text-label font-semibold">Período</legend>
-        <div className="flex rounded-control bg-shell-deep p-[3px]">
-          {PERIODS.map((period) => (
-            <label
-              key={period}
-              className="grid h-11 flex-1 place-items-center rounded-[4px] text-shell-muted hover:text-surface has-checked:bg-surface has-checked:font-semibold has-checked:text-shell has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-surface"
-            >
-              <input
-                type="radio"
-                className="sr-only"
-                name={periodName}
-                checked={filters.period === period}
-                onChange={() => onChange({ ...filters, period })}
-              />
-              {period} meses
-            </label>
-          ))}
-        </div>
+      <SegmentedChoice legend="Período" options={PERIOD_OPTIONS} value={filters.period} onChange={(period) => onChange({ ...filters, period })}>
         {hasData && (
           <p className="mt-2 text-label text-shell-muted tabular-nums">
             Datos al {formatDay(dayOf(generatedAt))}. El mapa cubre los últimos {EXPORT_WINDOW_MONTHS} meses.
           </p>
         )}
-      </fieldset>
+      </SegmentedChoice>
 
       <fieldset>
         <legend className="mb-1 text-label font-semibold">Tipo de delito</legend>

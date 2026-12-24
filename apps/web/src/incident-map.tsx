@@ -7,6 +7,7 @@ import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
 import { useLayerOnMap } from "./layer-on-map.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
 import { type Bounds, type Mark, markIndex, placeKey, samePlace } from "./marks.ts";
+import type { LayerView } from "./security-layer.ts";
 import { countIncidents, dateText, placeText } from "./text.ts";
 import { ClusterTile, clusterLook, PlaceTile } from "./tile.tsx";
 
@@ -44,6 +45,7 @@ type Props = {
   /** The security Layer, once it is loaded. */
   layer: SecurityLayerExport | undefined;
   showsLayer: boolean;
+  layerView: LayerView;
   /** The Incident whose detail is open. */
   selected: ExportedIncident | undefined;
   onSelect: (incident: ExportedIncident) => void;
@@ -53,7 +55,7 @@ type Props = {
   onBaseMapChange: (state: BaseMapState) => void;
 };
 
-export function IncidentMap({ incidents, showsMarks, layer, showsLayer, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
+export function IncidentMap({ incidents, showsMarks, layer, showsLayer, layerView, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map>();
   const [hasStyle, setHasStyle] = useState(false);
@@ -132,7 +134,7 @@ export function IncidentMap({ incidents, showsMarks, layer, showsLayer, selected
     };
   }, []);
 
-  useLayerOnMap(hasStyle ? map : undefined, layer, showsLayer);
+  useLayerOnMap(hasStyle ? map : undefined, layer, showsLayer, layerView);
 
   const marksFor = useMemo(() => markIndex(incidents), [incidents]);
   const marks = useMemo(() => (view && showsMarks ? marksFor(view.bounds, view.zoom) : []), [marksFor, view, showsMarks]);

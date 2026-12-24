@@ -1,19 +1,28 @@
 import type { SecurityLayerExport } from "@habitat/shared";
 import { BlockToggle } from "./block-toggle.tsx";
 import { LayerLegend } from "./layer-legend.tsx";
+import type { LayerView } from "./security-layer.ts";
+import { SegmentedChoice } from "./segmented-choice.tsx";
 import type { Load } from "./use-export.ts";
 
 type Props = {
   layer: Load<SecurityLayerExport>;
   isOn: boolean;
   onToggle: (isOn: boolean) => void;
+  view: LayerView;
+  onViewChange: (view: LayerView) => void;
   /** What the visitor reads when the Layer cannot be loaded. */
   failure: string;
   onRetry: () => void;
 };
 
+const VIEWS: { value: LayerView; label: string }[] = [
+  { value: "cells", label: "Hexágonos" },
+  { value: "zones", label: "Zonas" },
+];
+
 /** The first block of the panel: puts the security Layer on the map and explains it. */
-export const LayerBlock = ({ layer, isOn, onToggle, failure, onRetry }: Props) => (
+export const LayerBlock = ({ layer, isOn, onToggle, view, onViewChange, failure, onRetry }: Props) => (
   <section aria-label="Índice de seguridad" data-layer-block>
     <BlockToggle label="Índice de seguridad" checked={isOn} onChange={onToggle} />
     {isOn && (
@@ -27,7 +36,12 @@ export const LayerBlock = ({ layer, isOn, onToggle, failure, onRetry }: Props) =
             Reintentar
           </button>
         )}
-        {layer.status === "ready" && <LayerLegend parameters={layer.data.parameters} />}
+        {layer.status === "ready" && (
+          <div className="flex flex-col gap-4">
+            <SegmentedChoice legend="Ver el índice en" hidesLegend options={VIEWS} value={view} onChange={onViewChange} />
+            <LayerLegend parameters={layer.data.parameters} />
+          </div>
+        )}
       </div>
     )}
   </section>

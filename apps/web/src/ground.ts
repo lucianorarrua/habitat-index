@@ -1,5 +1,7 @@
 /** The ground of the map (Cemento) and the hatch of a Cell with insufficient data on it (DESIGN.md, "Celdas sin Franja"). */
 export const GROUND = "#e3e6e2";
+/** Ink (Tinta), for the lines over it. */
+export const INK = "#1d2623";
 export const HATCH = "#b4bcb6";
 /** For the samples of the legend and the panels, which are small. */
 const HATCH_STRONG = "#8f9a94";

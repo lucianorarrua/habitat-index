@@ -1,37 +1,48 @@
 import type { SecurityLayerExport } from "@habitat/shared";
 import type * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo } from "react";
-import { GROUND, HATCH } from "./ground.ts";
+import { GROUND, HATCH, INK } from "./ground.ts";
 import { FIRST_LAYER_OVER_CELLS, NAME_LAYERS, NAME_PAINT, NAME_PAINT_OVER_CELLS } from "./map-style.ts";
-import { cellFeatures, separatorZoom } from "./security-layer.ts";
+import { cellFeatures, type LayerView, separatorZoom, zoneFeatures } from "./security-layer.ts";
 
 const CELLS_SOURCE = "security-cells";
 const HATCH_IMAGE = "cell-hatch";
 const SEPARATORS = "cell-separators";
-/** What draws the Cells, from bottom to top. */
-const CELL_LAYERS = ["cell-hatch", "cell-bands", SEPARATORS];
+const ZONES_SOURCE = "security-zones";
+const ZONE_OUTLINES = "zone-outlines";
+/** What draws the Layer in each view, from bottom to top: only the lines change. */
+const VIEW_LAYERS: Record<LayerView, string[]> = {
+  cells: ["cell-hatch", "cell-bands", SEPARATORS],
+  zones: ["cell-hatch", "cell-bands", ZONE_OUTLINES],
+};
+const LAYERS = new Set(Object.values(VIEW_LAYERS).flat());
 
 /**
  * Draws the security Layer (Capa) on the base map, over the parks and under the water, the streets and the names,
  * which turn darker to be read on it. `map` is given once its style is there.
  */
-export function useLayerOnMap(map: maplibregl.Map | undefined, layer: SecurityLayerExport | undefined, isOn: boolean) {
-  const features = useMemo(() => layer && cellFeatures(layer), [layer]);
+export function useLayerOnMap(map: maplibregl.Map | undefined, layer: SecurityLayerExport | undefined, isOn: boolean, view: LayerView) {
+  const shapes = useMemo(() => layer && { cells: cellFeatures(layer), zones: zoneFeatures(layer) }, [layer]);
 
   useEffect(() => {
     if (map) addCellLayers(map);
   }, [map]);
 
   useEffect(() => {
-    if (!map || !layer || !features) return;
-    map.getSource<maplibregl.GeoJSONSource>(CELLS_SOURCE)?.setData(features);
+    if (!map || !layer || !shapes) return;
+    map.getSource<maplibregl.GeoJSONSource>(CELLS_SOURCE)?.setData(shapes.cells);
+    map.getSource<maplibregl.GeoJSONSource>(ZONES_SOURCE)?.setData(shapes.zones);
     map.setLayerZoomRange(SEPARATORS, separatorZoom(layer), 24);
-  }, [map, layer, features]);
+  }, [map, layer, shapes]);
 
   const isDrawn = isOn && layer !== undefined;
   useEffect(() => {
     if (!map) return;
-    for (const id of CELL_LAYERS) map.setLayoutProperty(id, "visibility", isDrawn ? "visible" : "none");
+    for (const id of LAYERS) map.setLayoutProperty(id, "visibility", isDrawn && VIEW_LAYERS[view].includes(id) ? "visible" : "none");
+  }, [map, isDrawn, view]);
+
+  useEffect(() => {
+    if (!map) return;
     const paint = isDrawn ? NAME_PAINT_OVER_CELLS : NAME_PAINT;
     for (const id of NAME_LAYERS) {
       map.setPaintProperty(id, "text-color", paint["text-color"]);
@@ -53,6 +64,11 @@ function addCellLayers(map: maplibregl.Map) {
   );
   map.addLayer({ id: "cell-bands", type: "fill", source, filter: isBanded, paint: { "fill-color": ["get", "color"] } }, FIRST_LAYER_OVER_CELLS);
   map.addLayer({ id: SEPARATORS, type: "line", source, filter: isBanded, paint: { "line-color": GROUND, "line-width": 1 } }, FIRST_LAYER_OVER_CELLS);
+  map.addSource(ZONES_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, tolerance: 0 });
+  map.addLayer(
+    { id: ZONE_OUTLINES, type: "line", source: ZONES_SOURCE, layout: { "line-join": "round" }, paint: { "line-color": INK, "line-width": 1.5 } },
+    FIRST_LAYER_OVER_CELLS,
+  );
 }
 
 /**

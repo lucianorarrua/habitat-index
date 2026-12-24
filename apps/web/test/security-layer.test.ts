@@ -1,6 +1,6 @@
 import type { SecurityLayerExport } from "@habitat/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cellFeatures, loadSecurityLayer, separatorZoom } from "../src/security-layer.ts";
+import { cellFeatures, loadSecurityLayer, separatorZoom, zoneFeatures } from "../src/security-layer.ts";
 
 /** The Cell that holds the centre of Santa Fe (-31.6333, -60.7) at each resolution, and its average area by H3's published table. */
 const RESOLUTIONS = [
@@ -13,13 +13,18 @@ const H3 = RESOLUTIONS[1]!.h3;
 const banded = (h3: string, band = 1) => ({ h3, status: "banded" as const, band, weightedSum: 9.5, incidentCount: 3, topIncidents: [] });
 const withoutBand = (h3: string, status: "insufficient_data" | "non_residential") => ({ h3, status, band: null, weightedSum: null, incidentCount: 0, topIncidents: [] });
 
-const layer = (cells: SecurityLayerExport["cells"], bands = 5): SecurityLayerExport => ({
+/** Each Cell with a Band is a Zone of its own, unless a test says otherwise. */
+const zonesOf = (cells: SecurityLayerExport["cells"]): SecurityLayerExport["zones"] =>
+  cells.flatMap(({ h3, band }) => (band === null ? [] : [{ band, cells: [h3], outline: [[[-60.71, -31.63], [-60.7, -31.63], [-60.7, -31.64], [-60.71, -31.63]]] }]));
+
+const layer = (cells: SecurityLayerExport["cells"], bands = 5, zones = zonesOf(cells)): SecurityLayerExport => ({
   version: 1,
   urbanArea: "gran-santa-fe",
   generatedAt: "2026-12-24T16:18:24.347Z",
   parameters: { h3Resolution: 8, neighborRingWeights: [0.5], minWeightedData: 2, minDwellingsPerKm2: 10, halfLifeMonths: 12, cutoffMonths: 24, bandScale: { kind: "quantiles", count: bands } },
   sources: [],
   cells,
+  zones,
 });
 
 /** Area of a small ring of [longitude, latitude], in km². */
@@ -57,7 +62,15 @@ describe("the shapes of the Layer", () => {
     expect(zooms[1]).toBeCloseTo(10.8, 0);
   });
 
+  it("draws the outline of each Zone, with its holes", () => {
+    const zone = { band: 2, cells: [H3], outline: [[[0, 0], [3, 0], [3, 3], [0, 0]], [[1, 0.5], [2, 0.5], [2, 1], [1, 0.5]]] as [number, number][][] };
+    const { features } = zoneFeatures(layer([banded(H3, 2)], 5, [zone]));
+
+    expect(features.map(({ geometry }) => geometry)).toEqual([{ type: "Polygon", coordinates: zone.outline }]);
+  });
+
   it("draws a Layer with no Cells", () => {
+    expect(zoneFeatures(layer([])).features).toEqual([]);
     expect(cellFeatures(layer([])).features).toEqual([]);
     expect(separatorZoom(layer([]))).toBe(0);
   });
@@ -78,6 +91,11 @@ describe("loading the Layer", () => {
   it.each([
     ["is missing", {}, 404],
     ["does not match the schema", { ...layer([]), version: 99 }, 200],
+    ["leaves a Cell with a Band out of every Zone", layer([banded(H3)], 5, []), 200],
+    ["has a Cell in two Zones", layer([banded(H3)], 5, [...zonesOf([banded(H3)]), ...zonesOf([banded(H3)])]), 200],
+    ["has a Cell with no Band in a Zone", layer([withoutBand(H3, "insufficient_data")], 5, zonesOf([banded(H3)])), 200],
+    ["has a Zone of another Band than its Cells", layer([banded(H3, 1)], 5, zonesOf([banded(H3, 2)])), 200],
+    ["has a Zone with an open outline", layer([banded(H3)], 5, [{ band: 1, cells: [H3], outline: [[[0, 0], [1, 0], [1, 1], [0, 1]]] }]), 200],
     ["names a Cell that does not exist", layer([banded("fffffffffffffff")]), 200],
     ["has more Bands than the scale of colours", layer([banded(H3)], 6), 200],
   ])("fails with what the visitor reads when the file %s", async (_, body, status) => {

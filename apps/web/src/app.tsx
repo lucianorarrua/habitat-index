@@ -16,7 +16,7 @@ import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { BACK_LABEL, type Panel } from "./panels.ts";
-import { LAYER_LOAD_ERROR_MESSAGE, loadSecurityLayer } from "./security-layer.ts";
+import { LAYER_LOAD_ERROR_MESSAGE, type LayerView, loadSecurityLayer } from "./security-layer.ts";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { useExport } from "./use-export.ts";
@@ -41,6 +41,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   // Without it only the polygon's credit is missing.
   const [area] = useExport(loadUrbanArea, urbanArea);
   const [showsLayer, setShowsLayer] = useState(true);
+  const [layerView, setLayerView] = useState<LayerView>("cells");
   const [showsMarks, setShowsMarks] = useState(true);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [panel, setPanel] = useState<Panel>();
@@ -142,7 +143,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const sources = [...(area.status === "ready" ? [area.data.source] : []), ...(layer.status === "ready" ? layer.data.sources : [])];
   const controls = (
     <div className="flex min-h-full flex-col gap-4">
-      <LayerBlock layer={layer} isOn={showsLayer} onToggle={setShowsLayer} failure={layerFailure} onRetry={retryLayer} />
+      <LayerBlock layer={layer} isOn={showsLayer} onToggle={setShowsLayer} view={layerView} onViewChange={setLayerView} failure={layerFailure} onRetry={retryLayer} />
       <FilterPanel
         showsMarks={showsMarks}
         onShowsMarksChange={setShowsMarks}
@@ -197,6 +198,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
           showsMarks={showsMarks}
           layer={layer.status === "ready" ? layer.data : undefined}
           showsLayer={showsLayer}
+          layerView={layerView}
           selected={selectedMark}
           onSelect={select}
           onDismiss={closePanel}

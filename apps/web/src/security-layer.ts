@@ -48,6 +48,15 @@ export function cellFeatures({ cells, parameters }: SecurityLayerExport): CellFe
   };
 }
 
+/** How the visitor looks at the Layer: each Cell on its own, or joined in Zones (Zonas). */
+export type LayerView = "cells" | "zones";
+
+/** The outlines of the Zones. Their colours are those of their Cells, which stay under them. */
+export const zoneFeatures = ({ zones }: SecurityLayerExport) => ({
+  type: "FeatureCollection" as const,
+  features: zones.map(({ outline }) => ({ type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: outline }, properties: {} })),
+});
+
 /** Below this size on screen, the line between two Cells would cover their colour. */
 const MIN_SEPARATED_PX = 24;
 /** What the whole world measures at zoom 0. */
