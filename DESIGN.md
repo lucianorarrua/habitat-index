@@ -198,7 +198,7 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 **The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica el lugar. Por eso no se tiñe de rojo ni se vuelve mancha.
 
 ### Filtros
-- **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación, que se muestra debajo («Datos al 24/12/2026»). Arranca en 12. La cantidad de Hechos siempre dice su período: «64 hechos en Gran Santa Fe, últimos 12 meses».
+- **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación, que se muestra debajo («Datos al 24/12/2026. El mapa cubre los últimos 24 meses»). Arranca en 12. No hay un período más largo porque la exportación llega hasta ahí: la web baja el archivo entero, y sin límite pesaría más cada día. La cantidad de Hechos siempre dice su período: «64 hechos en Gran Santa Fe, últimos 12 meses».
 - **Tipo de delito:** una casilla por grupo, con su baldosa y la cantidad de Hechos del período. Cada grupo se despliega para elegir tipos sueltos; si están marcados solo algunos, la casilla queda en estado intermedio.
 - Cada cambio se aplica en el momento, sin botón. Si el mapa queda vacío, se dice por qué: ningún Hecho coincide, o los que coinciden no tienen una ubicación precisa. Se ofrece restablecer los filtros solo si no son los iniciales.
 - Al pie: la escala de Gravedad, con sus tres rangos rotulados, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión. Que un lugar no tenga marcas no quiere decir que no haya pasado nada»).

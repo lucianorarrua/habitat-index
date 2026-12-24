@@ -1,7 +1,7 @@
-import { CRIME_TYPES, type CrimeType, type ExportedIncident } from "@habitat/shared";
+import { CRIME_TYPES, type CrimeType, dayOf, EXPORT_WINDOW_MONTHS, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
 import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./crime-groups.ts";
-import { dayOf, formatDay } from "./dates.ts";
+import { formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
 import { formatNumber, withoutPlaceText } from "./text.ts";
@@ -50,7 +50,11 @@ export function FilterPanel({ filters, onChange, incidents, generatedAt, without
             </label>
           ))}
         </div>
-        {hasData && <p className="mt-2 text-label text-shell-muted tabular-nums">Datos al {formatDay(dayOf(generatedAt))}</p>}
+        {hasData && (
+          <p className="mt-2 text-label text-shell-muted tabular-nums">
+            Datos al {formatDay(dayOf(generatedAt))}. El mapa cubre los últimos {EXPORT_WINDOW_MONTHS} meses.
+          </p>
+        )}
       </fieldset>
 
       <fieldset>

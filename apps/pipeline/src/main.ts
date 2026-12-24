@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
+import { EXPORT_WINDOW_MONTHS } from "@habitat/shared";
 import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
@@ -81,8 +82,8 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * keep `incidents.json` stale; the urban area export still fails the command in that case.
    */
   async export() {
-    const { incidents } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
-    console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
+    const { incidents, olderThanWindow } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
+    console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
     console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
   },

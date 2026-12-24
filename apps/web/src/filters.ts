@@ -1,9 +1,11 @@
-import type { CrimeType, ExportedIncident } from "@habitat/shared";
+import { type CrimeType, EXPORT_WINDOW_MONTHS, type ExportedIncident, isWithinMonths } from "@habitat/shared";
 import { ALL_CRIME_TYPES } from "./crime-groups.ts";
-import { dayOf, monthsBefore } from "./dates.ts";
 
-/** Months back from the export, not from today: the map shows the last export, not real time. */
-export const PERIODS = [3, 12, 24] as const;
+/**
+ * Months back from the export, not from today: the map shows the last export, not real time. The longest one
+ * is all the export covers.
+ */
+export const PERIODS = [3, 12, EXPORT_WINDOW_MONTHS] as const;
 export type Period = (typeof PERIODS)[number];
 
 export type Filters = { period: Period; types: ReadonlySet<CrimeType> };
@@ -20,8 +22,7 @@ export const leavesTypesOut = ({ types }: Filters): boolean => types.size < ALL_
 export const areDefault = (filters: Filters): boolean => filters.period === DEFAULT_FILTERS.period && !leavesTypesOut(filters);
 
 export function inPeriod(incidents: ExportedIncident[], generatedAt: string, period: Period): ExportedIncident[] {
-  const since = monthsBefore(dayOf(generatedAt), period);
-  return incidents.filter((incident) => incident.occurredOn >= since);
+  return incidents.filter(({ occurredOn }) => isWithinMonths(occurredOn, generatedAt, period));
 }
 
 /** The filters' types with some of them turned on or off. */

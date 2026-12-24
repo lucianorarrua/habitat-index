@@ -136,7 +136,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
-    exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory)),
+    exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory), assessment?.now),
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),
     feeds,
