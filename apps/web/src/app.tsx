@@ -1,6 +1,9 @@
 import { type ExportedIncident, isPrecise } from "@habitat/shared";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
+import { CellPanel } from "./cell-panel.tsx";
+import { cellAt, findCell } from "./cells.ts";
+import { cellOutline } from "./chosen-on-map.ts";
 import { groupOf } from "./crime-groups.ts";
 import { FilterPanel } from "./filter-panel.tsx";
 import { areDefault, DEFAULT_FILTERS, inPeriod, leavesTypesOut, periodText } from "./filters.ts";
@@ -65,8 +68,15 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const withoutPlace = filtered.length - visible.length;
   const { neighborhoods, unnamed } = useMemo(() => groupByNeighborhood(load.status === "ready" ? load.data.incidents : NONE, filtered), [load, filtered]);
 
-  const selected = panel?.kind === "incident" ? filtered.find((incident) => incident.id === panel.id) : undefined;
-  const selectedMark = selected && isPrecise(selected.geocodedPrecision) ? selected : undefined;
+  /** The Cell whose panel is open, or the one the open Incident was reached from: it stays marked on the map. */
+  const chosenH3 = panel?.kind === "cell" ? panel.h3 : panel?.kind === "incident" && panel.from?.kind === "cell" ? panel.from.h3 : undefined;
+  const cell = useMemo(() => (chosenH3 && layer.status === "ready" ? findCell(layer.data, chosenH3) : undefined), [chosenH3, layer]);
+  const outline = useMemo(() => (chosenH3 ? cellOutline(chosenH3) : undefined), [chosenH3]);
+
+  // The Incidents of a Cell explain its colour, which does not depend on the filters.
+  const reachable = chosenH3 && load.status === "ready" ? load.data.incidents : filtered;
+  const selected = panel?.kind === "incident" ? reachable.find((incident) => incident.id === panel.id) : undefined;
+  const selectedMark = selected && visible.includes(selected) ? selected : undefined;
   // Without a precise place, sharing a point only means sharing the centre of a street or a neighborhood.
   const siblings = useMemo(() => (selectedMark ? samePlace(visible, selectedMark) : selected ? [selected] : NONE), [visible, selected, selectedMark]);
   const neighborhood = panel?.kind === "neighborhood" ? neighborhoods.find(({ key }) => key === panel.key) : undefined;
@@ -74,7 +84,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const hasOther = useMemo(() => load.status === "ready" && load.data.incidents.some((incident) => groupOf(incident.crimeType) === "other"), [load]);
 
   // An Incident that the filters leave out loses its detail for good: it must not open again with them.
-  const isGone = panel !== undefined && !selected && !neighborhood;
+  const isGone = panel !== undefined && !selected && !neighborhood && !(panel.kind === "cell" && cell);
   useEffect(() => {
     if (isGone) setPanel(undefined);
   }, [isGone]);
@@ -89,9 +99,10 @@ export function App({ urbanArea }: { urbanArea: string }) {
     const hadFocus = card.current?.contains(document.activeElement);
     setPanel(undefined);
     if (!hadFocus) return;
-    const selectors = selectedMark ? [markOf(selectedMark)] : returnTo.current;
+    // What was reached from a Cell gives the focus back to what opened the Cell.
+    const selectors = selectedMark && !chosenH3 ? [markOf(selectedMark)] : returnTo.current;
     requestAnimationFrame(() => focusOn(selectors));
-  }, [selectedMark]);
+  }, [selectedMark, chosenH3]);
 
   const isOpen = panel !== undefined;
   useEffect(() => {
@@ -102,6 +113,20 @@ export function App({ urbanArea }: { urbanArea: string }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, closePanel]);
+
+  /** What a tap on the map opens, or Enter on its cross: the Cell there. A second one on the same Cell closes it, and so does one anywhere else. */
+  const tapMap = (coordinates: [number, number]) => {
+    const tapped = showsLayer && layer.status === "ready" ? cellAt(layer.data, coordinates) : undefined;
+    if (!tapped || tapped.h3 === chosenH3) return closePanel();
+    returnTo.current = [];
+    open({ kind: "cell", h3: tapped.h3 });
+  };
+  /** Without the Layer there is no colour to explain: its Cell goes away with it, and an Incident reached from it stays on its own. */
+  const toggleLayer = (isOn: boolean) => {
+    setShowsLayer(isOn);
+    if (isOn || !chosenH3) return;
+    setPanel(panel?.kind === "incident" ? { ...panel, from: undefined } : undefined);
+  };
 
   const select = useCallback((incident: ExportedIncident) => open({ kind: "incident", id: incident.id }), [open]);
   /** From an Incident's detail, by the name of its neighborhood. */
@@ -142,7 +167,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const sources = [...(area.status === "ready" ? [area.data.source] : []), ...(layer.status === "ready" ? layer.data.sources : [])];
   const controls = (
     <div className="flex min-h-full flex-col gap-4">
-      <LayerBlock layer={layer} isOn={showsLayer} onToggle={setShowsLayer} failure={layerFailure} onRetry={retryLayer} />
+      <LayerBlock layer={layer} isOn={showsLayer} onToggle={toggleLayer} failure={layerFailure} onRetry={retryLayer} />
       <FilterPanel
         showsMarks={showsMarks}
         onShowsMarksChange={setShowsMarks}
@@ -199,7 +224,9 @@ export function App({ urbanArea }: { urbanArea: string }) {
           showsLayer={showsLayer}
           selected={selectedMark}
           onSelect={select}
-          onDismiss={closePanel}
+          cell={chosenH3}
+          outline={outline}
+          onTap={tapMap}
           detail={card}
           onBaseMapChange={setBaseMap}
         />
@@ -247,6 +274,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
             ref={card}
             incidents={siblings}
             index={Math.max(0, siblings.findIndex((incident) => incident.id === selected.id))}
+            isFilteredOut={!filtered.includes(selected)}
             onIndexChange={(index) => setPanel({ ...panel, id: siblings[index]!.id })}
             onClose={closePanel}
             onOpenNeighborhood={openNeighborhoodOf}
@@ -258,6 +286,17 @@ export function App({ urbanArea }: { urbanArea: string }) {
             key={opening}
             ref={card}
             neighborhood={neighborhood}
+            returningTo={panel.returningTo}
+            onSelect={(incident) => open({ kind: "incident", id: incident.id, from: panel })}
+            onClose={closePanel}
+          />
+        )}
+        {cell && panel?.kind === "cell" && layer.status === "ready" && (
+          <CellPanel
+            key={opening}
+            ref={card}
+            cell={cell}
+            layer={layer.data}
             returningTo={panel.returningTo}
             onSelect={(incident) => open({ kind: "incident", id: incident.id, from: panel })}
             onClose={closePanel}

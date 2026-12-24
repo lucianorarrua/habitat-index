@@ -154,6 +154,20 @@
   outline-offset: -3px;
 }
 
+/* Only while the map has the focus of a keyboard. Over the marks, so that it is never lost under one. */
+.map-cross {
+  z-index: 21;
+  position: absolute;
+  top: -16px;
+  left: -16px;
+  display: none;
+  pointer-events: none;
+}
+
+.map-frame:has(.maplibregl-canvas:focus-visible) .map-cross {
+  display: block;
+}
+
 /* A tile grows from where it stands when it is chosen, and the detail comes in from its edge. */
 .mark-figure {
   transition: scale 120ms var(--ease-settle);
