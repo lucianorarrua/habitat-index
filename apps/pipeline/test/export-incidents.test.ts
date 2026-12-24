@@ -15,7 +15,7 @@ import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, scenario } from "./scenario.ts";
+import { AIRE, LIVED_IN_EVERYWHERE, scenario } from "./scenario.ts";
 
 /** When every export of these tests runs, so that the window it covers does not move with the clock. */
 const NOW = new Date("2026-12-24T15:00:00.000Z");
@@ -31,6 +31,7 @@ beforeEach(async () => {
   llm.reset();
   georef.reset();
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+  await pipeline.loadCensus(GRAN_SANTA_FE.slug, LIVED_IN_EVERYWHERE);
   await pipeline.loadSources([AIRE, { slug: "uno", name: "Uno Santa Fe", type: "portal", feeds: [] }]);
 });
 
@@ -61,7 +62,7 @@ describe("export an urban area's Incidents", () => {
     await pipeline.storePublication({ url: uno, sourceSlug: "uno", publishedAt: "2026-12-02T12:00:00.000Z", content: "<p>Otro kiosco asaltado.</p>" });
     await settle([aire, uno]);
 
-    await pipeline.exportIncidents("gran-santa-fe");
+    await pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
     const exported = await readExport("gran-santa-fe");
     expect(exported.urbanArea).toBe("gran-santa-fe");
@@ -94,7 +95,7 @@ describe("export an urban area's Incidents", () => {
     georef.knows("Brasil 1700", PLACES.recreo);
     await settle([await publish("estafa", "Una estafa."), await publish("recreo", "En Recreo."), await publish("accidente", "Un accidente.")]);
 
-    await pipeline.exportIncidents("gran-santa-fe");
+    await pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents).toEqual([]);
   });
@@ -108,7 +109,7 @@ describe("export an urban area's Incidents", () => {
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
     await settle([await publish("moto", "Robaron una moto."), await publish("vehiculo", "Robaron un vehiculo.")]);
 
-    await pipeline.exportIncidents("gran-santa-fe");
+    await pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
     const { incidents } = await readExport("gran-santa-fe");
     expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.locality, i.vehicle]]))).toEqual({
@@ -128,7 +129,7 @@ describe("export an urban area's Incidents", () => {
     await settle([await publish("primera", "Primera nota.")]);
     await settle([await publish("segunda", "Segunda nota.")]);
 
-    await pipeline.exportIncidents("gran-santa-fe");
+    await pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents).toMatchObject([
       { locationText: "Sarmiento 1200", locality: "Santo Tomé", vehicle: "motorcycle", publications: [{}, {}] },
@@ -166,7 +167,7 @@ describe("export an urban area's Incidents", () => {
     });
     const urls = [await publish("arrebato", "Un arrebato."), await publish("cartera", "Una cartera.", "2026-12-02")];
     await expect(settle(urls)).rejects.toThrow("provider outage");
-    const titles = async () => (await pipeline.exportIncidents("gran-santa-fe")).incidents.map((i) => i.title);
+    const titles = async () => (await pipeline.exportIncidentsAndLayer("gran-santa-fe")).incidents.map((i) => i.title);
     expect(await titles()).toEqual(["Arrebato"]);
 
     llm.judgeSays("different");
@@ -184,7 +185,7 @@ describe("export an urban area's Incidents", () => {
     const idOf = Object.fromEntries((await pipeline.extractedIncidents()).map((i) => [i.title, i.id]));
     await pipeline.resolveIncident(idOf.Estafa!, { action: "confirm" });
     await pipeline.resolveIncident(idOf.Descampado!, { action: "locate", point: { longitude: -60.71, latitude: -31.64 } });
-    const titles = async () => (await pipeline.exportIncidents("gran-santa-fe")).incidents.map((i) => i.title).sort();
+    const titles = async () => (await pipeline.exportIncidentsAndLayer("gran-santa-fe")).incidents.map((i) => i.title).sort();
     expect(await titles()).toEqual([]);
 
     await pipeline.placeIncidents();
@@ -197,7 +198,7 @@ describe("export an urban area's Incidents", () => {
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
     await settle([await publish("arrebato", "Un arrebato.")]);
 
-    await pipeline.exportIncidents("gran-santa-fe");
+    await pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents).toMatchObject([{ title: "Robo sin arma" }]);
   });
@@ -208,7 +209,7 @@ describe("export an urban area's Incidents", () => {
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
     await settle([await publish("viejo", "Un robo viejo.", "2024-11-01"), await publish("nuevo", "Un robo nuevo.")]);
 
-    const { olderThanWindow } = await pipeline.exportIncidents("gran-santa-fe");
+    const { olderThanWindow } = await pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
     expect(olderThanWindow).toBe(1);
     expect((await readExport("gran-santa-fe")).incidents.map((i) => i.title)).toEqual(["Nuevo"]);
@@ -250,7 +251,7 @@ describe("export an urban area's Incidents", () => {
   });
 
   it("fails and writes nothing when the urban area is not loaded", async () => {
-    await expect(pipeline.exportIncidents("rosario")).rejects.toThrow(UrbanAreaNotLoaded);
+    await expect(pipeline.exportIncidentsAndLayer("rosario")).rejects.toThrow(UrbanAreaNotLoaded);
     expect(await readdir(target)).toEqual([]);
   });
 

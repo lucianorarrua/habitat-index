@@ -1,13 +1,21 @@
 import { CRIME_TYPES, type CrimeType, dayOf, EXPORT_WINDOW_MONTHS, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
-import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./crime-groups.ts";
+import { BlockToggle } from "./block-toggle.tsx";
+import { CRIME_GROUPS, type CrimeGroup } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
+import { Segments } from "./segments.tsx";
+import { SeverityScale } from "./severity-scale.tsx";
 import { formatNumber, withoutPlaceText } from "./text.ts";
 import { GroupTile } from "./tile.tsx";
 
+const PERIOD_OPTIONS = PERIODS.map((period) => ({ value: period, label: `${period} meses` }));
+
 type Props = {
+  /** Whether the Incidents have their marks on the map. The filters stay without them: the list and the neighborhoods follow them too. */
+  showsMarks: boolean;
+  onShowsMarksChange: (showsMarks: boolean) => void;
   filters: Filters;
   onChange: (filters: Filters) => void;
   /** The mappable Incidents of the chosen period, whatever their type: what each group's count is taken from. */
@@ -18,12 +26,13 @@ type Props = {
   generatedAt: string | undefined;
   /** How many Incidents pass the filters but have no precise place, so the map cannot show them. */
   withoutPlace: number;
+  /** Opens the list of neighborhoods, where the ones without a mark are. */
+  onOpenWithoutPlace: () => void;
 };
 
-/** Period, crime types and the reading keys of the map. Every change applies at once. */
-export function FilterPanel({ filters, onChange, incidents, hasOther, generatedAt, withoutPlace }: Props) {
+/** The second block of the panel: the marks, their filters (period and crime types) and how to read them. Every change applies at once. */
+export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange, incidents, hasOther, generatedAt, withoutPlace, onOpenWithoutPlace }: Props) {
   const hasData = generatedAt !== undefined;
-  const periodName = useId();
   const counts = useMemo(() => {
     const byType = new Map<CrimeType, number>();
     for (const { crimeType } of incidents) byType.set(crimeType, (byType.get(crimeType) ?? 0) + 1);
@@ -32,32 +41,18 @@ export function FilterPanel({ filters, onChange, incidents, hasOther, generatedA
   const countOf = (types: readonly CrimeType[]) => types.reduce((total, type) => total + (counts.get(type) ?? 0), 0);
 
   return (
-    <div className="flex min-h-full flex-col gap-6">
-      <fieldset>
-        <legend className="mb-2 text-label font-semibold">Período</legend>
-        <div className="flex rounded-control bg-shell-deep p-[3px]">
-          {PERIODS.map((period) => (
-            <label
-              key={period}
-              className="grid h-11 flex-1 place-items-center rounded-[4px] text-shell-muted hover:text-surface has-checked:bg-surface has-checked:font-semibold has-checked:text-shell has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-surface"
-            >
-              <input
-                type="radio"
-                className="sr-only"
-                name={periodName}
-                checked={filters.period === period}
-                onChange={() => onChange({ ...filters, period })}
-              />
-              {period} meses
-            </label>
-          ))}
-        </div>
+    <section aria-label="Hechos en el mapa" className="flex flex-1 flex-col gap-6 border-t border-shell-muted/30 pt-4">
+      <div className="-mb-3">
+        <BlockToggle label="Hechos en el mapa" checked={showsMarks} onChange={onShowsMarksChange} />
+      </div>
+      <div>
+        <Segments legend="Período" options={PERIOD_OPTIONS} value={filters.period} onChange={(period) => onChange({ ...filters, period })} />
         {hasData && (
           <p className="mt-2 text-label text-shell-muted tabular-nums">
             Datos al {formatDay(dayOf(generatedAt))}. El mapa cubre los últimos {EXPORT_WINDOW_MONTHS} meses.
           </p>
         )}
-      </fieldset>
+      </div>
 
       <fieldset>
         <legend className="mb-1 text-label font-semibold">Tipo de delito</legend>
@@ -70,19 +65,23 @@ export function FilterPanel({ filters, onChange, incidents, hasOther, generatedA
 
       <div className="mt-auto">
         <h2 className="mb-2 text-label font-semibold">Gravedad</h2>
-        <ul className="flex text-center tabular-nums">
-          {SEVERITY_BANDS.map(({ id, label }) => (
-            <li key={id} className={`flex-1 py-1.5 ${BAND_STYLE[id]}`}>
-              {label}
-            </li>
-          ))}
-        </ul>
+        <SeverityScale />
         <p className="mt-3 text-label text-shell-muted">
           Solo hechos publicados por medios locales y ubicados con precisión. {withoutPlaceText(withoutPlace, "en el mapa")} Que un lugar no
           tenga marcas no quiere decir que no haya pasado nada.
         </p>
+        {withoutPlace > 0 && (
+          <button
+            type="button"
+            data-opens-neighborhoods
+            className="mt-3 min-h-11 w-full rounded-control border border-shell-muted px-4 font-semibold hover:bg-shell-deep"
+            onClick={onOpenWithoutPlace}
+          >
+            Ver los que no tienen marcador
+          </button>
+        )}
       </div>
-    </div>
+    </section>
   );
 }
 

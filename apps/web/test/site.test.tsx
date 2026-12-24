@@ -1,0 +1,26 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, it, vi } from "vitest";
+import { App } from "../src/app.tsx";
+import { MethodologyPage } from "../src/methodology-page.tsx";
+import { Site } from "../src/site.tsx";
+import { useExport } from "../src/use-export.ts";
+
+vi.mock("../src/app.tsx", () => ({ App: vi.fn(() => null) }));
+vi.mock("../src/methodology-page.tsx", () => ({ MethodologyPage: vi.fn(() => null) }));
+vi.mock("../src/use-export.ts", () => ({ useExport: vi.fn() }));
+
+afterEach(() => vi.unstubAllGlobals());
+
+// The map stays mounted under the methodology page: with a load of its own, it would not know that the other one tried again.
+it.each([
+  ["the map", "/", App],
+  ["the methodology page", "/metodologia", MethodologyPage],
+])("gives %s the only load of the Layer, and the way to try again", (_, pathname, page) => {
+  const [layer, reload] = [{ status: "failed" } as const, () => {}];
+  vi.mocked(useExport).mockReturnValue([layer, reload]);
+  vi.stubGlobal("location", { pathname });
+
+  renderToStaticMarkup(<Site urbanArea="gran-santa-fe" />);
+
+  expect(vi.mocked(page).mock.lastCall![0]).toEqual({ urbanArea: "gran-santa-fe", layer, onReloadLayer: reload });
+});

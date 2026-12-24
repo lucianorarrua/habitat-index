@@ -56,6 +56,11 @@
     @apply overflow-hidden bg-ground font-sans text-body text-ink;
   }
 
+  /* The map fills the screen and never scrolls; a page to be read does. */
+  body:has([data-reading-page]) {
+    @apply overflow-visible bg-surface;
+  }
+
   ::selection {
     @apply bg-shell text-surface;
   }
@@ -152,6 +157,20 @@
 
 .maplibregl-canvas:focus-visible {
   outline-offset: -3px;
+}
+
+/* Only while the map has the focus of a keyboard. Over the marks, so that it is never lost under one. */
+.map-cross {
+  z-index: 21;
+  position: absolute;
+  top: -16px;
+  left: -16px;
+  display: none;
+  pointer-events: none;
+}
+
+.map-frame:has(.maplibregl-canvas:focus-visible) .map-cross {
+  display: block;
 }
 
 /* A tile grows from where it stands when it is chosen, and the detail comes in from its edge. */

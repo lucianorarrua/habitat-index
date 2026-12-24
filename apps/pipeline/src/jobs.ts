@@ -14,6 +14,8 @@ export const ASSESS_PENDING = "assess-pending";
 export const GEOCODE_INCIDENTS = "geocode-incidents";
 /** Compares the geocoded Incidents with the earlier ones, merging duplicates. */
 export const DEDUPLICATE_INCIDENTS = "deduplicate-incidents";
+/** Exports the Incidents and the security Layer, so the map shows what the run changed. */
+export const EXPORT_INCIDENTS = "export-incidents";
 
 type AssessPublicationJob = { url: string };
 
@@ -42,6 +44,8 @@ const QUEUE_POLICIES: Record<string, QueuePolicy> = {
   // twice at once, or two duplicates could each miss the other.
   [GEOCODE_INCIDENTS]: "singleton",
   [DEDUPLICATE_INCIDENTS]: "singleton",
+  // One running and one waiting are enough: each writes everything there is, and two must not write the same files at once.
+  [EXPORT_INCIDENTS]: "stately",
 };
 
 /**
@@ -83,6 +87,7 @@ export type Stages = {
   /** Each runs its stage over every Incident waiting for it. */
   geocodeIncidents: () => Promise<unknown>;
   deduplicateIncidents: () => Promise<unknown>;
+  exportIncidents: () => Promise<unknown>;
 };
 
 /** Runs each stage's use case for the jobs of its queue. A Publication that is not current is stored but not assessed. */
@@ -114,6 +119,11 @@ export async function startWorkers(boss: PgBoss, stages: Stages) {
   });
   await boss.work(DEDUPLICATE_INCIDENTS, async () => {
     await stages.deduplicateIncidents();
+    // A job of its own, so an export that fails is retried without deduplicating again.
+    await boss.send(EXPORT_INCIDENTS, {});
+  });
+  await boss.work(EXPORT_INCIDENTS, async () => {
+    await stages.exportIncidents();
   });
 }
 

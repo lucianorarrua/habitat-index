@@ -1,0 +1,16 @@
+import { type RefObject, useEffect, useRef } from "react";
+
+type PanelRefs = { title: RefObject<HTMLHeadingElement | null>; list: RefObject<HTMLUListElement | null> };
+
+/** On opening a panel, the focus goes to its title or, on coming back from an Incident it lists, to its row. */
+export function usePanelFocus(returningTo?: string): PanelRefs {
+  const title = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const row = [...(list.current?.querySelectorAll<HTMLElement>("[data-incident]") ?? [])].find(({ dataset }) => dataset.incident === returningTo);
+    row?.scrollIntoView({ block: "nearest" });
+    (row ?? title.current)?.focus({ preventScroll: true });
+    // Only on opening: from then on the focus is the visitor's.
+  }, []);
+  return { title, list };
+}

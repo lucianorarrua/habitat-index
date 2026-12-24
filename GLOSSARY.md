@@ -5,36 +5,52 @@ Mapa que muestra, para un **Núcleo urbano**, cómo varían la seguridad y el co
 ## Territorio
 
 **Núcleo urbano**:
-Área urbana que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. El polígono es el límite legal de esos municipios, no la mancha urbana: incluye islas, bañados y campo, cuyas **Celdas** sin viviendas son **Celdas no residenciales**. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
+Área urbana que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. El polígono es el límite legal de esos municipios, no la mancha urbana: incluye islas, bañados y campo, cuyas **Celdas** casi sin viviendas son **Celdas no residenciales**. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
 _Avoid_: Ciudad, municipio, centro urbano
 _Code_: UrbanArea
 
 **Celda**:
 Unidad hexagonal regular de igual área en la que se divide un **Núcleo urbano**; es la unidad sobre la que se calcula cada **Índice**.
 _Avoid_: Hexágono, cuadrante, zona
+_Code_: Cell
 
 **Zona**:
-Grupo de **Celdas** contiguas que caen en la misma franja de un **Índice**; se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
+Grupo de **Celdas** contiguas, que comparten un lado, y que caen en la misma **Franja** de un **Índice**; una Celda sola también es una zona, y las Celdas sin Franja no pertenecen a ninguna. Se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
 _Avoid_: Barrio, cluster, región
+_Code_: Zone
 
 **Barrio**:
 División territorial oficial o popular del **Núcleo urbano**; es referencia visual y nivel posible de **Precisión de ubicación**, nunca unidad de cálculo.
 _Code_: neighborhood
 
+**Radio censal**:
+División del territorio con la que el INDEC cuenta las viviendas del censo 2022; dice en qué partes del **Núcleo urbano** vive gente. Se guarda entero todo radio que toca el núcleo, aunque una parte quede afuera.
+_Avoid_: Tracto, sección
+_Code_: CensusTract
+
 **Celda no residencial**:
-**Celda** sin viviendas según el censo (parques, río, zonas industriales); se muestra pero no participa del **Índice de habitabilidad**.
+**Celda** donde casi no vive nadie, como las de las islas, los bañados y el campo: la parte que cae dentro del **Núcleo urbano** tiene menos viviendas por km² que un umbral configurable por núcleo, 10 en Gran Santa Fe, con las viviendas de cada **Radio censal** repartidas de forma pareja sobre su superficie. Se muestra, pero no lleva **Franja** en ninguna **Capa**, aunque tenga datos cerca, ni participa del **Índice de habitabilidad**; los **Hechos** que cayeron en ella cuentan igual para sus vecinas. Un parque, una laguna o una zona industrial dentro de un **Radio censal** poblado figura como residencial, porque el censo no dice en qué parte del radio están las viviendas.
+_Code_: status `non_residential`; el umbral, `minDwellingsPerKm2`
 
 **Celda con datos insuficientes**:
-**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata.
+**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
+_Code_: status `insufficient_data` (las que tienen **Franja**: `banded`)
 
 ## Índices
 
 **Capa**:
 Un **Índice** calculado sobre todas las **Celdas** de un **Núcleo urbano** y mostrado en el mapa.
+_Code_: Layer
 
 **Índice de seguridad**:
 Valor por **Celda** derivado de la cantidad y **Gravedad** de los **Hechos** cercanos, ponderados por **Peso por antigüedad**.
 _Avoid_: Índice de delito, nivel de inseguridad
+_Code_: security index (`computeSecurityIndex`, `securityIndex`)
+
+**Suma ponderada**:
+Valor absoluto de una **Celda** en el **Índice de seguridad**: la suma de lo que aporta cada **Hecho** cercano, que es su **Gravedad** × su **Peso por antigüedad** × el peso del anillo (1 en su propia Celda, menos en las vecinas). Más alta es peor, al revés que la **Franja**.
+_Avoid_: Puntaje, valor de inseguridad
+_Code_: weightedSum; el aporte de un Hecho, `contribution`
 
 **Índice de costo de vivienda**:
 Valor por **Celda** derivado del precio pedido de venta por m², en USD, de los **Inmuebles** publicados.
@@ -44,12 +60,14 @@ _Avoid_: Índice de precio
 Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
 
 **Franja**:
-Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo.
+Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. Van de la 1, la menos segura, a la más alta (la 5), la más segura; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
 _Avoid_: Nivel, categoría, bucket
+_Code_: Band
 
 **Peso por antigüedad**:
 Factor que reduce la influencia de un dato a medida que envejece, definido por una vida media y un corte máximo por **Capa**.
 _Avoid_: Decay, ponderación temporal
+_Code_: ageWeight; la vida media, `halfLifeMonths`; el corte, `cutoffMonths`
 
 ## Seguridad
 

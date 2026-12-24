@@ -44,6 +44,39 @@ export const urbanAreas = pgTable(
   (t) => [index("urban_area_polygon_idx").using("gist", t.polygon)],
 );
 
+/**
+ * The census an urban area's tracts come from: a short name, the attribution text its licence requires, the
+ * dataset's own version and the sha256 of the file they were extracted from. No tract exists without it.
+ */
+export const censusSources = pgTable("census_source", {
+  urbanAreaSlug: text("urban_area_slug")
+    .primaryKey()
+    .references(() => urbanAreas.slug, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  attribution: text("attribution").notNull(),
+  version: text("version").notNull(),
+  sha256: text("sha256").notNull(),
+});
+
+/** A census tract (radio censal) that touches the urban area, with its whole boundary: it is not clipped to the polygon. */
+export const censusTracts = pgTable(
+  "census_tract",
+  {
+    urbanAreaSlug: text("urban_area_slug")
+      .notNull()
+      .references(() => censusSources.urbanAreaSlug, { onDelete: "cascade" }),
+    /** The census's code for the tract: province, department, fraction and tract. */
+    code: text("code").notNull(),
+    dwellings: integer("dwellings").notNull(),
+    boundary: multiPolygon("boundary").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.urbanAreaSlug, t.code] }),
+    index("census_tract_boundary_idx").using("gist", t.boundary),
+    check("census_tract_dwellings_check", sql`${t.dwellings} >= 0`),
+  ],
+);
+
 export const incidents = pgTable(
   "incident",
   {

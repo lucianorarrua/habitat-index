@@ -1,11 +1,11 @@
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
+import { GROUND, INK, SURFACE } from "./ground.ts";
 
 /**
  * The base map of DESIGN.md: water, parks, streets and names, muted so they never compete with the Incidents.
  * No shops, buildings or relief. The tiles are OpenFreeMap's, in the unmodified OpenMapTiles schema, so any other
  * provider of that schema can replace them by changing `url` and `glyphs`.
  */
-const GROUND = "#e3e6e2";
 const WATER = "#b9ccd0";
 const PARK = "#d3dccf";
 const STREET = "#fbfcfa";
@@ -18,7 +18,16 @@ const classIn = (...classes: string[]): ExpressionSpecification => ["in", ["get"
 const widthByZoom = (...stops: number[]): ExpressionSpecification =>
   ["interpolate", ["exponential", 1.5], ["zoom"], ...stops] as unknown as ExpressionSpecification;
 
-const halo = { "text-halo-color": GROUND, "text-halo-width": 1.4 };
+/** How the names of streets, neighborhoods and towns are written on the ground. */
+export const NAME_PAINT = { "text-color": LABEL, "text-halo-color": GROUND, "text-halo-width": 1.4 };
+/** The same names with the Layer on: they would be lost on its darkest Bands. */
+export const NAME_PAINT_OVER_CELLS = { "text-color": INK, "text-halo-color": SURFACE, "text-halo-width": 1.7 };
+export const NAME_LAYERS = ["street-minor-name", "street-major-name", "neighborhood-name", "town-name"];
+
+/** The Cells go right under it: they cover the parks, and the water and the streets stay on top. */
+export const FIRST_LAYER_OVER_CELLS = "water";
+/** The first of the names: what goes before it is over the streets and under every name. */
+export const FIRST_NAME_LAYER = "water-name";
 
 export const BASE_MAP_SOURCE = "openmaptiles";
 
@@ -36,6 +45,8 @@ const asideOfMarks = {
 
 export const MAP_STYLE: StyleSpecification = {
   version: 8,
+  // The Layer goes on and off at once, the names that change with it included.
+  transition: { duration: 0, delay: 0 },
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
     [MARK_ROOM_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -80,19 +91,19 @@ export const MAP_STYLE: StyleSpecification = {
       id: "street-minor-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "transportation_name", minzoom: 15,
       filter: classIn("minor", "service"),
       layout: { "symbol-placement": "line", "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": 12 },
-      paint: { "text-color": LABEL, ...halo },
+      paint: NAME_PAINT,
     },
     {
       id: "street-major-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "transportation_name", minzoom: 13,
       filter: classIn("primary", "secondary", "tertiary", "trunk"),
       layout: { "symbol-placement": "line", "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": 12 },
-      paint: { "text-color": LABEL, ...halo },
+      paint: NAME_PAINT,
     },
     {
       id: "neighborhood-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "place", minzoom: 11, maxzoom: 17,
       filter: classIn("suburb", "quarter", "neighbourhood", "hamlet"),
       layout: { "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": 13, "text-max-width": 8, "text-padding": 6, ...asideOfMarks },
-      paint: { "text-color": LABEL, ...halo },
+      paint: NAME_PAINT,
     },
     {
       id: "town-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "place", maxzoom: 14,
@@ -101,7 +112,7 @@ export const MAP_STYLE: StyleSpecification = {
         "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-max-width": 8, ...asideOfMarks,
         "text-size": ["match", ["get", "class"], "city", 19, "town", 16, 13],
       },
-      paint: { "text-color": LABEL, ...halo },
+      paint: NAME_PAINT,
     },
     // The marks are HTML over the map, which does not know them. This invisible layer, placed first because it
     // is the last one, takes their room so that no name ends up under a mark.

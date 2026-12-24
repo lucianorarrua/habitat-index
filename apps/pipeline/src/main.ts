@@ -1,6 +1,8 @@
+import { writeFile } from "node:fs/promises";
+import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
-import { EXPORT_WINDOW_MONTHS } from "@habitat/shared";
+import { type CellStatus, EXPORT_WINDOW_MONTHS } from "@habitat/shared";
 import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
@@ -8,9 +10,10 @@ import { createPipeline } from "./composition.ts";
 import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
-import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
+import { securityAnalysisText } from "./security-analysis-text.ts";
+import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
-import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
+import { GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "./urban-areas/index.ts";
 
 const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.meta.url));
 
@@ -52,7 +55,7 @@ const pipeline = createPipeline(db, {
   backfillBudgetUsd,
   lock,
   geocoders: geocodersFor(GRAN_SANTA_FE, http),
-  cities: GRAN_SANTA_FE.cities,
+  urbanArea: GRAN_SANTA_FE,
 });
 
 /** Starts pg-boss and this process's stage workers, for the commands that run jobs. */
@@ -70,20 +73,37 @@ const untilStopped = () =>
 
 const commands: Record<string, (...args: string[]) => Promise<void>> = {
   migrate: () => migrate(db),
-  /** Loads the Gran Santa Fe urban area and its configured Sources. */
+  /** Loads the Gran Santa Fe urban area, its census tracts and its configured Sources. */
   async seed() {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await pipeline.loadCensus(GRAN_SANTA_FE.slug, GRAN_SANTA_FE_CENSUS);
     await pipeline.loadSources(GRAN_SANTA_FE_SOURCES);
   },
   /**
-   * Exports the Incidents first, so that an urban area loaded before its source was recorded does not
-   * keep `incidents.json` stale; the urban area export still fails the command in that case.
+   * Exports the Incidents and the security Layer first, so that an urban area loaded before its source was recorded
+   * does not keep them stale; the urban area export still fails the command in that case.
    */
   async export() {
-    const { incidents, olderThanWindow } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
+    const { incidents, olderThanWindow, securityLayer } = await pipeline.exportIncidentsAndLayer(GRAN_SANTA_FE.slug);
     console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
+    const cellsThatAre = (status: CellStatus) => securityLayer.cells.filter((cell) => cell.status === status).length;
+    console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${cellsThatAre("banded")} with a Band and ${cellsThatAre("non_residential")} non-residential`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
     console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
+  },
+  /**
+   * Measures what the security index leaves to decide: what the Incidents known only by neighborhood would change and how
+   * much the map depends on each severity. It only reads the database; `--out` also writes the report as JSON.
+   */
+  async analyze(...args: string[]) {
+    const { radiusMeters, out } = analysisRequestFrom(args);
+    const report = await pipeline.analyzeSecurityIndex(GRAN_SANTA_FE.slug, { radiusMeters });
+    console.log(securityAnalysisText(report));
+    if (!out) return;
+    // pnpm runs the script from the package's folder; a relative path is the operator's.
+    const file = resolvePath(process.env.INIT_CWD ?? process.cwd(), out);
+    await writeFile(file, `${JSON.stringify(report, null, 2)}\n`);
+    console.log(`\nReport written to ${file}`);
   },
   async setup() {
     await commands.migrate!();
@@ -113,7 +133,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * Runs the LLM stages over up to `limit` Publications still unassessed, oldest first, leaving out
    * those an assess-publication job holds and the history (what was published before 2026-12-01, and what a
    * historical feed listed with no date), which is `backfill`'s. Then it geocodes and deduplicates the
-   * Incidents they gave, and prints the outcome and the spend so far. With an `anthropic:<model>:batch` stage
+   * Incidents they gave, exports, and prints the outcome and the spend so far. With an `anthropic:<model>:batch` stage
    * this is the way to process a backlog of current Publications at half price: batches run only here and in
    * `backfill`, never in the worker.
    */
@@ -169,7 +189,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${budgetUsd} USD.`);
     if (request.action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
   },
-  /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */
+  /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down, and exports. */
   async place() {
     const { geocoding, deduplication } = await pipeline.placeIncidents();
     console.log(
@@ -178,6 +198,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
         `Deduplicated: ${deduplication.compared} compared, ${deduplication.merged} merged, ` +
         `${deduplication.possibleDuplicates} possible duplicates.`,
     );
+    await commands.export!();
   },
   /** Lists the Incidents pending review, with what made them pending. */
   async pending() {

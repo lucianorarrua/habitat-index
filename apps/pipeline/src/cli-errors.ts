@@ -1,10 +1,11 @@
 import { IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch } from "./incidents/index.ts";
+import { CensusNotLoaded, InvalidSecurityIndexParameters } from "./layers/index.ts";
 
 /** A command line the CLI cannot run as written: an unknown command or wrong arguments. */
 export class UsageError extends Error {}
 
 /** The errors an operator causes and can fix from their message alone, so no stack trace helps them. */
-const EXPECTED = [UsageError, IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch];
+const EXPECTED = [UsageError, IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch, InvalidSecurityIndexParameters, CensusNotLoaded];
 
 /**
  * The message to print, alone, for an error the operator caused (see `EXPECTED`), or `undefined` for any

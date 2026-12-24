@@ -1,11 +1,16 @@
-import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
+import { CRIME_TYPES, type ExportedIncident, type SecurityLayerExport } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { chosenCell, type Outline, useChosenOnMap } from "./chosen-on-map.ts";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
+import { coversOf, freeAreaOf, isSeen, SELECTED_SIZE, useKeptInView } from "./free-area.ts";
+import { CrossIcon } from "./icons.tsx";
+import { useLayerOnMap } from "./layer-on-map.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
 import { type Bounds, type Mark, markIndex, placeKey, samePlace } from "./marks.ts";
+import type { LayerView } from "./security-layer.ts";
 import { countIncidents, dateText, placeText } from "./text.ts";
 import { ClusterTile, clusterLook, PlaceTile } from "./tile.tsx";
 
@@ -23,7 +28,6 @@ const LOCALE = {
   "NavigationControl.ZoomOut": "Alejar",
 };
 
-const SELECTED_SIZE = 46;
 const TILE_SIZE = 27; // 24px of tile plus its light joint.
 const SHARED_SIZE = 34;
 
@@ -38,25 +42,40 @@ type ClusterMark = Extract<Mark, { kind: "cluster" }>;
 
 type Props = {
   incidents: ExportedIncident[];
+  /** Whether the Incidents have their marks. Without them, only the one whose detail is open keeps its own. */
+  showsMarks: boolean;
+  /** The security Layer, once it is loaded. */
+  layer: SecurityLayerExport | undefined;
+  showsLayer: boolean;
+  layerView: LayerView;
   /** The Incident whose detail is open. */
   selected: ExportedIncident | undefined;
   onSelect: (incident: ExportedIncident) => void;
-  onDismiss: () => void;
-  /** The open detail, which covers part of the map: the chosen mark is kept clear of it. */
+  /** The Cell whose panel is open, or that the open Incident was reached from. It is kept in view when no mark is chosen. */
+  cell: string | undefined;
+  /** Which opening of the card it is. Each one may leave less of the map free. */
+  opening: number;
+  /** The border of what is chosen on the ground, if anything is. */
+  outline: Outline | undefined;
+  /** A tap on the map outside every mark, or Enter on the cross. */
+  onTap: (coordinates: [number, number]) => void;
+  /** The open card, which covers part of the map: what is chosen is kept clear of it. */
   detail: RefObject<HTMLElement | null>;
   onBaseMapChange: (state: BaseMapState) => void;
 };
 
-export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
+export function IncidentMap({ incidents, showsMarks, layer, showsLayer, layerView, selected, cell, opening, outline, onSelect, onTap, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
+  const helpId = useId();
   const [map, setMap] = useState<maplibregl.Map>();
   const [hasStyle, setHasStyle] = useState(false);
   const [view, setView] = useState<View>();
 
   // The map is created once, so its listeners read the latest callbacks from here.
-  const callbacks = useRef({ onDismiss, onBaseMapChange });
+  const isLayerShown = showsLayer && layer !== undefined;
+  const callbacks = useRef({ onTap, onBaseMapChange, isLayerShown });
   useEffect(() => {
-    callbacks.current = { onDismiss, onBaseMapChange };
+    callbacks.current = { onTap, onBaseMapChange, isLayerShown };
   });
 
   useEffect(() => {
@@ -108,7 +127,17 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       created.addImage(MARK_ROOM_IMAGE, { width: side, height: side, data: new Uint8Array(side * side * 4) });
       setHasStyle(true);
     });
-    created.on("click", () => callbacks.current.onDismiss());
+    created.on("click", ({ lngLat }) => callbacks.current.onTap([lngLat.lng, lngLat.lat]));
+    // The cross marks this very point.
+    created.getCanvas().addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.repeat || !callbacks.current.isLayerShown) return;
+      // Under the methodology page the map waits as it was.
+      if (!created.getCanvas().checkVisibility({ visibilityProperty: true })) return;
+      const { width, height } = freeAreaOf(created, detail.current);
+      const { lng, lat } = created.unproject([width / 2, height / 2]);
+      callbacks.current.onTap([lng, lat]);
+    });
+    created.getCanvas().setAttribute("aria-describedby", helpId);
     created.on("error", ({ error }) => {
       console.error(error);
       callbacks.current.onBaseMapChange("tiles-failed");
@@ -126,8 +155,27 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     };
   }, []);
 
+  useLayerOnMap(hasStyle ? map : undefined, layer, showsLayer, layerView);
+  useChosenOnMap(hasStyle ? map : undefined, outline);
+  useKeptInView(map, selected ? { key: selected.id, center: selected.coordinates } : cell ? chosenCell(cell, opening) : undefined, detail);
+
+  // Puts the cross in the middle of what the open card leaves free. After every render, since cards come and go with one.
+  const cross = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!map) return;
+    const place = () => {
+      const { width, height } = freeAreaOf(map, detail.current);
+      if (cross.current) cross.current.style.translate = `${width / 2}px ${height / 2}px`;
+    };
+    place();
+    map.on("resize", place);
+    return () => {
+      map.off("resize", place);
+    };
+  });
+
   const marksFor = useMemo(() => markIndex(incidents), [incidents]);
-  const marks = useMemo(() => (view ? marksFor(view.bounds, view.zoom) : []), [marksFor, view]);
+  const marks = useMemo(() => (view && showsMarks ? marksFor(view.bounds, view.zoom) : []), [marksFor, view, showsMarks]);
   const selectedKey = selected && placeKey(selected);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
 
@@ -151,45 +199,6 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     map.getSource<maplibregl.GeoJSONSource>(MARK_ROOM_SOURCE)?.setData({ type: "FeatureCollection", features });
   }, [map, hasStyle, marks, selected, selectedKey]);
 
-  // Keeps the chosen Incident in the part of the map that its detail leaves free: when it is chosen, and when the
-  // map changes size, as on turning a phone, unless the visitor had moved the map until it was out of sight.
-  useEffect(() => {
-    if (!map || !selected) return;
-    const freeArea = () => {
-      const area = map.getContainer().getBoundingClientRect();
-      const cover = detail.current?.getBoundingClientRect();
-      const isSheet = cover !== undefined && cover.width > area.width * 0.9;
-      const width = cover && !isSheet ? cover.left - area.left : area.width;
-      const height = cover && isSheet ? area.height - cover.height : area.height;
-      return { width, height, offset: [(width - area.width) / 2, (height - area.height) / 2] as [number, number] };
-    };
-    const isClear = () => {
-      const { width, height } = freeArea();
-      const { x, y } = map.project(selected.coordinates);
-      const margin = SELECTED_SIZE;
-      return x > margin && x < width - margin && y > margin && y < height - margin;
-    };
-    const bringIn = () => {
-      if (!isClear()) map.easeTo({ center: selected.coordinates, offset: freeArea().offset, duration: 400 });
-    };
-    let leftBehind = false;
-    const onMove = (event: { originalEvent?: unknown }) => {
-      // Only the visitor's own moves carry the event that caused them.
-      if (event.originalEvent) leftBehind = !isSeen(map, selected.coordinates, coversOf(map), SELECTED_SIZE / 2);
-    };
-    const onResize = () => {
-      if (!leftBehind) bringIn();
-    };
-    bringIn();
-    map.on("move", onMove);
-    map.on("resize", onResize);
-    return () => {
-      map.off("move", onMove);
-      map.off("resize", onResize);
-    };
-    // Only when another Incident is chosen: a new copy of the same one is no reason to move the map.
-  }, [map, selected?.id]);
-
   const zoomTo = (mark: ClusterMark) => {
     // The cluster is about to come apart: the focus goes to the map, which stays.
     map?.getCanvas().focus({ preventScroll: true });
@@ -200,8 +209,16 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     <>
       {/* MapLibre sets the position of its own container, so the size comes from a wrapper. Isolated, so that no
           mark rises over the detail, the notices or the credits. */}
-      <div className="absolute inset-0 isolate">
+      <div className="map-frame absolute inset-0 isolate">
         <div ref={container} className="size-full" data-testid="incident-map" />
+        {isLayerShown && (
+          <div ref={cross} className="map-cross" aria-hidden>
+            <CrossIcon />
+          </div>
+        )}
+        <p id={helpId} hidden>
+          Las flechas mueven el mapa.{isLayerShown && " Enter abre lo que hay en el centro."}
+        </p>
       </div>
       {map &&
         marks
@@ -243,32 +260,6 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       )}
     </>
   );
-}
-
-type Box = { left: number; top: number; right: number; bottom: number };
-
-/**
- * What lies over the map, in its pixels: whatever the page marks with `data-covers-map`, and the zoom buttons.
- * Measured by offsets, which leave out the movement the detail comes in with.
- */
-function coversOf(map: maplibregl.Map): Box[] {
-  const page = map.getContainer().closest("main")!;
-  return [...page.querySelectorAll<HTMLElement>("[data-covers-map], .maplibregl-ctrl-group")].map((element) => {
-    let [left, top] = [0, 0];
-    for (let at: HTMLElement | null = element; at && at !== page; at = at.offsetParent as HTMLElement | null) {
-      left += at.offsetLeft;
-      top += at.offsetTop;
-    }
-    return { left, top, right: left + element.offsetWidth, bottom: top + element.offsetHeight };
-  });
-}
-
-/** Whether a point of the map is in view, or less than `margin` pixels out of it, with nothing over it. */
-function isSeen(map: maplibregl.Map, coordinates: [number, number], covers: Box[], margin = 0): boolean {
-  const { x, y } = map.project(coordinates);
-  const { clientWidth, clientHeight } = map.getContainer();
-  if (x < -margin || y < -margin || x > clientWidth + margin || y > clientHeight + margin) return false;
-  return !covers.some(({ left, top, right, bottom }) => x > left && x < right && y > top && y < bottom);
 }
 
 function markSize(mark: Mark): number {

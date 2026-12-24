@@ -1,3 +1,4 @@
+import { parseArgs } from "node:util";
 import { UsageError } from "./cli-errors.ts";
 import { BACKFILL_BUDGET_USD, MAX_BACKFILL_BUDGET_USD } from "./incidents/index.ts";
 
@@ -43,4 +44,22 @@ export function backfillRequestFrom(args: string[], until: string): BackfillRequ
   if (rest[0] === "max" && /^[1-9]\d*$/.test(rest[1] ?? "")) request.limit = Number(rest.splice(0, 2)[1]);
   if (rest.length > 0) throw new UsageError(BACKFILL_USAGE);
   return request;
+}
+
+/** What the operator asked of `analyze`: how far to spread the Incidents known only by neighborhood, and where to write the report. */
+export type AnalysisRequest = { radiusMeters?: number; out?: string };
+
+const ANALYSIS_USAGE = "Usage: analyze [--radius <meters>] [--out <report.json>]";
+
+export function analysisRequestFrom(args: string[]): AnalysisRequest {
+  let values: { radius?: string; out?: string };
+  try {
+    ({ values } = parseArgs({ args, options: { radius: { type: "string" }, out: { type: "string" } } }));
+  } catch (error) {
+    throw new UsageError(ANALYSIS_USAGE, { cause: error });
+  }
+  const { radius, out } = values;
+  const radiusMeters = radius === undefined ? undefined : Number(radius);
+  if (out === "" || (radiusMeters !== undefined && !(radiusMeters > 0 && Number.isFinite(radiusMeters)))) throw new UsageError(ANALYSIS_USAGE);
+  return { radiusMeters, out };
 }

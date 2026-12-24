@@ -1,4 +1,4 @@
-import type { Point } from "@habitat/shared";
+import type { Point, SecurityIndexParameters } from "@habitat/shared";
 
 /** [longitude, latitude] rings of a GeoJSON MultiPolygon. */
 export type MultiPolygon = { type: "MultiPolygon"; coordinates: [number, number][][][] };
@@ -26,6 +26,8 @@ export type UrbanArea = {
   cities: City[];
   /** Places the geocoders do not know, or put somewhere else. */
   places: KnownPlace[];
+  /** How its security index is computed. */
+  securityIndex: SecurityIndexParameters;
 };
 
 /**
