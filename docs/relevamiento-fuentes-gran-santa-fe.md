@@ -90,7 +90,7 @@ Propuesta para el MVP (5–10 Fuentes con backfill): Aire, El Litoral, LT10, Uno
 - **Paginación**: `/pagina/N` llega hasta ≈19 (la 20 da 404) y `/sucesos/pagina/N` llega a pocas páginas. El archivo completo es de ≈3 meses.
 - **Volumen**: ≈4 notas por día en total, de las cuales ≈1 es un delito; el resto son accidentes, incendios y curiosidades.
 - **Bloqueos**: es Cloudflare. robots.txt permite `*`, pero declara `Content-Signal: search=yes, ai-train=no, use=reference` y bloquea ClaudeBot, GPTBot y otros. No hay paywall ni JS obligatorio.
-- **Adaptador**: rss para lo diario. **No sirve para backfill de 24 meses** porque el sitio es reciente. Tiene muy buena **Precisión de ubicación** (intersección).
+- **Adaptador**: rss para lo diario y sitemap desde el 2026-11-24. **No sirve para backfill de 24 meses** porque el sitio es reciente. El mantenedor decidió sumarla el 2026-12-24: el acceso general está permitido, y el proyecto no entrena modelos, sino que extrae los datos y enlaza la nota. Tiene muy buena **Precisión de ubicación** (intersección).
 
 ### MPA — Ministerio Público de la Acusación — https://www.mpa.santafe.gov.ar
 - **Tipo**: prensa oficial (gacetillas de imputaciones, preventivas y condenas). Suelen traer calles o intersecciones y la fecha del hecho.

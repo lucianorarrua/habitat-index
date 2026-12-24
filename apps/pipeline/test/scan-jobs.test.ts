@@ -60,7 +60,7 @@ describe("periodic scans", () => {
 
     const feeds = GRAN_SANTA_FE_SOURCES.flatMap((source) => source.feeds);
     expect(await pipeline.scheduledScans()).toHaveLength(feeds.length);
-    expect(GRAN_SANTA_FE_SOURCES.map((source) => source.slug)).toEqual(["aire", "el-litoral", "lt10", "uno", "el-santotomesino"]);
+    expect(GRAN_SANTA_FE_SOURCES.map((source) => source.slug)).toEqual(["aire", "el-litoral", "lt10", "uno", "el-santotomesino", "humanews"]);
   });
 
   it("a scan job, as the cron sends it, scans the feed and stores its new Publications", async () => {

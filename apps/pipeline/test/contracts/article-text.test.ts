@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { articleText } from "../../src/incidents/index.ts";
+import { publishedAtIn } from "../../src/publications/index.ts";
 import { recorded } from "./fixtures.ts";
 
 describe("a news page's readable text", () => {
@@ -8,6 +9,16 @@ describe("a news page's readable text", () => {
 
     expect(text).toContain("este martes por la tarde en Santo Tomé, más precisamente en Pasaje Mántaras al 2.100");
     expect(text).not.toMatch(/&\w+;/);
+  });
+
+  it("reads Humanews's short note and dates it by its page", () => {
+    const html = recorded("humanews-note.html").toString("utf8");
+    const text = articleText(html, null);
+
+    expect(text).toMatch(/^Recuperaron el arbolito de Navidad robado en barrio El Pozo/);
+    expect(text).toContain("al trabajo del personal policial de la Comisaría 25ª");
+    expect(text.endsWith("celebrar la Navidad.")).toBe(true);
+    expect(publishedAtIn(html)).toBe("2026-12-23T18:15:31.000Z");
   });
 
   it("reads the <article> that holds the headline, however short, not a longer teaser or notice", () => {
