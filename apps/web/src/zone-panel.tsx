@@ -1,10 +1,11 @@
 import { bandCount, type SecurityLayerExport, type SecurityZone } from "@habitat/shared";
-import { type Ref, useEffect, useId, useRef } from "react";
+import { type Ref, useId } from "react";
 import { bandColor, bandPhrase, bandTextColor, isDarkBand } from "./bands.ts";
 import { WeightedSum } from "./figure.tsx";
 import { FloatingCard } from "./floating-card.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
 import { countCells, formatArea, sumRangeText } from "./text.ts";
+import { useListPanelFocus } from "./use-list-panel-focus.ts";
 import { zoneSummary } from "./zones.ts";
 
 type Props = {
@@ -19,10 +20,9 @@ type Props = {
 /** What a Zone (Zona) joins, and why it has its colour. */
 export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
   const titleId = useId();
-  const title = useRef<HTMLHeadingElement>(null);
+  const { title } = useListPanelFocus(undefined);
   const bands = bandCount(layer.parameters.bandScale);
   const { km2, lowest, highest } = zoneSummary(layer, zone);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
 
   return (
     <FloatingCard

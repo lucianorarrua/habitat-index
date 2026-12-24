@@ -2,7 +2,7 @@ import type { SecurityCell, SecurityLayerExport } from "@habitat/shared";
 import { type ReactNode, useMemo } from "react";
 import { bandColor, bandPhrase } from "./bands.ts";
 import { listCells } from "./cells.ts";
-import { countIncidents, formatNumber, formatSum } from "./text.ts";
+import { countCells, countIncidents, formatNumber, formatSum } from "./text.ts";
 
 type Props = {
   layer: SecurityLayerExport;
@@ -62,8 +62,6 @@ const Group = ({ title, color, note, children }: { title: string; color?: string
 
 const countingText = (count: number): string => `${countIncidents(count)} ${count === 1 ? "cuenta" : "cuentan"}`;
 
-const hexagons = (count: number): string => `${formatNumber(count)} ${count === 1 ? "hexágono" : "hexágonos"}`;
-
 /** How many Cells have no Band and are not in the list, and why. */
 function othersText(withoutIncidents: number, nonResidential: number): string {
   const total = withoutIncidents + nonResidential;
@@ -71,5 +69,5 @@ function othersText(withoutIncidents: number, nonResidential: number): string {
     withoutIncidents > 0 && `${formatNumber(withoutIncidents)} porque no hay ningún hecho publicado cerca`,
     nonResidential > 0 && `${formatNumber(nonResidential)} porque casi no hay viviendas`,
   ].filter(Boolean);
-  return `Otros ${hexagons(total)} no ${total === 1 ? "tiene" : "tienen"} franja: ${reasons.join(" y ")}.`;
+  return `Otros ${countCells(total)} no ${total === 1 ? "tiene" : "tienen"} franja: ${reasons.join(" y ")}.`;
 }
