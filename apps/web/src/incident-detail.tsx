@@ -15,7 +15,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** An Incident's detail: a card beside the map, or a sheet from the bottom on a phone. It never blocks the map. */
+/** An Incident's detail: a card beside the map, or a sheet from the bottom on an upright phone. It never blocks the map. */
 export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }: Props) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -38,9 +38,9 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
     <section
       ref={ref}
       aria-labelledby={titleId}
-      className="detail-in absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-hidden rounded-t-panel bg-surface shadow-float desktop:inset-x-auto desktop:top-6 desktop:right-6 desktop:bottom-auto desktop:max-h-[calc(100%-5rem)] desktop:w-[372px] desktop:rounded-panel"
+      className="detail-in absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-hidden rounded-t-panel bg-surface shadow-float beside:left-auto beside:bottom-auto beside:w-[372px] beside:rounded-panel max-desktop:beside:top-2 max-desktop:beside:right-2 max-desktop:beside:max-h-[calc(100%-1rem)] desktop:top-6 desktop:right-6 desktop:max-h-[calc(100%-5rem)]"
     >
-      <div className={`flex items-center gap-3 py-3 pr-2 pl-4 ${band ? BAND_STYLE[band] : "bg-joint text-ink"}`}>
+      <div className={`flex items-center gap-3 py-3 pr-2 pl-4 max-desktop:beside:py-1 ${band ? BAND_STYLE[band] : "bg-joint text-ink"}`}>
         <IncidentTile type={incident.crimeType} size={44} />
         <p className="flex-1">
           <span className="block font-semibold">{label}</span>

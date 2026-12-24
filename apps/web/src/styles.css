@@ -38,6 +38,13 @@
   --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Where the detail is a card beside the map: a desktop, or a phone lying down, too low for a sheet from the bottom. */
+@custom-variant beside {
+  @media (min-width: 64rem), (min-width: 40rem) and (max-height: 30rem) {
+    @slot;
+  }
+}
+
 @layer base {
   html,
   body,

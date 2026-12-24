@@ -144,6 +144,7 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 
 - **Escritorio (desde 1024px):** panel de filtros fijo a la izquierda (348px), mapa en el resto, detalle flotante arriba a la derecha (372px, a 24px de los bordes). El detalle no tapa el panel ni bloquea el mapa.
 - **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, la cantidad de Hechos con su período y el botón «Filtros», que abre una hoja. El detalle sube desde abajo, ocupa como mucho el 60% del alto y deja a la vista el marcador elegido.
+- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle es la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. Lo demás sigue como en el celular.
 - **Al girar el celular o cambiar el tamaño de la ventana,** el marcador elegido sigue en la parte libre del mapa, salvo que la persona lo haya dejado afuera al mover el mapa.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
 
