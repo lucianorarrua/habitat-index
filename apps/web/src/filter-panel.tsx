@@ -18,10 +18,12 @@ type Props = {
   generatedAt: string | undefined;
   /** How many Incidents pass the filters but have no precise place, so the map cannot show them. */
   withoutPlace: number;
+  /** Opens the list of neighborhoods, where the ones without a mark are. */
+  onOpenWithoutPlace: () => void;
 };
 
 /** Period, crime types and the reading keys of the map. Every change applies at once. */
-export function FilterPanel({ filters, onChange, incidents, hasOther, generatedAt, withoutPlace }: Props) {
+export function FilterPanel({ filters, onChange, incidents, hasOther, generatedAt, withoutPlace, onOpenWithoutPlace }: Props) {
   const hasData = generatedAt !== undefined;
   const periodName = useId();
   const counts = useMemo(() => {
@@ -81,6 +83,16 @@ export function FilterPanel({ filters, onChange, incidents, hasOther, generatedA
           Solo hechos publicados por medios locales y ubicados con precisión. {withoutPlaceText(withoutPlace, "en el mapa")} Que un lugar no
           tenga marcas no quiere decir que no haya pasado nada.
         </p>
+        {withoutPlace > 0 && (
+          <button
+            type="button"
+            data-opens-neighborhoods
+            className="mt-3 min-h-11 w-full rounded-control border border-shell-muted px-4 font-semibold hover:bg-shell-deep"
+            onClick={onOpenWithoutPlace}
+          >
+            Ver los que no tienen marcador
+          </button>
+        )}
       </div>
     </div>
   );

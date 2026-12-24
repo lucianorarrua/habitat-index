@@ -1,5 +1,6 @@
-import type { ExportedIncident, Vehicle } from "@habitat/shared";
+import { CRIME_TYPES, type ExportedIncident, type Vehicle } from "@habitat/shared";
 import { formatDay } from "./dates.ts";
+import { NEIGHBORHOOD_PREFIX, neighborhoodKey } from "./neighborhoods.ts";
 
 const number = new Intl.NumberFormat("es-AR");
 
@@ -14,15 +15,27 @@ export function withoutPlaceText(count: number, missingFrom: string): string {
   return `${count === 1 ? "Hay 1 más que no está" : `Hay ${formatNumber(count)} más que no están`} ${missingFrom} porque solo se conoce la calle o el barrio.`;
 }
 
-/** Whether a neighborhood's name already says it is one: "Barrio Sur" or "B° Sur", but not "Barriolandia". */
-const SAYS_NEIGHBORHOOD = /^\s*(?:barrio(?!\p{L})|b\.?\s*[°º])/iu;
+const neighborhoodText = (name: string): string => (NEIGHBORHOOD_PREFIX.test(name) ? name.trim() : `barrio ${name}`);
 
-const neighborhoodText = (name: string): string => (SAYS_NEIGHBORHOOD.test(name) ? name.trim() : `barrio ${name}`);
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The place in its two parts, to be read one after the other; each is empty when the export does not name it. */
+export function placeParts({ locationText, neighborhood }: ExportedIncident): { location: string; neighborhood: string } {
+  const location = capitalized(locationText ?? "");
+  const name = neighborhoodKey(neighborhood) ? neighborhoodText(neighborhood!) : "";
+  return { location, neighborhood: location ? name : capitalized(name) };
+}
 
 /** The place as the visitor reads it, with the neighborhood when it is known; empty when the export names neither. */
-export function placeText({ locationText, neighborhood }: ExportedIncident): string {
-  const text = [locationText, neighborhood && neighborhoodText(neighborhood)].filter(Boolean).join(", ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+export function placeText(incident: ExportedIncident): string {
+  const { location, neighborhood } = placeParts(incident);
+  return [location, neighborhood].filter(Boolean).join(", ");
+}
+
+/** "Robo, gravedad 5". */
+export function crimeText({ crimeType }: ExportedIncident): string {
+  const { label, severity } = CRIME_TYPES[crimeType];
+  return `${label}${severity === null ? "" : `, gravedad ${severity}`}`;
 }
 
 /** What stands for something no Publication tells, so that a gap is never read as a fact. */
