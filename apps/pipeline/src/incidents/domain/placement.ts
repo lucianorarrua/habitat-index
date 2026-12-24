@@ -294,12 +294,14 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
 /**
  * The Incident `target` after a reviewer joins `incoming` into it: merged as a later report would be (see
  * `merge`), and confirmed, since the reviewer settled its doubts, unless it was dismissed or still has no place.
- * A death whose cause is not confirmed only guesses its crime: a confirmed `incoming` says which one it was.
+ * A death whose cause is not confirmed only guesses its crime: a confirmed `incoming` says which one it was, and
+ * one whose cause is not confirmed either leaves it pending for that, since joining them confirms no crime.
  */
 export function mergeByReviewer(target: DedupIncident, incoming: DedupIncident): Merged {
   const merged = merge(target, incoming);
   if (merged.status === "dismissed") return merged;
   const isGuess = target.status === "pending_review" && target.reviewReason === "unconfirmed_cause";
+  if (isGuess && incoming.status === "pending_review" && incoming.reviewReason === "unconfirmed_cause") return merged;
   const { crimeType, title } = isGuess && incoming.status === "confirmed" ? incoming : merged;
   const standing: Standing = merged.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
   return { ...merged, ...standing, crimeType, title, vehicle: mergedVehicle(crimeType, target, incoming) };

@@ -120,10 +120,15 @@ describe("a reviewer merging into a death whose cause is not confirmed", () => {
     expect(mergeByReviewer(guessedTheft, wounded)).toMatchObject({ crimeType: "herido_arma_fuego", vehicle: null });
   });
 
-  it("keeps its own type and title when the other's cause is not confirmed either", () => {
+  it("keeps its own type and title, and stays pending, when the other's cause is not confirmed either", () => {
     const other = { ...death, id: "incoming", crimeType: "lesiones" as const, title: "Otro" };
 
-    expect(mergeByReviewer(death, other)).toMatchObject({ status: "confirmed", crimeType: "homicidio", title: "Hallazgo" });
+    expect(mergeByReviewer(death, other)).toMatchObject({
+      status: "pending_review",
+      reviewReason: "unconfirmed_cause",
+      crimeType: "homicidio",
+      title: "Hallazgo",
+    });
   });
 
   it("takes the confirmed type but stays pending while neither has a place", () => {

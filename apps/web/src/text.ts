@@ -14,9 +14,14 @@ export function withoutPlaceText(count: number, missingFrom: string): string {
   return `${count === 1 ? "Hay 1 más que no está" : `Hay ${formatNumber(count)} más que no están`} ${missingFrom} porque solo se conoce la calle o el barrio.`;
 }
 
+/** Whether a neighborhood's name already says it is one: "Barrio Sur" or "B° Sur", but not "Barriolandia". */
+const SAYS_NEIGHBORHOOD = /^\s*(?:barrio(?!\p{L})|b\.?\s*[°º])/iu;
+
+const neighborhoodText = (name: string): string => (SAYS_NEIGHBORHOOD.test(name) ? name.trim() : `barrio ${name}`);
+
 /** The place as the visitor reads it, with the neighborhood when it is known; empty when the export names neither. */
 export function placeText({ locationText, neighborhood }: ExportedIncident): string {
-  const text = [locationText, neighborhood && `barrio ${neighborhood}`].filter(Boolean).join(", ");
+  const text = [locationText, neighborhood && neighborhoodText(neighborhood)].filter(Boolean).join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

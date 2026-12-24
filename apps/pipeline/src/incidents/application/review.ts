@@ -36,7 +36,7 @@ export const pendingIncidents = (repo: ReviewRepository) => () => repo.pending()
  * of its own keeps it, without the pointer. Dismissing one says nothing about whether its partner is
  * real, so a partner pending for the duplicate doubt alone stays so, now for a reviewer to look at on its
  * own. Merging settles the doubt the other way: the absorbing Incident is confirmed unless it was
- * dismissed (see `mergeByReviewer`), and the partner of the absorbed one, when it is not the absorbing one, is left as dismissing
+ * dismissed or neither one's cause is confirmed (see `mergeByReviewer`), and the partner of the absorbed one, when it is not the absorbing one, is left as dismissing
  * would leave it. An Incident with no place is never confirmed: confirming one is refused (place it with
  * `locate` or `dismiss` it), and a merge that leaves it with no place leaves it pending on its location.
  */
