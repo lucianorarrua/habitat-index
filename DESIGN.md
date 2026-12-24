@@ -210,7 +210,7 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 - Se cierra con el botón, con Escape o tocando el mapa.
 
 ### Mapa base
-Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media, y los del agua, un tono azulado (#4a6268).
+Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media (los barrios, desde que abre el mapa, y corridos si una marca los taparía), y los del agua, un tono azulado (#4a6268).
 
 ### Atribución
 Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre y la fuente del polígono del núcleo.

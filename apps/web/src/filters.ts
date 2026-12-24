@@ -10,6 +10,9 @@ export type Filters = { period: Period; types: ReadonlySet<CrimeType> };
 
 export const DEFAULT_FILTERS: Filters = { period: 12, types: ALL_CRIME_TYPES };
 
+/** Whether some type of crime is left out, so that a count no longer speaks of all of them. */
+export const leavesTypesOut = ({ types }: Filters): boolean => types.size < ALL_CRIME_TYPES.size;
+
 export function inPeriod(incidents: ExportedIncident[], generatedAt: string, period: Period): ExportedIncident[] {
   const since = monthsBefore(dayOf(generatedAt), period);
   return incidents.filter((incident) => incident.occurredOn >= since);

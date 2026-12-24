@@ -22,10 +22,23 @@ const halo = { "text-halo-color": GROUND, "text-halo-width": 1.4 };
 
 export const BASE_MAP_SOURCE = "openmaptiles";
 
+/** Where the map learns the room each mark takes: points with their `size` in pixels. */
+export const MARK_ROOM_SOURCE = "mark-room";
+export const MARK_ROOM_IMAGE = "mark-room";
+export const MARK_ROOM_IMAGE_SIZE = 10;
+
+/** A name moves to a side of its point when a mark is on it. */
+const asideOfMarks = {
+  "text-variable-anchor": ["center", "top", "bottom", "left", "right"] as ("center" | "top" | "bottom" | "left" | "right")[],
+  "text-radial-offset": 1.4,
+  "text-justify": "auto" as const,
+};
+
 export const MAP_STYLE: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: { [BASE_MAP_SOURCE]: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
+  sources: {
+    [MARK_ROOM_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, [BASE_MAP_SOURCE]: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
   layers: [
     { id: "ground", type: "background", paint: { "background-color": GROUND } },
     { id: "wood", type: "fill", source: BASE_MAP_SOURCE, "source-layer": "landcover", filter: classIn("wood"), paint: { "fill-color": PARK, "fill-opacity": 0.5 } },
@@ -74,19 +87,29 @@ export const MAP_STYLE: StyleSpecification = {
       paint: { "text-color": LABEL, ...halo },
     },
     {
-      id: "neighborhood-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "place", minzoom: 12, maxzoom: 17,
+      id: "neighborhood-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "place", minzoom: 11, maxzoom: 17,
       filter: classIn("suburb", "quarter", "neighbourhood", "hamlet"),
-      layout: { "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": 13, "text-max-width": 8, "text-padding": 8 },
+      layout: { "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": 13, "text-max-width": 8, "text-padding": 6, ...asideOfMarks },
       paint: { "text-color": LABEL, ...halo },
     },
     {
       id: "town-name", type: "symbol", source: BASE_MAP_SOURCE, "source-layer": "place", maxzoom: 14,
       filter: classIn("city", "town", "village"),
       layout: {
-        "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-max-width": 8,
+        "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-max-width": 8, ...asideOfMarks,
         "text-size": ["match", ["get", "class"], "city", 19, "town", 16, 13],
       },
       paint: { "text-color": LABEL, ...halo },
+    },
+    // The marks are HTML over the map, which does not know them. This invisible layer, placed first because it
+    // is the last one, takes their room so that no name ends up under a mark.
+    {
+      id: "mark-room", type: "symbol", source: MARK_ROOM_SOURCE,
+      layout: {
+        "icon-image": MARK_ROOM_IMAGE, "icon-size": ["/", ["get", "size"], MARK_ROOM_IMAGE_SIZE],
+        "icon-allow-overlap": true, "icon-padding": 1,
+      },
+      paint: { "icon-opacity": 0 },
     },
   ],
 };

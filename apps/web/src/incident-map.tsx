@@ -4,10 +4,10 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
-import { BASE_MAP_SOURCE, MAP_STYLE } from "./map-style.ts";
+import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
 import { type Bounds, type Mark, markIndex, placeKey, samePlace } from "./marks.ts";
 import { countIncidents, dateText, placeText } from "./text.ts";
-import { ClusterTile, PlaceTile } from "./tile.tsx";
+import { ClusterTile, clusterLook, PlaceTile } from "./tile.tsx";
 
 // MapLibre looks for its worker next to its own module, where Vite neither serves nor bundles it; without
 // it no tile of the base map is drawn.
@@ -49,6 +49,7 @@ type Props = {
 export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map>();
+  const [hasStyle, setHasStyle] = useState(false);
   const [view, setView] = useState<View>();
 
   // The map is created once, so its listeners read the latest callbacks from here.
@@ -100,6 +101,11 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       level = next;
       updateView();
     });
+    created.once("style.load", () => {
+      const side = MARK_ROOM_IMAGE_SIZE;
+      created.addImage(MARK_ROOM_IMAGE, { width: side, height: side, data: new Uint8Array(side * side * 4) });
+      setHasStyle(true);
+    });
     created.on("click", () => callbacks.current.onDismiss());
     created.on("error", ({ error }) => {
       console.error(error);
@@ -113,6 +119,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     setMap(created);
     return () => {
       setMap(undefined);
+      setHasStyle(false);
       created.remove();
     };
   }, []);
@@ -120,6 +127,16 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
   const marksFor = useMemo(() => markIndex(incidents), [incidents]);
   const marks = useMemo(() => (view ? marksFor(view.bounds, view.zoom) : []), [marksFor, view]);
   const selectedKey = selected && placeKey(selected);
+
+  // Tells the map which room the marks take, so that its names stay clear of them.
+  useEffect(() => {
+    if (!map || !hasStyle) return;
+    const room = (coordinates: [number, number], size: number) =>
+      ({ type: "Feature", geometry: { type: "Point", coordinates }, properties: { size } }) as const;
+    const features = marks.filter((mark) => mark.key !== selectedKey).map((mark) => room(mark.coordinates, markSize(mark)));
+    if (selected) features.push(room(selected.coordinates, SELECTED_SIZE));
+    map.getSource<maplibregl.GeoJSONSource>(MARK_ROOM_SOURCE)?.setData({ type: "FeatureCollection", features });
+  }, [map, hasStyle, marks, selected, selectedKey]);
 
   // Brings the chosen Incident into the part of the map that its detail leaves free.
   useEffect(() => {
@@ -168,7 +185,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
                 place={mark.key}
                 onClick={() => onSelect(mark.incidents[0]!)}
               >
-                <PlaceTile type={mark.incidents[0]!.crimeType} count={mark.incidents.length} size={mark.incidents.length > 1 ? SHARED_SIZE : TILE_SIZE} />
+                <PlaceTile type={mark.incidents[0]!.crimeType} count={mark.incidents.length} size={markSize(mark)} />
               </MapMark>
             ),
           )}
@@ -188,6 +205,11 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       )}
     </>
   );
+}
+
+function markSize(mark: Mark): number {
+  if (mark.kind === "cluster") return clusterLook(mark.count).size;
+  return mark.incidents.length > 1 ? SHARED_SIZE : TILE_SIZE;
 }
 
 function placeLabel(incidents: ExportedIncident[]): string {

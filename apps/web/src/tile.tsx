@@ -103,7 +103,7 @@ export const PlaceTile = ({ type, count, size }: { type: CrimeType; count: numbe
 /** A group's tile where no severity applies, as in the filters: a group holds types of different severities. */
 export const GroupTile = ({ group, size }: { group: CrimeGroupId; size: number }) => <TileSvg group={group} tone="neutral" size={size} />;
 
-const clusterLook = (count: number) =>
+export const clusterLook = (count: number) =>
   count < 10 ? { size: 34, fontSize: 14 } : count < 50 ? { size: 42, fontSize: 16 } : { size: 50, fontSize: 17 };
 
 /** Several Incidents in one mark. The ground stays neutral whatever the count: it counts reports, it does not judge the area. */

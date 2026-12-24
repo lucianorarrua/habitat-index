@@ -2,7 +2,7 @@ import { type ExportedIncident, type IncidentExport, isPrecise, type UrbanAreaEx
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
 import { FilterPanel } from "./filter-panel.tsx";
-import { DEFAULT_FILTERS, inPeriod } from "./filters.ts";
+import { DEFAULT_FILTERS, inPeriod, leavesTypesOut } from "./filters.ts";
 import { CloseIcon } from "./icons.tsx";
 import { IncidentDetail } from "./incident-detail.tsx";
 import { IncidentList } from "./incident-list.tsx";
@@ -117,7 +117,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
           <h1 className="text-[1.25rem] leading-tight font-bold desktop:text-brand">Habitat Index</h1>
           <p className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
             {summary}
-            {isReady && <span className="max-desktop:sr-only"> en Gran Santa Fe</span>}
+            {isReady && <span className="max-desktop:sr-only">{leavesTypesOut(filters) ? " con estos filtros" : " en Gran Santa Fe"}</span>}
           </p>
           {load.status === "failed" && (
             <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={() => setAttempt(attempt + 1)}>
