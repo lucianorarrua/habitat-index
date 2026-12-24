@@ -73,6 +73,8 @@ export function drizzleIncidentRepository(db: Db): IncidentRepository {
         title: row.title ?? "",
         locationText: row.locationText,
         neighborhood: row.neighborhood,
+        locality: row.localityHint,
+        vehicle: row.vehicle as Vehicle | null,
         geocodedPrecision: (row.geocodedPrecision ?? "none") as LocationPrecision,
         coordinates: { longitude: row.location![0], latitude: row.location![1] },
         publications,

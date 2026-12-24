@@ -205,7 +205,7 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 
 ### Detalle del Hecho
 - Encabezado con el color de la Gravedad, la baldosa, el Tipo de delito y «Gravedad N de 10».
-- Título neutro, fecha (con «fecha aproximada» si corresponde) y lugar, con el barrio cuando se conoce.
+- Título neutro, fecha (con «fecha aproximada» si corresponde) y lugar, con el barrio cuando se conoce. Debajo, la localidad y, en un robo de auto o moto, el vehículo; si ninguna Publicación los dice, «Sin dato».
 - «Publicaciones que lo cuentan»: medio, fecha y enlace, al mismo tamaño que el resto del texto. Abren en otra pestaña.
 - Se cierra con el botón, con Escape o tocando el mapa.
 

@@ -3,7 +3,7 @@ import { type Ref, useEffect, useId, useRef } from "react";
 import { BAND_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { ChevronIcon, CloseIcon } from "./icons.tsx";
-import { dateText, placeText } from "./text.ts";
+import { dateText, localityText, placeText, vehicleText } from "./text.ts";
 import { IncidentTile } from "./tile.tsx";
 
 type Props = {
@@ -24,6 +24,7 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
   const { label, severity } = CRIME_TYPES[incident.crimeType];
   const band = severityBand(incident.crimeType);
   const place = placeText(incident);
+  const vehicle = vehicleText(incident);
 
   // Whoever uses a keyboard or a screen reader lands on what they opened. Going to the next Incident keeps
   // the focus on its button, and the title is announced instead.
@@ -64,13 +65,21 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
         <h2 ref={title} id={titleId} tabIndex={-1} aria-live="polite" className="mb-3 text-title font-semibold text-balance outline-none">
           {incident.title}
         </h2>
-        <dl className="mb-6 grid grid-cols-[4.5rem_1fr] gap-y-1.5">
+        <dl className="mb-6 grid grid-cols-[5rem_1fr] gap-y-1.5">
           <dt className="text-ink-soft">Fecha</dt>
           <dd className="tabular-nums">{dateText(incident)}</dd>
           {place && (
             <>
               <dt className="text-ink-soft">Lugar</dt>
               <dd>{place}</dd>
+            </>
+          )}
+          <dt className="text-ink-soft">Localidad</dt>
+          <dd className="first-letter:uppercase">{localityText(incident)}</dd>
+          {vehicle && (
+            <>
+              <dt className="text-ink-soft">Vehículo</dt>
+              <dd className="first-letter:uppercase">{vehicle}</dd>
             </>
           )}
         </dl>

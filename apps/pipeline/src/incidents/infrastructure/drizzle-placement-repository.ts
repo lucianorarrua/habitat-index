@@ -1,6 +1,6 @@
 import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType, Point } from "@habitat/shared";
-import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason } from "../domain/extraction.ts";
+import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
 import { asPossibleDuplicate, type DedupIncident, type Placement } from "../domain/placement.ts";
 import type { PlacementRepository, ReviewRepository } from "../domain/ports.ts";
 import { extractedWhere } from "./drizzle-repository.ts";
@@ -21,6 +21,7 @@ export const toDedupIncident = (row: Row): DedupIncident => ({
   locationText: row.locationText,
   neighborhood: row.neighborhood,
   localityHint: row.localityHint,
+  vehicle: row.vehicle as Vehicle | null,
   title: row.title,
   location: pointOf(row.location),
   geocodedPrecision: row.geocodedPrecision as LocationPrecision | null,
@@ -174,6 +175,8 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             occurredOnApproximate: merged.occurredOnApproximate,
             locationText: merged.locationText,
             neighborhood: merged.neighborhood,
+            localityHint: merged.localityHint,
+            vehicle: merged.vehicle,
             location: tuple(merged.location),
             geocodedPrecision: merged.geocodedPrecision,
             urbanAreaSlug: merged.urbanArea,

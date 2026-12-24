@@ -4,3 +4,4 @@ export * from "./location-precision.ts";
 export * from "./point.ts";
 export * from "./provenance.ts";
 export * from "./time-zone.ts";
+export * from "./vehicle.ts";

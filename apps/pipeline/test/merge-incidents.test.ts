@@ -10,6 +10,7 @@ const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
   locationText: "barrio Sur",
   neighborhood: "Sur",
   localityHint: "Santa Fe",
+  vehicle: null,
   title: "Robo",
   location: { longitude: -60.7, latitude: -31.633 },
   geocodedPrecision: "neighborhood",
@@ -23,11 +24,12 @@ const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
 });
 
 describe("merging a later report into an Incident", () => {
-  it("adopts the later report's place whole when it is more precise: its point, precision, urban area and geocoder", () => {
+  it("adopts the later report's place whole when it is more precise: its point, locality, precision, urban area and geocoder", () => {
     const target = incident({ id: "target" });
     const incoming = incident({
       id: "incoming",
       locationText: "Moreno 3600",
+      localityHint: "Santo Tomé",
       location: { longitude: -60.71, latitude: -31.64 },
       geocodedPrecision: "address",
       urbanArea: "other-area",
@@ -36,6 +38,7 @@ describe("merging a later report into an Incident", () => {
 
     expect(merge(target, incoming)).toMatchObject({
       locationText: "Moreno 3600",
+      localityHint: "Santo Tomé",
       location: incoming.location,
       geocodedPrecision: "address",
       urbanArea: "other-area",
@@ -51,5 +54,12 @@ describe("merging a later report into an Incident", () => {
       urbanArea: "gran-santa-fe",
       geocoder: "georef",
     });
+  });
+
+  it("learns the stolen vehicle from the later report when it did not know it, and otherwise keeps its own", () => {
+    const later = incident({ id: "incoming", vehicle: "motorcycle" });
+
+    expect(merge(incident({ id: "target" }), later).vehicle).toBe("motorcycle");
+    expect(merge(incident({ id: "target", vehicle: "car" }), later).vehicle).toBe("car");
   });
 });

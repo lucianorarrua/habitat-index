@@ -1,6 +1,6 @@
 import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
 import { useMemo, useState } from "react";
-import { countIncidents, dateText, placeText, withoutPlaceText } from "./text.ts";
+import { countIncidents, dateText, localityText, placeText, vehicleText, withoutPlaceText } from "./text.ts";
 import { IncidentTile } from "./tile.tsx";
 
 const PAGE = 50;
@@ -25,15 +25,21 @@ export function IncidentList({ incidents, withoutPlace, onSelect }: Props) {
       <ul>
         {sorted.slice(0, shown).map((incident) => {
           const { label, severity } = CRIME_TYPES[incident.crimeType];
+          const vehicle = vehicleText(incident);
+          const facts = [
+            `${label}${severity === null ? "" : `, gravedad ${severity}`}`,
+            vehicle && `Vehículo: ${vehicle}`,
+            dateText(incident),
+            placeText(incident),
+            `Localidad: ${localityText(incident)}`,
+          ];
           return (
             <li key={incident.id} className="border-t border-joint">
               <button type="button" className="flex w-full items-start gap-3 py-3 text-left hover:bg-joint/50" onClick={() => onSelect(incident)}>
                 <IncidentTile type={incident.crimeType} size={34} />
                 <span>
                   <span className="block font-semibold">{incident.title}</span>
-                  <span className="text-ink-soft">
-                    {[`${label}${severity === null ? "" : `, gravedad ${severity}`}`, dateText(incident), placeText(incident)].filter(Boolean).join(". ")}
-                  </span>
+                  <span className="text-ink-soft">{facts.filter(Boolean).join(". ")}</span>
                 </span>
               </button>
             </li>

@@ -50,6 +50,7 @@ const incident = (id: string, title: string): DedupIncident => ({
   locationText: "Moreno al 3600",
   neighborhood: "Sur",
   localityHint: "Santa Fe",
+  vehicle: null,
   title,
   location: { longitude: -60.7, latitude: -31.633 },
   geocodedPrecision: "address",

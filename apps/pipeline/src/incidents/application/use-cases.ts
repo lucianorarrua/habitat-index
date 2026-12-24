@@ -51,6 +51,8 @@ export const exportIncidents =
         ...incident,
         // A model may leave the title empty; the crime type's label is neutral too.
         title: incident.title || CRIME_TYPES[incident.crimeType]?.label,
+        // Nor does an empty locality name any town.
+        locality: incident.locality || null,
         coordinates: [coordinates.longitude, coordinates.latitude],
       })),
     });

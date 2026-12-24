@@ -98,6 +98,15 @@ _Code_: DiscardReason (`no_delito` → `not_crime`, `agregado` → `aggregate`, 
 Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**. Se registra dos veces: la que da la **Publicación** y la que alcanzó el geocodificador, que puede ser menor; el mapa usa la segunda.
 _Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`); `locationPrecision` y `geocodedPrecision`
 
+**Localidad**:
+Ciudad o pueblo donde ocurrió un **Hecho**, según lo nombra la **Publicación**; si ninguna lo nombra, queda sin dato. Orienta al geocodificador, pero no decide la pertenencia al **Núcleo urbano**.
+_Avoid_: Ciudad, municipio
+_Code_: locality (en la exportación), `localityHint` (en el **Hecho** guardado)
+
+**Vehículo robado**:
+Auto o moto que se llevaron en un **Hecho** de tipo `robo_vehiculo`; si ninguna **Publicación** lo dice, queda sin dato.
+_Code_: Vehicle (`auto` → `car`, `moto` → `motorcycle`)
+
 **Tipo de delito**:
 Categoría de una taxonomía cerrada, inspirada en la del SNIC, a la que pertenece cada **Hecho**.
 _Avoid_: Categoría, clase de delito

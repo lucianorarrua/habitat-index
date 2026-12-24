@@ -1,4 +1,4 @@
-import type { ExportedIncident } from "@habitat/shared";
+import type { ExportedIncident, Vehicle } from "@habitat/shared";
 import { formatDay } from "./dates.ts";
 
 const number = new Intl.NumberFormat("es-AR");
@@ -19,6 +19,18 @@ export function placeText({ locationText, neighborhood }: ExportedIncident): str
   const text = [locationText, neighborhood && `barrio ${neighborhood}`].filter(Boolean).join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** What stands for something no Publication tells, so that a gap is never read as a fact. */
+const UNKNOWN = "sin dato";
+
+const VEHICLE_LABEL: Record<Vehicle, string> = { car: "auto", motorcycle: "moto" };
+
+/** The town the Publications name, or that none does. */
+export const localityText = ({ locality }: ExportedIncident): string => locality ?? UNKNOWN;
+
+/** What was stolen in a vehicle theft, or that no Publication says it; `null` for any other crime type. */
+export const vehicleText = ({ crimeType, vehicle }: ExportedIncident): string | null =>
+  crimeType === "robo_vehiculo" ? (vehicle ? VEHICLE_LABEL[vehicle] : UNKNOWN) : null;
 
 export const dateText = ({ occurredOn, occurredOnApproximate }: ExportedIncident): string =>
   `${formatDay(occurredOn)}${occurredOnApproximate ? " (fecha aproximada)" : ""}`;

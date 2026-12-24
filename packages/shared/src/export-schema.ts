@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { LocationPrecision } from "./location-precision.ts";
 import { CRIME_TYPE_CODES } from "./taxonomy.ts";
+import { VEHICLES } from "./vehicle.ts";
 
 /** Format of the static Incidents file that the pipeline exports per urban area and the web reads. */
-export const EXPORT_SCHEMA_VERSION = 3;
+export const EXPORT_SCHEMA_VERSION = 4;
 
 const longitude = z.number().min(-180).max(180);
 const latitude = z.number().min(-90).max(90);
@@ -39,6 +40,10 @@ export const exportedIncidentSchema = z.object({
   title: z.string().min(1),
   locationText: z.string().nullable(),
   neighborhood: z.string().nullable(),
+  /** The town as the Publications name it; null when none does, never assumed from the point. */
+  locality: z.string().min(1).nullable(),
+  /** What was stolen in a `robo_vehiculo`; null when no Publication says it, and in every other crime type. */
+  vehicle: z.enum(VEHICLES).nullable(),
   /** The precision the geocoder reached. */
   geocodedPrecision: z.enum(EXPORTED_PRECISIONS),
   coordinates: z.tuple([longitude, latitude]),

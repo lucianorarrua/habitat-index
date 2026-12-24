@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CrimeType, exportedPublicationSchema, incidentExportSchema } from "@habitat/shared";
+import { type CrimeType, exportedIncidentSchema, exportedPublicationSchema, incidentExportSchema } from "@habitat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type ExportableIncident,
@@ -71,6 +71,8 @@ describe("export an urban area's Incidents", () => {
         title: "Asalto a un kiosco",
         locationText: "Bv. Gálvez y Rivadavia",
         neighborhood: "Candioti",
+        locality: "Santa Fe",
+        vehicle: null,
         geocodedPrecision: "intersection",
         coordinates: [...PLACES.downtownSantaFe],
         publications: [
@@ -92,6 +94,63 @@ describe("export an urban area's Incidents", () => {
     await pipeline.exportIncidents("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents).toEqual([]);
+  });
+
+  it("says the locality and the stolen vehicle as the Publications tell them, and null when none does", async () => {
+    const moto = { crimeType: "robo_vehiculo", locationText: "Sarmiento 1200", localityHint: "Santo Tomé", vehicle: "motorcycle" };
+    const unknown = { crimeType: "robo_vehiculo", locationText: "Moreno 3600", localityHint: null, vehicle: null };
+    llm.script("moto", { incidents: [moto] });
+    llm.script("vehiculo", { incidents: [unknown] });
+    georef.knows("Sarmiento 1200", PLACES.santoTome);
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await settle([await publish("moto", "Robaron una moto."), await publish("vehiculo", "Robaron un vehiculo.")]);
+
+    await pipeline.exportIncidents("gran-santa-fe");
+
+    const { incidents } = await readExport("gran-santa-fe");
+    expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.locality, i.vehicle]]))).toEqual({
+      "Sarmiento 1200": ["Santo Tomé", "motorcycle"],
+      "Moreno 3600": [null, null],
+    });
+  });
+
+  it("two reports merged into one say the locality of the place that was kept, and the vehicle that only one tells", async () => {
+    llm.script("primera", {
+      incidents: [{ crimeType: "robo_vehiculo", locationText: "barrio Centro", localityHint: null, locationPrecision: "neighborhood", vehicle: null }],
+    });
+    llm.script("segunda", { incidents: [{ crimeType: "robo_vehiculo", locationText: "Sarmiento 1200", localityHint: "Santo Tomé", vehicle: "motorcycle" }] });
+    georef.knows("barrio Centro", PLACES.santoTome, "neighborhood");
+    georef.knows("Sarmiento 1200", PLACES.santoTome);
+    llm.judgeSays("same");
+    await settle([await publish("primera", "Primera nota.")]);
+    await settle([await publish("segunda", "Segunda nota.")]);
+
+    await pipeline.exportIncidents("gran-santa-fe");
+
+    expect((await readExport("gran-santa-fe")).incidents).toMatchObject([
+      { locationText: "Sarmiento 1200", locality: "Santo Tomé", vehicle: "motorcycle", publications: [{}, {}] },
+    ]);
+  });
+
+  it.each(["locality", "vehicle"])("rejects an Incident with no %s field: an unknown one is null, never left out", (field) => {
+    const incident = {
+      id: "1",
+      crimeType: "robo_vehiculo",
+      occurredOn: "2026-12-01",
+      occurredOnApproximate: false,
+      title: "Robo",
+      locationText: null,
+      neighborhood: null,
+      locality: null,
+      vehicle: null,
+      geocodedPrecision: "address",
+      coordinates: [-60.7, -31.633],
+      publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2026-12-01" }],
+    };
+    const without = Object.fromEntries(Object.entries(incident).filter(([key]) => key !== field));
+
+    expect(exportedIncidentSchema.safeParse(incident).success).toBe(true);
+    expect(exportedIncidentSchema.safeParse(without).success).toBe(false);
   });
 
   it("an Incident the extractor gave no title is titled with its crime type, rather than failing the whole export", async () => {
@@ -120,6 +179,8 @@ describe("export an urban area's Incidents", () => {
       title: "Robo",
       locationText: null,
       neighborhood: null,
+      locality: null,
+      vehicle: null,
       geocodedPrecision: "address",
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2025-09-23" }],
@@ -143,6 +204,8 @@ describe("export an urban area's Incidents", () => {
       title: "Robo",
       locationText: null,
       neighborhood: null,
+      locality: null,
+      vehicle: null,
       geocodedPrecision: "address",
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: urls.map((url) => ({ url, source: "Aire", publishedOn: "2026-12-01" })),

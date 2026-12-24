@@ -1,5 +1,5 @@
 import { type CrimeType, isPrecise, type Point, precisionRank } from "@habitat/shared";
-import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason } from "./extraction.ts";
+import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "./extraction.ts";
 
 /**
  * Deduplication thresholds, calibrated on the golden set's duplicate groups (see
@@ -74,6 +74,7 @@ export type DedupIncident = Standing & {
   locationText: string | null;
   neighborhood: string | null;
   localityHint: string | null;
+  vehicle: Vehicle | null;
   title: string | null;
   location: Point | null;
   geocodedPrecision: LocationPrecision | null;
@@ -148,6 +149,8 @@ export type Merged = Standing & {
   occurredOnApproximate: boolean;
   locationText: string | null;
   neighborhood: string | null;
+  localityHint: string | null;
+  vehicle: Vehicle | null;
   location: Point | null;
   geocodedPrecision: LocationPrecision | null;
   urbanArea: string | null;
@@ -156,7 +159,7 @@ export type Merged = Standing & {
 
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place
- * and an exact date over an approximate one, and a pending Incident is recalculated from the new report,
+ * an exact date over an approximate one and the stolen vehicle that either tells, and a pending Incident is recalculated from the new report,
  * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for
  * that alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a
  * reviewer does.
@@ -180,6 +183,8 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     occurredOnApproximate: date.occurredOnApproximate,
     locationText: place.locationText,
     neighborhood: place.neighborhood,
+    localityHint: place.localityHint,
+    vehicle: target.vehicle ?? incoming.vehicle,
     location: place.location,
     geocodedPrecision: place.geocodedPrecision,
     urbanArea: place.urbanArea,
