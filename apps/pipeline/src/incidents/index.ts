@@ -87,7 +87,7 @@ export {
   type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";
 export { anthropicModels, anthropicSentBatches } from "./infrastructure/llm/anthropic.ts";
-export { type ClaudeAnswer, type ClaudeCall, claudeCodeModels, type ClaudeRunner, spawnClaude } from "./infrastructure/llm/claude-code.ts";
+export { type ClaudeAnswer, type ClaudeCall, claudeCodeModels, type ClaudeRunner, onSubscription, spawnClaude } from "./infrastructure/llm/claude-code.ts";
 export { type BatchJournal, memoryBatchJournal, UnconfirmedBatch } from "./infrastructure/llm/message-batches.ts";
 export { type BeforePaying, checkedBeforePaying, claudeCheckedBeforePaying } from "./infrastructure/llm/before-paying.ts";
 export { drizzleBatchJournal } from "./infrastructure/llm/drizzle-batch-journal.ts";

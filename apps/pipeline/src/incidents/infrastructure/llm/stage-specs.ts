@@ -1,7 +1,7 @@
 import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
 import { keywordFilter } from "../keyword-filter.ts";
 import { anthropicModels, anthropicSentBatches } from "./anthropic.ts";
-import { claudeCodeModels, type ClaudeRunner, spawnClaude } from "./claude-code.ts";
+import { claudeCodeModels, type ClaudeRunner, onSubscription, spawnClaude } from "./claude-code.ts";
 import { googleModels } from "./google.ts";
 import { type BeforePaying, checkedBeforePaying, claudeCheckedBeforePaying } from "./before-paying.ts";
 import { type BatchJournal, memoryBatchJournal } from "./message-batches.ts";
@@ -127,7 +127,7 @@ export function llmStagesFromEnv(
     }
   }
   const { transport, journal } = checkedBeforePaying(beforePaying, { transport: fetchLlmTransport(), journal: batches });
-  const access = { transport, journal, claude: claudeCheckedBeforePaying(beforePaying, spawnClaude()) };
+  const access = { transport, journal, claude: onSubscription(claudeCheckedBeforePaying(beforePaying, spawnClaude())) };
   return {
     filter: stage(specs.LLM_FILTER, "filter", access)(),
     classifier: stage(specs.LLM_CLASSIFIER, "classifier", access)(),

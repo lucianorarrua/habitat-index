@@ -14,13 +14,13 @@ export type ClaudeAnswer = { code: number | null; stdout: string; stderr: string
 export type ClaudeRunner = (call: ClaudeCall) => Promise<ClaudeAnswer>;
 
 /**
- * The environment `claude` runs with: this process's, without the variables that change how Claude Code
- * authenticates or which model it calls (`ANTHROPIC_API_KEY` would bill the API with no notice), except the
- * two that choose which subscription login it uses.
+ * The environment `claude` runs with: this process's, without the database's address and the providers' keys,
+ * which it has no use for, nor the variables that change how Claude Code authenticates or which model it calls
+ * (`ANTHROPIC_API_KEY` would bill the API with no notice), except the two that choose which subscription login it uses.
  */
 function subscriptionEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const kept = Object.entries(env).filter(
-    ([name]) => !/^(ANTHROPIC_|CLAUDE)/.test(name) || name === "CLAUDE_CONFIG_DIR" || name === "CLAUDE_CODE_OAUTH_TOKEN",
+    ([name]) => !/^(ANTHROPIC_|CLAUDE|POSTGRES_)|DATABASE_URL$|_API_KEY$/.test(name) || name === "CLAUDE_CONFIG_DIR" || name === "CLAUDE_CODE_OAUTH_TOKEN",
   );
   return {
     ...Object.fromEntries(kept),
@@ -32,6 +32,9 @@ function subscriptionEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   };
 }
+
+/** `claude` was still running when its time was up. */
+class ClaudeTimeout extends LlmHalt {}
 
 /** Runs the `claude` installed on this machine, away from any project's files. It retries API failures by itself. */
 export const spawnClaude =
@@ -54,13 +57,50 @@ export const spawnClaude =
       });
       child.on("close", (code) => {
         clearTimeout(timer);
-        if (timedOut) reject(new LlmHalt(`Claude Code did not answer in ${timeoutMs / 1000} s.`));
+        if (timedOut) reject(new ClaudeTimeout(`Claude Code did not answer in ${timeoutMs / 1000} s.`));
         else resolve({ code, stdout, stderr });
       });
       // It may exit without reading its input; how it exited says why.
       child.stdin.on("error", () => {});
       child.stdin.end(input);
     });
+
+/** Why Claude Code would not run on a subscription, from what `claude auth status` printed; `undefined` when it would. */
+function offSubscription({ code, stdout, stderr }: ClaudeAnswer): string | undefined {
+  let status: { authMethod?: unknown; apiKeySource?: unknown } | null;
+  try {
+    status = JSON.parse(stdout) as typeof status;
+  } catch {
+    status = null;
+  }
+  // What it printed is left out, since it may name the account.
+  if (typeof status?.authMethod !== "string") return `\`claude auth status\` gave no readable answer (exit code ${code}) ${stderr.trim().slice(0, 500)}`.trim();
+  if (status.apiKeySource) return `it holds an API key (${String(status.apiKeySource)}), which could be billed`;
+  if (status.authMethod === "none") return "it is not logged in";
+  if (status.authMethod !== "claude.ai" && status.authMethod !== "oauth_token") return `it is signed in with "${status.authMethod}"`;
+  return undefined;
+}
+
+/**
+ * The runner that makes sure, once and before its first call, that Claude Code is signed in with a subscription and
+ * holds no API key: the environment cannot rule out the key `/login` keeps for a Console account, which bills the API.
+ */
+export function onSubscription(run: ClaudeRunner): ClaudeRunner {
+  const check = async () => {
+    const reason = await run({ args: ["auth", "status"], input: "" }).then(offSubscription, (error: unknown) => {
+      if (error instanceof ClaudeTimeout) return "`claude auth status` did not answer";
+      throw error;
+    });
+    if (reason) {
+      throw new LlmHalt(`Cannot tell that Claude Code would use a subscription: ${reason}. Run \`claude\`, then /logout and /login with the subscription's account.`);
+    }
+  };
+  let checked: Promise<void> | undefined;
+  return async (call) => {
+    await (checked ??= check());
+    return run(call);
+  };
+}
 
 /** What `claude -p --output-format json` prints. */
 type ClaudeResult = {
@@ -99,11 +139,11 @@ const usageOf = (model: string, { modelUsage = {} }: ClaudeResult): LlmUsage => 
   };
 };
 
-function parseResult({ code, stdout, stderr }: ClaudeAnswer): ClaudeResult {
+function parseResult({ code, stdout, stderr }: ClaudeAnswer, key: string): ClaudeResult {
   try {
     return JSON.parse(stdout) as ClaudeResult;
   } catch (cause) {
-    throw new LlmHalt(`Claude Code printed no result (exit code ${code}): ${(stderr || stdout).trim().slice(0, 500)}`, undefined, { cause });
+    throw new LlmHalt(`Claude Code printed no result on ${key} (exit code ${code}): ${(stderr || stdout).trim().slice(0, 500)}`, undefined, { cause });
   }
 }
 
@@ -117,7 +157,7 @@ export type ClaudeCodeOptions = { model: string; run?: ClaudeRunner; concurrency
  * API key. Only a Publication's own failures (a refusal, no valid answer) are told as such; anything else, such
  * as the subscription's limit, stops the stage, since the next calls would fail too.
  */
-export function claudeCodeModels({ model, run = spawnClaude(), concurrency = 4 }: ClaudeCodeOptions) {
+export function claudeCodeModels({ model, run = onSubscription(spawnClaude()), concurrency = 4 }: ClaudeCodeOptions) {
   // An alias may stand for any version, so nothing could tell whether the right model answered.
   if (!model.startsWith("claude-")) throw new Error(`"${model}" is not a model's full name: use one such as claude-code:claude-sonnet-5-6.`);
 
@@ -135,8 +175,10 @@ export function claudeCodeModels({ model, run = spawnClaude(), concurrency = 4 }
           ...["--system-prompt", task.system, "--json-schema", JSON.stringify(task.schema), "--output-format", "json"],
         ],
         input: prompt,
+      }).catch((error: unknown) => {
+        throw error instanceof ClaudeTimeout ? new LlmHalt(`${error.message} It was on ${key}.`, undefined, { cause: error }) : error;
       });
-      const result = parseResult(answer);
+      const result = parseResult(answer, key);
       const models = Object.keys(result.modelUsage ?? {});
       const other = models.find((used) => used !== model);
       if (other) {
@@ -145,6 +187,7 @@ export function claudeCodeModels({ model, run = spawnClaude(), concurrency = 4 }
           usageOf(other, result),
         );
       }
+      if (!result.is_error && models.length === 0) throw new LlmHalt(`Claude Code did not say which model answered on ${key}, so it may not be ${model}.`);
       const usage = usageOf(model, result);
       const reason = unanswerable(result);
       if (reason) throw new LlmUnusableAnswer(`${model} ${reason} on ${key}.`, usage);
