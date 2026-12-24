@@ -1,8 +1,82 @@
-import type { SecurityCell, SecurityLayerExport } from "@habitat/shared";
+import { bandCount, type ExportedIncident, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { latLngToCell } from "h3-js";
+import { type Neighborhood, neighborhoodKey } from "./neighborhoods.ts";
+
+export type BandedCell = Extract<SecurityCell, { status: "banded" }>;
+
+export const isBanded = (cell: SecurityCell): cell is BandedCell => cell.status === "banded";
 
 export const findCell = ({ cells }: SecurityLayerExport, h3: string): SecurityCell | undefined => cells.find((cell) => cell.h3 === h3);
 
 /** The Cell (Celda) at a [longitude, latitude], whatever the map draws there; none outside the urban area. */
 export const cellAt = (layer: SecurityLayerExport, [longitude, latitude]: [number, number]): SecurityCell | undefined =>
   findCell(layer, latLngToCell(latitude, longitude, layer.parameters.h3Resolution));
+
+export type Contribution = { incident: ExportedIncident; contribution: number };
+
+/** The Incidents that contribute the most to a Cell, from most to least. */
+export const topIncidentsOf = ({ topIncidents }: SecurityCell, incidents: ExportedIncident[]): Contribution[] =>
+  topIncidents.flatMap(({ id, contribution }) => {
+    const incident = incidents.find((other) => other.id === id);
+    return incident ? [{ incident, contribution }] : [];
+  });
+
+const conjunction = new Intl.ListFormat("es", { type: "conjunction" });
+
+/**
+ * How a Cell, which has no name of its own, is told apart: by the two neighborhoods that the Incidents that contribute
+ * the most name the most or, when they name none, by the place of the first of them. `null` without Incidents.
+ */
+export function cellNamer(incidents: ExportedIncident[], neighborhoods: Neighborhood[]): (cell: SecurityCell) => string | null {
+  const byId = new Map(incidents.map((incident) => [incident.id, incident]));
+  const nameOf = new Map(neighborhoods.map(({ key, name }) => [key, name]));
+  return ({ topIncidents }) => {
+    const top = topIncidents.flatMap(({ id }) => byId.get(id) ?? []);
+    // In the order of the contributions, which a stable sort keeps among those named as much.
+    const uses = new Map<string, number>();
+    for (const { neighborhood } of top) {
+      const name = nameOf.get(neighborhoodKey(neighborhood));
+      if (name) uses.set(name, (uses.get(name) ?? 0) + 1);
+    }
+    const names = [...uses].sort(([, a], [, b]) => b - a).map(([name]) => name);
+    const near = names.length > 0 ? conjunction.format(names.slice(0, 2)) : top.find(({ locationText }) => locationText)?.locationText;
+    return near ? `Cerca de ${near}` : null;
+  };
+}
+
+/** The lowest and the highest weighted sum (Suma ponderada) of the urban area; none when no Cell has one. */
+export function weightedSumRange({ cells }: SecurityLayerExport): [lowest: number, highest: number] | undefined {
+  const sums = cells.filter(isBanded).map(({ weightedSum }) => weightedSum);
+  return sums.length > 0 ? [Math.min(...sums), Math.max(...sums)] : undefined;
+}
+
+/** Where the Incidents of a Cell come from, and how much less the ones around it count. */
+export function neighborWeightText(ringWeights: number[]): string {
+  const [weight] = ringWeights;
+  if (weight === undefined) return "De este hexágono";
+  const percent = `el ${Math.round(weight * 100)} %`;
+  const worth = ringWeights.length > 1 ? "menos" : weight === 0.5 ? "la mitad" : weight === 1 ? "lo mismo" : percent;
+  return `De este hexágono y de los que lo rodean, que valen ${worth}`;
+}
+
+export type CellList = {
+  bands: { band: number; cells: BandedCell[] }[];
+  /** With insufficient data, but some Incident nearby. */
+  insufficient: SecurityCell[];
+  /** How many have insufficient data and no Incident nearby. */
+  withoutIncidents: number;
+  nonResidential: number;
+};
+
+/** The Cells for whoever cannot use the map: by Band, from the first to the last, each from the highest weighted sum to the lowest. */
+export function listCells({ cells, parameters }: SecurityLayerExport): CellList {
+  const banded = cells.filter(isBanded).sort((a, b) => b.weightedSum - a.weightedSum);
+  const insufficient = cells.filter(({ status }) => status === "insufficient_data");
+  const nearIncidents = insufficient.filter(({ incidentCount }) => incidentCount > 0).sort((a, b) => b.incidentCount - a.incidentCount);
+  return {
+    bands: Array.from({ length: bandCount(parameters.bandScale) }, (_, i) => ({ band: i + 1, cells: banded.filter(({ band }) => band === i + 1) })),
+    insufficient: nearIncidents,
+    withoutIncidents: insufficient.length - nearIncidents.length,
+    nonResidential: cells.filter(({ status }) => status === "non_residential").length,
+  };
+}

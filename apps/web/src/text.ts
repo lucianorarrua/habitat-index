@@ -8,14 +8,17 @@ export const formatNumber = (value: number): string => number.format(value);
 
 const decimal = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** "7,2": how weighted sums and surfaces are read. */
-export const formatDecimal = (value: number): string => decimal.format(value);
+/** A weighted sum, or what an Incident contributes to one: "7,2", and never a 0 for something that counts. */
+export const formatSum = (value: number): string => (value < 0.05 ? "menos de 0,1" : decimal.format(value));
 
 /** "7,2 a 50,1", or only one of them when both read the same. */
-export function rangeText(lowest: number, highest: number): string {
-  const [from, to] = [formatDecimal(lowest), formatDecimal(highest)];
+export function sumRangeText(lowest: number, highest: number): string {
+  const [from, to] = [formatSum(lowest), formatSum(highest)];
   return from === to ? from : `${from} a ${to}`;
 }
+
+/** "2,3 km²". */
+export const formatArea = (km2: number): string => `${decimal.format(km2)} km²`;
 
 /** How the interface counts Cells: "1 hexágono", "12 hexágonos". */
 export const countCells = (count: number): string => `${formatNumber(count)} ${count === 1 ? "hexágono" : "hexágonos"}`;

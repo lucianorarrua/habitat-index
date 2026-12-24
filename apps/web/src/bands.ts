@@ -1,14 +1,18 @@
+/** The two colours of text that go on the ones below. */
+const LIGHT = "#f8f9f7";
+const DARK = "#1d2623";
+
 /**
  * The colours of the ground (DESIGN.md, "La escala de Franjas"), from band 1 to the last. They live here and not
  * among the tokens of `styles.css` because MapLibre, which draws the Cells, cannot read those. They are data: never
  * use them for controls, notices or ornament.
  */
 const SCALE = [
-  { color: "#6a4775", text: "#f8f9f7" },
-  { color: "#7b6b97", text: "#f8f9f7" },
-  { color: "#9592b8", text: "#1d2623" },
-  { color: "#aeb1d0", text: "#1d2623" },
-  { color: "#cacfe0", text: "#1d2623" },
+  { color: "#6a4775", text: LIGHT },
+  { color: "#7b6b97", text: LIGHT },
+  { color: "#9592b8", text: DARK },
+  { color: "#aeb1d0", text: DARK },
+  { color: "#cacfe0", text: DARK },
 ] as const;
 
 /** With more, the colours cannot be told apart: the scale would have to be designed again. */
@@ -21,6 +25,9 @@ export const bandColor = (band: number, count: number): string => stepOf(band, c
 
 /** The colour that reads on a Band's own. */
 export const bandTextColor = (band: number, count: number): string => stepOf(band, count).text;
+
+/** Whether a Band's own colour asks for light text, and a light focus. */
+export const isDarkBand = (band: number, count: number): boolean => stepOf(band, count).text === LIGHT;
 
 /** What a Band means, as the interface always puts it: it describes Incidents and never judges a place. */
 export function bandPhrase(band: number, count: number): string {

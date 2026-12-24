@@ -1,8 +1,9 @@
-import { type ExportedIncident, isPrecise } from "@habitat/shared";
+import { type ExportedIncident, isPrecise, type SecurityCell } from "@habitat/shared";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
+import { CellList } from "./cell-list.tsx";
 import { CellPanel } from "./cell-panel.tsx";
-import { cellAt, findCell } from "./cells.ts";
+import { cellAt, cellNamer, findCell } from "./cells.ts";
 import { cellOutline } from "./chosen-on-map.ts";
 import { groupOf } from "./crime-groups.ts";
 import { FilterPanel } from "./filter-panel.tsx";
@@ -20,11 +21,19 @@ import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { BACK_LABEL, type Panel } from "./panels.ts";
 import { LAYER_LOAD_ERROR_MESSAGE, type LayerView, loadSecurityLayer } from "./security-layer.ts";
+import { Segments } from "./segments.tsx";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { useExport } from "./use-export.ts";
 import { ZonePanel } from "./zone-panel.tsx";
 import { findZone, zoneOutline } from "./zones.ts";
+
+/** What the list without the map shows (DESIGN.md, "Acceso sin mapa"). */
+const LIST_VIEWS = [
+  { value: "incidents", label: "Hechos" },
+  { value: "index", label: "Índice" },
+] as const;
+type ListView = (typeof LIST_VIEWS)[number]["value"];
 
 const NONE: ExportedIncident[] = [];
 
@@ -52,6 +61,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const [panel, setPanel] = useState<Panel>();
   // Each opening mounts a new card, which takes the focus; going to the next Incident of the place does not.
   const [opening, setOpening] = useState(0);
+  const [listView, setListView] = useState<ListView>("incidents");
   const [baseMap, setBaseMap] = useState<BaseMapState>("ok");
   const card = useRef<HTMLElement>(null);
   /** Where the focus goes when the card closes: what opened it, in order of preference. */
@@ -70,6 +80,8 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const filtered = useMemo(() => recent.filter((incident) => types.has(incident.crimeType)), [recent, types]);
   const withoutPlace = filtered.length - visible.length;
   const { neighborhoods, unnamed } = useMemo(() => groupByNeighborhood(load.status === "ready" ? load.data.incidents : NONE, filtered), [load, filtered]);
+
+  const nameOfCell = useMemo(() => cellNamer(load.status === "ready" ? load.data.incidents : NONE, neighborhoods), [load, neighborhoods]);
 
   /** The Cell whose panel is open, the one tapped to open a Zone, or the one the open Incident was reached from. */
   const chosenH3 = panel?.kind === "cell" || panel?.kind === "zone" ? panel.h3 : panel?.kind === "incident" && panel.from?.kind === "cell" ? panel.from.h3 : undefined;
@@ -177,6 +189,13 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const onFiltersClosed = () => {
     if (document.activeElement === document.body) focusOn(["[data-opens-filters]"]);
   };
+  const openListedCell = ({ h3 }: SecurityCell) => {
+    listDialog.current?.close();
+    // Its panel explains a colour: the map shows it again.
+    setShowsLayer(true);
+    returnTo.current = ["[data-opens-list]"];
+    open({ kind: "cell", h3 });
+  };
   const openList = () => listDialog.current?.showModal();
   const isReady = load.status === "ready";
   const generatedAt = isReady ? load.data.generatedAt : undefined;
@@ -205,6 +224,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
     <div className="flex h-dvh flex-col desktop:flex-row">
       <button
         type="button"
+        data-opens-list
         className="on-dark sr-only z-30 bg-shell px-4 font-semibold text-surface focus-visible:not-sr-only focus-visible:absolute focus-visible:top-2 focus-visible:left-2 focus-visible:h-11 focus-visible:rounded-control"
         onClick={openList}
       >
@@ -319,7 +339,10 @@ export function App({ urbanArea }: { urbanArea: string }) {
             key={opening}
             ref={card}
             cell={cell}
+            name={nameOfCell(cell)}
             layer={layer.data}
+            incidents={isReady ? load.data.incidents : undefined}
+            incidentsStatus={summary}
             returningTo={panel.returningTo}
             onSelect={(incident) => open({ kind: "incident", id: incident.id, from: panel })}
             onClose={closePanel}
@@ -336,8 +359,17 @@ export function App({ urbanArea }: { urbanArea: string }) {
       <Sheet ref={filterDialog} title="Capa y filtros" tone="shell" onClose={onFiltersClosed} footer={isReady && showsMarks ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
         {controls}
       </Sheet>
-      <Sheet ref={listDialog} title="Hechos" tone="surface" footer="Volver al mapa">
-        {isReady ? (
+      <Sheet ref={listDialog} title={listView === "index" ? "Índice de seguridad" : "Hechos"} tone="surface" footer="Volver al mapa">
+        <div className="mb-4">
+          <Segments legend="Qué muestra la lista" hidesLegend options={LIST_VIEWS} value={listView} onChange={setListView} tone="surface" />
+        </div>
+        {listView === "index" ? (
+          layer.status === "ready" && isReady ? (
+            <CellList layer={layer.data} nameOf={nameOfCell} onSelect={openListedCell} />
+          ) : (
+            <p>{layer.status === "loading" ? "Cargando el índice…" : layer.status === "failed" ? LAYER_LOAD_ERROR_MESSAGE : summary}</p>
+          )
+        ) : isReady ? (
           <IncidentList
             incidents={visible}
             withoutPlace={withoutPlace}
