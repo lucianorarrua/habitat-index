@@ -3,14 +3,26 @@ import type { BudgetName, CostBound, LlmUsage, SpendLedger, SpendStage } from ".
 /** The monthly ceiling on model spend, in USD: once reached, the LLM stages stop until next month. */
 export const MONTHLY_BUDGET_USD = 20;
 
-/** The historical backfill's one-off budget, in USD, apart from the monthly ceiling. */
-export const BACKFILL_BUDGET_USD = 50;
+/** The historical backfill's one-off budget, in USD, apart from the monthly ceiling: what it may spend unless told otherwise. */
+export const BACKFILL_BUDGET_USD = 10;
+/** The most that budget may ever be set to. */
+export const MAX_BACKFILL_BUDGET_USD = 50;
+
+/** The backfill's budget as the operator sets it, or the default when it is not set; anything unclear is refused. */
+export function backfillBudgetFrom(setting: string | undefined): number {
+  if (!setting) return BACKFILL_BUDGET_USD;
+  const usd = Number(setting);
+  if (!(usd > 0 && usd <= MAX_BACKFILL_BUDGET_USD)) {
+    throw new Error(`BACKFILL_BUDGET_USD="${setting}" must be a number of USD above 0 and up to ${MAX_BACKFILL_BUDGET_USD}.`);
+  }
+  return usd;
+}
 
 /**
  * What the backfill leaves unspent while it assesses, for the duplicate judge that runs last: without it,
- * every doubtful pair would end pending review, off the map.
+ * every doubtful pair would end pending review, off the map. A tenth of the budget, up to 3 USD.
  */
-export const BACKFILL_JUDGE_RESERVE_USD = 3;
+export const judgeReserve = (budgetUsd: number) => Math.min(3, budgetUsd / 10);
 
 /** What the LLM stages may spend, and where their spend is recorded. */
 export interface Budget {

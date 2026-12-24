@@ -51,8 +51,9 @@ export {
 export { assessHistory, type HistoryAssessment, type HistorySummary, summarizeHistory } from "./application/backfill.ts";
 export {
   BACKFILL_BUDGET_USD,
-  BACKFILL_JUDGE_RESERVE_USD,
   backfillBudget,
+  backfillBudgetFrom,
+  judgeReserve,
   MONTHLY_BUDGET_USD,
   monthlyBudget,
 } from "./application/budget.ts";

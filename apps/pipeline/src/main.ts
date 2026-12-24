@@ -4,7 +4,7 @@ import { PgBoss } from "pg-boss";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { BACKFILL_BUDGET_USD, drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
+import { backfillBudgetFrom, drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
@@ -25,6 +25,7 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root).");
 
 // Chosen from the environment here rather than in composition.ts, which receives them: see docs/adr/0005.
+const backfillBudgetUsd = backfillBudgetFrom(process.env.BACKFILL_BUDGET_USD);
 const { db, close } = connect(url);
 const llm = llmStagesFromEnv(process.env, stageRunner(), drizzleBatchJournal(db));
 const jobs = new PgBoss(url);
@@ -36,6 +37,7 @@ const pipeline = createPipeline(db, {
   jobs,
   llm,
   history: GRAN_SANTA_FE_HISTORY,
+  backfillBudgetUsd,
   // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
   geocoders: [
     georefGeocoder({ http, province: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
@@ -136,7 +138,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     }
     const { sources, total, spentUsd } = await pipeline.backfillSummary();
     console.table([...sources, total]);
-    console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${BACKFILL_BUDGET_USD} USD.`);
+    console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${backfillBudgetUsd} USD.`);
     if (action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
   },
   /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */

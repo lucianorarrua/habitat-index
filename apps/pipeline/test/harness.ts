@@ -24,12 +24,13 @@ export function usePipeline({
   geocoders = [fakeGeocoder().geocoder],
   now,
   history,
-}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date; history?: HistoryWindow } = {}) {
+  backfillBudgetUsd,
+}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date; history?: HistoryWindow; backfillBudgetUsd?: number } = {}) {
   const url = testDatabaseUrl();
   const { db, close } = connect(url);
   // No cron or maintenance timers: a test runs jobs explicitly with `drainJobs()`.
   const jobs = new PgBoss({ connectionString: url, schedule: false, supervise: false });
-  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history });
+  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history, backfillBudgetUsd });
 
   beforeAll(async () => {
     await jobs.start();

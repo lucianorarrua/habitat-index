@@ -1,6 +1,6 @@
 import { connect } from "@habitat/db";
 import { beforeEach, describe, expect, it } from "vitest";
-import { drizzleBatchJournal } from "../src/incidents/index.ts";
+import { backfillBudgetFrom, drizzleBatchJournal } from "../src/incidents/index.ts";
 import type { Source } from "../src/sources/index.ts";
 import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
@@ -23,6 +23,7 @@ const pipeline = usePipeline({
   llm: llm.stages,
   geocoders: [georef.geocoder],
   history,
+  backfillBudgetUsd: 50,
   now: () => new Date("2026-12-23T12:00:00Z"),
 });
 
@@ -89,7 +90,7 @@ describe("the historical backfill", () => {
     expect([await costOf("backfill"), await costOf("monthly")]).toEqual([40, 20]);
   });
 
-  it("never goes past 50 USD: it makes only the calls that fit, newest Publications first, and leaves the rest", async () => {
+  it("never goes past its budget (50 USD here): it makes only the calls that fit, newest Publications first, and leaves the rest", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
     llm.costEachCall(9);
     const oldest = await publish("a", "Un arrebato.", "2025-01-10T15:00:00.000Z");
@@ -169,5 +170,14 @@ describe("the historical backfill", () => {
       total: { source: "total", publications: 7, waiting: 1, discarded: 1, failed: 1, confirmed: 1, pending: 1, dismissed: 1 },
       spentUsd: expect.closeTo(0.011, 6),
     });
+  });
+});
+
+describe("the backfill's budget setting", () => {
+  it("is 10 USD unless set, and never more than 50", () => {
+    expect(backfillBudgetFrom(undefined)).toBe(10);
+    expect(backfillBudgetFrom("")).toBe(10);
+    expect(backfillBudgetFrom("15")).toBe(15);
+    for (const wrong of ["51", "0", "-5", "diez"]) expect(() => backfillBudgetFrom(wrong)).toThrow(/BACKFILL_BUDGET_USD/);
   });
 });

@@ -6,7 +6,6 @@ import {
   assessPending,
   assessPublications,
   BACKFILL_BUDGET_USD,
-  BACKFILL_JUDGE_RESERVE_USD,
   backfillBudget,
   deduplicateIncidents,
   drizzleAssessmentRepository,
@@ -19,6 +18,7 @@ import {
   type Geocoder,
   type HistoryWindow,
   listExtractedIncidents,
+  judgeReserve,
   type LlmStages,
   monthlyBudget,
   pendingIncidents,
@@ -75,10 +75,12 @@ export type PipelineOptions = {
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
   history?: HistoryWindow;
+  /** What the backfill may spend in all, over every run. */
+  backfillBudgetUsd?: number;
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = BACKFILL_BUDGET_USD }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
@@ -134,10 +136,10 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
      * reported, though the rounds go from the newest to the oldest.
      */
     async backfill(onRound?: (assessed: number) => void) {
-      const assess = assessPublications(assessments, backfillUpTo(BACKFILL_BUDGET_USD - BACKFILL_JUDGE_RESERVE_USD), llm);
+      const assess = assessPublications(assessments, backfillUpTo(backfillBudgetUsd - judgeReserve(backfillBudgetUsd)), llm);
       const assessment = await assessHistory(assessments, assess, requireHistory())(onRound);
       const geocoding = await geocodeAll();
-      const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(BACKFILL_BUDGET_USD));
+      const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(backfillBudgetUsd));
       return { ...assessment, geocoding, deduplication: await untilDone(judged) };
     },
     backfillSummary: () => summarizeHistory(assessments, spend, requireHistory())(),
