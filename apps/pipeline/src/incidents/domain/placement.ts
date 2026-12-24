@@ -200,10 +200,10 @@ const isPlacedAt = (precision: LocationPrecision, a: DedupIncident, b: DedupInci
 export const sharesNamedArea = (a: DedupIncident, b: DedupIncident) => isPlacedAt("neighborhood", a, b) && namePlaceInCommon(a, b);
 
 /**
- * How far apart two placed Incidents are, or `null` when that says nothing: one placed only on its street may
+ * How far apart two Incidents are, or `null` when either has no place (no distance is given) or when that says nothing: one placed only on its street may
  * have been put anywhere along it, or on a namesake, and so may a neighborhood (see `sharesNamedArea`).
  */
-export const knownDistance = (a: DedupIncident, b: DedupIncident, distanceMeters: number): number | null =>
+export const knownDistance = (a: DedupIncident, b: DedupIncident, distanceMeters: number | null): number | null =>
   isPlacedAt("street", a, b) || sharesNamedArea(a, b) ? null : distanceMeters;
 
 /** Whether lying close together backs a doubt about two placed Incidents, so that it leaves both pending. */
@@ -251,6 +251,30 @@ export const mayAskAnyJudge = (a: DedupIncident, b: DedupIncident, distanceMeter
  */
 export const mayAskAnyJudgeUnlocated = (incoming: DedupIncident, candidate: DedupIncident): boolean =>
   candidate.location === null && incoming.crimeType === candidate.crimeType && mayShareLocality([], incoming, candidate);
+
+/**
+ * How many more Incidents one is compared with, whatever their dates, when either date is unknown: any crime of the past may be
+ * the one a note recalls, so with no cap the model calls would grow with the history.
+ */
+export const RECALL_CANDIDATES = 3;
+
+/**
+ * How long before the note that recalls it a crime of unknown date happened, at least. The extractor gives an approximate
+ * date, not an unknown one, to a crime of the last month or so, so one known to have happened within these days is another
+ * crime: "it was robbed again this week, as it was years ago".
+ */
+export const UNDATED_PAST_DAYS = 30;
+
+/**
+ * Whether two Incidents of the same type, at least one with an unknown date, may be one crime by where they
+ * happened, whatever their dates: within `DEDUP_RADIUS_METERS` or, when no distance is known (see `knownDistance`; `null`
+ * when either has no place), if their towns do not differ and both notes name a place in common.
+ */
+export function mayRecall(cities: City[], a: DedupIncident, b: DedupIncident, distanceMeters: number | null): boolean {
+  if (a.crimeType !== b.crimeType || !(hasUnknownDate(a) || hasUnknownDate(b))) return false;
+  if (distanceMeters !== null && distanceMeters <= DEDUP_RADIUS_METERS) return true;
+  return knownDistance(a, b, distanceMeters) === null && mayShareLocality(cities, a, b) && namePlaceInCommon(a, b);
+}
 
 /** Two candidates placed precisely, close together, on the same exact day need no model to be merged. */
 export function isSureDuplicate(a: Dated, b: Dated, distanceMeters: number): boolean {
@@ -303,7 +327,7 @@ const mergedVehicle = (crimeType: CrimeType, target: DedupIncident, incoming: De
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the place a
  * reviewer gave, even over a more precise one, or else the more precise place (its own when they tie), with the other's locality when its own report names none, an exact date over an approximate one, any date over
- * an unknown one, and the more severe crime type with the title that tells it, unless that type is only a guess
+ * an unknown one (the earlier note's day when both are unknown), and the more severe crime type with the title that tells it, unless that type is only a guess
  * (a death whose cause is not confirmed yet). When the type it ends with is a vehicle theft it also takes the
  * vehicle that either tells; any other type has none. A pending Incident is recalculated from the new report,
  * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for that
@@ -317,7 +341,9 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const datedByIncoming = hasUnknownDate(target)
     ? !hasUnknownDate(incoming)
     : target.occurredOnApproximate && !incoming.occurredOnApproximate && !hasUnknownDate(incoming);
-  const date = datedByIncoming ? incoming : target;
+  // Of two notes that recall it, the earlier one says more: the crime happened before both.
+  const recalledEarlier = hasUnknownDate(target) && hasUnknownDate(incoming) && incoming.occurredOn < target.occurredOn;
+  const date = datedByIncoming || recalledEarlier ? incoming : target;
   const severity = ({ crimeType }: DedupIncident) => CRIME_TYPES[crimeType].severity ?? 0;
   const tellsType = incoming.status !== "dismissed" && incoming.reviewReason !== "unconfirmed_cause";
   const crime = tellsType && severity(incoming) > severity(target) ? incoming : target;

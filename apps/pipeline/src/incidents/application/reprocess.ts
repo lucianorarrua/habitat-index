@@ -1,6 +1,6 @@
 import type { LocationPrecision } from "../domain/extraction.ts";
 import type { City } from "../domain/locality.ts";
-import { CONFIRMED, type DedupIncident, type GeocodedPlace, type PlaceQuery, placementOf, REVIEWER_GEOCODER } from "../domain/placement.ts";
+import { CONFIRMED, type DedupIncident, type GeocodedPlace, hasUnknownDate, type PlaceQuery, placementOf, REVIEWER_GEOCODER } from "../domain/placement.ts";
 import { precisionRank } from "@habitat/shared";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type ReprocessedIncident, type ReprocessRepository } from "../domain/ports.ts";
 import type { Budget } from "./budget.ts";
@@ -163,8 +163,8 @@ export const reprocessIncidents =
           onMerge: (kept, gone) => {
             merged.push({ kept: summaryOf(kept), absorbed: summaryOf(gone) });
             absorbed.add(gone.id);
-            // It now tells what a confirmed one told, so no doubt may take it off the map.
-            if (!doubted.has(gone.id)) doubted.delete(kept.id);
+            // It now tells what a confirmed one told, so no doubt may take it off the map. One with an unknown date was not on it.
+            if (!doubted.has(gone.id) && !hasUnknownDate(gone)) doubted.delete(kept.id);
           },
         });
         while ((await deduplicate()).compared > 0);

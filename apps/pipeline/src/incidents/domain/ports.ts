@@ -81,6 +81,13 @@ export interface PlacementRepository {
    * `incident`, the closest in date first, leaving out those that share a Publication with it. It is for an `incident` with no place, so no distance is known.
    */
   locatedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<DedupIncident[]>;
+  /**
+   * Already compared Incidents of the same type that are not dismissed and may be the same crime as `incident` by date
+   * alone when either date is unknown: one with an unknown date happened at least `undatedPastDays` before the day it
+   * carries, its Publication's. Two unknown dates may always be the same. Nearest first, those with no known distance (either has no place) last, then the closest in date. It leaves out
+   * those with an unknown date and an open doubt about duplicates, and those that share a Publication with it.
+   */
+  recallCandidates(incident: DedupIncident, undatedPastDays: number): Promise<{ incident: DedupIncident; distanceMeters: number | null }[]>;
   /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
   markDeduplicated(id: string): Promise<void>;
 }

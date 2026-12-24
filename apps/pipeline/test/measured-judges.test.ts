@@ -51,6 +51,7 @@ describe("a judge that was not measured", () => {
     ["one on the map and one with no place", { locationText: "centro" }, { locationText: "sin lugar" }],
     ["one with no place, in another part of the same city", { locationText: "sin lugar", localityHint: "Colastiné", neighborhood: null }, { locationText: "centro" }],
     ["one only on its street, in another part of the same city", { locationText: "calle", localityHint: "Colastiné" }, { locationText: "centro" }],
+    ["one of unknown date and one that happened years before", { locationText: "cerca", occurredOn: "2024-03-05", daysBeforePublication: null }, { locationText: "cerca", undatedPast: true, daysBeforePublication: null }],
   ])("is not asked about %s, neither at first nor when reprocessing", async (_, one, other) => {
     expect(await settleInOrder(one, other)).toHaveLength(2);
     expect((await pipeline.reprocessIncidents()).merged).toEqual([]);
