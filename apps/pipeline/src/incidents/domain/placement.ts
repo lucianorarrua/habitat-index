@@ -95,6 +95,9 @@ export const CONFIRMED: Standing = { status: "confirmed", reviewReason: null, di
 const doubtsDuplicate = (incident: Pick<DedupIncident, "reviewReason" | "possibleDuplicateOf">) =>
   incident.reviewReason === "possible_duplicate" || incident.possibleDuplicateOf !== null;
 
+/** Whether its date is only a placeholder, the day of the Publication that recalls it. */
+export const hasUnknownDate = (incident: Pick<DedupIncident, "reviewReason">) => incident.reviewReason === "unknown_date";
+
 type Dated = Pick<DedupIncident, "occurredOn" | "occurredOnApproximate" | "geocodedPrecision">;
 
 /** Compares place names ignoring case and accents: "Santo Tomé" and "SANTO TOME" are the same town. */
@@ -159,7 +162,8 @@ export type Merged = Standing & {
 
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place,
- * with the other's locality when its own report names none, and an exact date over an approximate one. A
+ * with the other's locality when its own report names none, an exact date over an approximate one, and any date
+ * over an unknown one. A
  * vehicle theft also takes the vehicle that either tells; any other type has none. A pending Incident is
  * recalculated from the new report, which confirms or dismisses it. A confirmation leaves it pending
  * while it still has no place, now for that alone; a dismissal needs no place. A doubt about duplicates
@@ -168,7 +172,10 @@ export type Merged = Standing & {
 export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
   const place = morePrecise ? incoming : target;
-  const date = target.occurredOnApproximate && !incoming.occurredOnApproximate ? incoming : target;
+  const datedByIncoming = hasUnknownDate(target)
+    ? !hasUnknownDate(incoming)
+    : target.occurredOnApproximate && !incoming.occurredOnApproximate && !hasUnknownDate(incoming);
+  const date = datedByIncoming ? incoming : target;
   let standing: Standing = { status: target.status, reviewReason: target.reviewReason, dismissalReason: target.dismissalReason };
   // A report pending only on its own place still confirms the crime it tells.
   const confirms = incoming.status === "confirmed" || (incoming.status === "pending_review" && incoming.reviewReason === "unresolved_location");

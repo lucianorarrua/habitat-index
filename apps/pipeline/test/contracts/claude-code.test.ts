@@ -67,7 +67,7 @@ describe("Claude Code adapter contract", () => {
     expect(answers).toEqual([{ reportsIncident: true }]);
     // As recorded: 2 input tokens and 2245 written to the prompt cache.
     expect(usage).toEqual([{ model: MODEL, inputTokens: 2247, outputTokens: 80, costUsd: 0 }]);
-    expect(classifier.name).toBe("claude-code/claude-sonnet-5-6@extract-v2");
+    expect(classifier.name).toBe("claude-code/claude-sonnet-5-6@extract-v3");
     expect(classifier.maxCostUsd(note(1))).toBe(0);
   });
 
@@ -84,7 +84,7 @@ describe("Claude Code adapter contract", () => {
 
     const { answers, usage } = await judge.judge([{ a: robbery("a", "Arrebato a una mujer"), b: robbery("b", "Le robaron la cartera"), distanceMeters: 612.4 }]);
 
-    expect(judge.name).toBe("claude-code/claude-sonnet-5-6@dedup-v2");
+    expect(judge.name).toBe("claude-code/claude-sonnet-5-6@dedup-v3");
     expect(answers).toEqual([{ verdict: "same" }]);
     expect(usage).toEqual([{ model: MODEL, inputTokens: 2247, outputTokens: 80, costUsd: 0 }]);
     const [{ args, input }] = claude.calls as [{ args: string[]; input: string }];
@@ -298,7 +298,7 @@ describe("where claude-code may run", () => {
   it("in assess and in the backfill, with no API key set", () => {
     const env = { LLM_CLASSIFIER: spec, LLM_EXTRACTOR: spec, LLM_DEDUPLICATOR: spec };
     for (const runner of ["command", "backfill"] as const) {
-      expect(llmStagesFromEnv(env, runner).extractor.name).toBe("claude-code/claude-sonnet-5-6@extract-v2");
+      expect(llmStagesFromEnv(env, runner).extractor.name).toBe("claude-code/claude-sonnet-5-6@extract-v3");
     }
   });
 });

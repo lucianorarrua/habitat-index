@@ -260,6 +260,41 @@ describe("deduplication", () => {
   });
 });
 
+describe("an Incident whose date is unknown", () => {
+  const OLD = { crimeType: "robo", title: "Un robo pasado", locationText: "Moreno 3600", daysBeforePublication: null, undatedPast: true };
+
+  beforeEach(() => {
+    llm.script("recuerdan", { incidents: [OLD] });
+    llm.script("asaltaron", { incidents: [{ crimeType: "robo", title: "Un robo", locationText: "Moreno 3600", daysBeforePublication: 1, dateApproximate: true }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+  });
+
+  it.each([
+    ["first", ["Recuerdan un robo.", "Asaltaron a una mujer."]],
+    ["last", ["Asaltaron a una mujer.", "Recuerdan un robo."]],
+  ])("takes the date of the Publication that tells it, when it comes %s", async (_, [first, second]) => {
+    llm.judgeSays("same");
+
+    const incidents = await settle([await publish("una", first!), await publish("otra", second!)]);
+
+    expect(incidents).toMatchObject([{ status: "confirmed", reviewReason: null, occurredOn: "2026-11-30" }]);
+    expect(incidents[0]!.publicationUrls).toHaveLength(2);
+  });
+
+  it.each(["first", "last"])("never takes a confirmed Incident off the map over a doubt, when it comes %s", async (order) => {
+    llm.judgeSays("unsure");
+    const notes = ["Recuerdan un robo.", "Asaltaron a una mujer."];
+    if (order === "last") notes.reverse();
+
+    const incidents = await settle([await publish("una", notes[0]!), await publish("otra", notes[1]!)]);
+
+    expect(Object.fromEntries(incidents.map((i) => [i.title, [i.status, i.reviewReason, i.possibleDuplicateOf]]))).toEqual({
+      "Un robo pasado": ["pending_review", "unknown_date", null],
+      "Un robo": ["confirmed", null, null],
+    });
+  });
+});
+
 describe("a follow-up settles a pending Incident", () => {
   beforeEach(() => {
     llm.script("hallaron muerto", { incidents: [{ crimeType: "homicidio", unconfirmedCause: true, locationText: "Ayacucho 227" }] });

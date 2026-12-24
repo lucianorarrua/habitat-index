@@ -1,0 +1,2 @@
+ALTER TABLE "incident" DROP CONSTRAINT "incident_review_reason_check";--> statement-breakpoint
+ALTER TABLE "incident" ADD CONSTRAINT "incident_review_reason_check" CHECK ("incident"."review_reason" IN ('other_type', 'unconfirmed_cause', 'possible_duplicate', 'unresolved_location', 'unknown_date'));

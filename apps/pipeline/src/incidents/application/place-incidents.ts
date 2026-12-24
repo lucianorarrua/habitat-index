@@ -3,6 +3,7 @@ import {
   DEDUP_WINDOW_DAYS,
   type DedupIncident,
   type GeocodedPlace,
+  hasUnknownDate,
   isSureDuplicate,
   mayFollowUp,
   mayShareLocality,
@@ -83,7 +84,8 @@ export type DeduplicationSummary = { compared: number; merged: number; possibleD
  * `DEDUP_WINDOW_DAYS`. A candidate surely the same is merged at once; for the doubtful ones a model
  * decides. When it is not sure either (or the model budget is spent), nothing is merged: both
  * Incidents stay apart, pending review as possible duplicates. A merged Incident accumulates the
- * Publications of the later one, and a pending one is recalculated from it (see `merge`).
+ * Publications of the later one, and a pending one is recalculated from it (see `merge`). An Incident whose
+ * date is unknown is compared by the day of its Publication, and only a "same" has any effect.
  *
  * When no placed Incident matches, the report may still follow up one left pending with no place: those
  * of the same type within `DEDUP_WINDOW_DAYS`, in the same town when both name one, and with no open doubt
@@ -120,7 +122,8 @@ export const deduplicateIncidents =
           target = candidate;
           break;
         }
-        if (verdict === "unsure") doubtful ??= candidate;
+        // An unknown date brings them together by chance: a doubt then takes neither off the map.
+        if (verdict === "unsure" && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubtful ??= candidate;
       }
       if (!target && !doubtful && incoming.dismissalReason !== "outside_urban_area") {
         const unlocated = (await repo.unlocatedCandidates(incoming, DEDUP_WINDOW_DAYS))

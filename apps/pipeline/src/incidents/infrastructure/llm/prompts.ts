@@ -1,12 +1,12 @@
 import { CRIME_TYPE_CODES, CRIME_TYPES } from "@habitat/shared";
 import { DISCARD_REASONS, LOCATION_PRECISIONS, type PublicationText, VEHICLES } from "../../domain/extraction.ts";
-import type { DedupIncident, DuplicateQuestion } from "../../domain/placement.ts";
+import { type DedupIncident, type DuplicateQuestion, hasUnknownDate } from "../../domain/placement.ts";
 
 /**
  * Version of the prompts and schemas below, recorded in each Incident's provenance. Bump it whenever
  * their wording or shape changes, so Incidents can be reprocessed selectively.
  */
-export const PROMPT_VERSION = "extract-v2";
+export const PROMPT_VERSION = "extract-v3";
 
 const TAXONOMY = CRIME_TYPE_CODES.map((code) => `- ${code}: ${CRIME_TYPES[code].label}`).join("\n");
 
@@ -64,6 +64,7 @@ List every Incident the news item reports. One item can report several (for exam
 For each Incident:
 - crimeType: the taxonomy code. A person wounded by a bullet is always herido_arma_fuego, even in a robbery. A drug sale point revealed by a raid or a demolition is venta_estupefacientes. Use otro only when nothing fits.
 - Dates: give occurredOn (YYYY-MM-DD) only when the text states the date or a weekday you can resolve against the publication date; otherwise give daysBeforePublication for relative dates ("hoy" 0, "anoche" or "ayer" 1, "el sábado" counted back from the publication date). Leave both null when there is no date. Set dateApproximate when the date is vague ("el fin de semana", "días atrás").
+- undatedPast: the item recalls the crime as something from the past and gives no day for it: background to other news ("los dos homicidios registrados tiempo atrás"), or the old case that a trial, a sentence or an anniversary is about, even if the text gives the year. Leave both dates null then; never use the date of the trial or of the publication. False when the item gives the day, and false for a recent crime it reports as news, or whose arrests or raids it reports, without saying the day.
 - locationText: the place as the text words it (street and number, intersection, street, neighborhood or landmark). localityHint: the town (Santa Fe, Santo Tomé, Recreo...). neighborhood: the barrio, when named.
 - locationPrecision: address (street and number), intersection, street, neighborhood (a barrio or a landmark with no street) or none.
 - title: a short neutral title in Spanish, with no names, nicknames or ages of the people involved.
@@ -107,6 +108,7 @@ export const EXTRACTOR_SCHEMA = object({
       occurredOn: nullable({ type: "string", format: "date" }),
       daysBeforePublication: nullable({ type: "integer" }),
       dateApproximate: { type: "boolean" },
+      undatedPast: { type: "boolean" },
       locationText: nullable({ type: "string" }),
       localityHint: nullable({ type: "string" }),
       neighborhood: nullable({ type: "string" }),
@@ -123,7 +125,7 @@ export const EXTRACTOR_SCHEMA = object({
 });
 
 /** Version of the duplicate judge's prompt and schema, recorded in the judge's name. */
-export const JUDGE_PROMPT_VERSION = "dedup-v2";
+export const JUDGE_PROMPT_VERSION = "dedup-v3";
 
 export const JUDGE_SYSTEM = `${CONTEXT}
 
@@ -139,7 +141,9 @@ const describe = (label: string, incident: DedupIncident) =>
     `${label}:`,
     `- Title: ${incident.title ?? "(none)"}`,
     `- Crime type: ${incident.crimeType}`,
-    `- Date: ${incident.occurredOn}${incident.occurredOnApproximate ? " (approximate)" : ""}`,
+    hasUnknownDate(incident)
+      ? `- Date: unknown; a note of ${incident.occurredOn} recalls it as past`
+      : `- Date: ${incident.occurredOn}${incident.occurredOnApproximate ? " (approximate)" : ""}`,
     `- Place: ${incident.locationText ?? "(not given)"}; neighborhood: ${incident.neighborhood ?? "(not given)"}; town: ${incident.localityHint ?? "(not given)"}`,
   ].join("\n");
 

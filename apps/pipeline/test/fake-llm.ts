@@ -31,6 +31,7 @@ export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
     occurredOn: null,
     daysBeforePublication: 0,
     dateApproximate: false,
+    undatedPast: false,
     locationText: "Bv. Gálvez y Rivadavia",
     localityHint: "Santa Fe",
     neighborhood: "Candioti",

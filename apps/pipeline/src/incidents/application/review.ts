@@ -1,6 +1,6 @@
 import type { Point } from "@habitat/shared";
 import type { LocationPrecision } from "../domain/extraction.ts";
-import { CONFIRMED, merge, placementOf } from "../domain/placement.ts";
+import { CONFIRMED, hasUnknownDate, merge, placementOf } from "../domain/placement.ts";
 import type { PlacementRepository, ReviewRepository } from "../domain/ports.ts";
 
 /** What a reviewer decides about a pending Incident. */
@@ -20,6 +20,9 @@ export class IncidentNotFound extends Error {}
 /** A confirmed Incident needs a place: with none, it would reach neither the map nor the pending list. */
 export class IncidentWithoutLocation extends Error {}
 
+/** A confirmed Incident needs its date: the one stored while it is unknown is only the Publication's day. */
+export class IncidentWithoutDate extends Error {}
+
 /** What the provenance names as the geocoder of an Incident a reviewer placed by hand. */
 export const REVIEWER_GEOCODER = "reviewer";
 
@@ -34,7 +37,8 @@ export const pendingIncidents = (repo: ReviewRepository) => () => repo.pending()
  * real, so a partner pending for the duplicate doubt alone stays so, now for a reviewer to look at on its
  * own. Merging settles the doubt the other way: the absorbing Incident is confirmed unless it was
  * dismissed, and the partner of the absorbed one, when it is not the absorbing one, is left as dismissing
- * would leave it. An Incident with no place is never confirmed: confirming one is refused (place it with
+ * would leave it. One whose date is unknown is never confirmed either, not even by merging another such one
+ * into it. An Incident with no place is never confirmed: confirming one is refused (place it with
  * `locate` or `dismiss` it), and a merge that leaves it with no place leaves it pending on its location.
  */
 export const resolveIncident =
@@ -55,6 +59,12 @@ export const resolveIncident =
               "Place it with: resolve <id> locate <longitude> <latitude> [precision], or rule it out with: resolve <id> dismiss",
           );
         }
+        if (hasUnknownDate(incident)) {
+          throw new IncidentWithoutDate(
+            `Incident ${id} has no known date, so confirming it would put it on the map on the day of its Publication. ` +
+              "Merge it into the Incident it recalls with: resolve <id> merge <into-id>, or rule it out with: resolve <id> dismiss",
+          );
+        }
         const partner = await pairedWith();
         await repo.settle(id, CONFIRMED);
         if (partner?.status === "pending_review" && partner.reviewReason === "possible_duplicate") await repo.settle(partner.id, CONFIRMED);
@@ -73,7 +83,7 @@ export const resolveIncident =
         const partner = await pairedWith();
         const merged = merge(target, incident);
         const settled =
-          merged.status === "dismissed"
+          merged.status === "dismissed" || (hasUnknownDate(target) && hasUnknownDate(incident))
             ? merged
             : merged.location
               ? { ...merged, ...CONFIRMED }

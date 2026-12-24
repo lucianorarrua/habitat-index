@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { IncidentNotFound, IncidentWithoutLocation } from "../src/incidents/index.ts";
+import { IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -41,6 +41,23 @@ describe("review the pending Incidents by hand", () => {
     await settle([await publish("estafa", "Una estafa."), await publish("arrebato-ok", "Un arrebato.")]);
 
     expect((await pipeline.pendingIncidents()).map((i) => [i.title, i.reviewReason])).toEqual([["Estafa", "other_type"]]);
+  });
+
+  it("an Incident whose date is unknown is never confirmed with the Publication's day; it can be merged into a dated one", async () => {
+    const past = { crimeType: "robo", locationText: "Moreno 3600", daysBeforePublication: null, undatedPast: true };
+    llm.script("recuerdan", { incidents: [{ ...past, title: "Pasado" }] });
+    llm.script("también", { incidents: [{ ...past, title: "Otro pasado" }] });
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "Arrebato", locationText: "Moreno 3600" }] });
+    llm.judgeSays("different");
+    const incidents = await settle([await publish("a", "Recuerdan un robo."), await publish("b", "También uno."), await publish("c", "Un arrebato.")]);
+    const id = (title: string) => incidents.find((i) => i.title === title)!.id;
+
+    await expect(pipeline.resolveIncident(id("Pasado"), { action: "confirm" })).rejects.toThrow(IncidentWithoutDate);
+    await pipeline.resolveIncident(id("Otro pasado"), { action: "merge", into: id("Pasado") });
+    expect(await standing()).toMatchObject({ Pasado: ["pending_review", "unknown_date", 2] });
+
+    await pipeline.resolveIncident(id("Pasado"), { action: "merge", into: id("Arrebato") });
+    expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 3] });
   });
 
   it("confirming one of two possible duplicates says they are distinct: both are confirmed", async () => {

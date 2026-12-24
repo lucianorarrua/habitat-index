@@ -1,10 +1,10 @@
-import { IncidentNotFound, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch } from "./incidents/index.ts";
+import { IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch } from "./incidents/index.ts";
 
 /** A command line the CLI cannot run as written: an unknown command or wrong arguments. */
 export class UsageError extends Error {}
 
 /** The errors an operator causes and can fix from their message alone, so no stack trace helps them. */
-const EXPECTED = [UsageError, IncidentNotFound, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch];
+const EXPECTED = [UsageError, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, LlmHalt, UnconfirmedBatch];
 
 /**
  * The message to print, alone, for an error the operator caused (see `EXPECTED`), or `undefined` for any

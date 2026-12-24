@@ -66,7 +66,7 @@ export const incidents = pgTable(
     vehicle: text("vehicle"),
     /** confirmed, pending_review or dismissed. */
     status: text("status").notNull().default("confirmed"),
-    /** Why it is pending review: other_type, unconfirmed_cause, possible_duplicate or unresolved_location. */
+    /** Why it is pending review: other_type, unconfirmed_cause, possible_duplicate, unresolved_location or unknown_date. */
     reviewReason: text("review_reason"),
     /** Why it was dismissed: outside_urban_area or ruled_out. */
     dismissalReason: text("dismissal_reason"),
@@ -101,7 +101,7 @@ export const incidents = pgTable(
     check("incident_vehicle_check", sql`${t.vehicle} IN ('car', 'motorcycle')`),
     check(
       "incident_review_reason_check",
-      sql`${t.reviewReason} IN ('other_type', 'unconfirmed_cause', 'possible_duplicate', 'unresolved_location')`,
+      sql`${t.reviewReason} IN ('other_type', 'unconfirmed_cause', 'possible_duplicate', 'unresolved_location', 'unknown_date')`,
     ),
     check("incident_dismissal_reason_check", sql`${t.dismissalReason} IN ('outside_urban_area', 'ruled_out')`),
     check(
