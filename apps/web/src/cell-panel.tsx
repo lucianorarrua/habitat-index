@@ -8,7 +8,7 @@ import { Figure, WeightedSum } from "./figure.tsx";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
-import { countIncidents, dateText, formatNumber, formatSum, placeText } from "./text.ts";
+import { countIncidents, dateText, formatNumber, formatSum, missingIncidentsText, placeText } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 
 type Props = {
@@ -37,20 +37,25 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
   const bands = bandCount(parameters.bandScale);
   const { band } = cell;
 
-  const rows = !incidents ? (
+  const found = incidents && topIncidentsOf(cell, incidents);
+  const missing = found ? cell.topIncidents.length - found.length : 0;
+  const rows = !found ? (
     <p>{incidentsStatus}</p>
   ) : (
-    <ul ref={list}>
-      {topIncidentsOf(cell, incidents).map(({ incident, contribution }) => (
-        <IncidentRow
-          key={incident.id}
-          incident={incident}
-          facts={[dateText(incident), placeText(incident)]}
-          contribution={isBanded(cell) ? formatSum(contribution) : undefined}
-          onOpen={() => onSelect(incident)}
-        />
-      ))}
-    </ul>
+    <>
+      <ul ref={list}>
+        {found.map(({ incident, contribution }) => (
+          <IncidentRow
+            key={incident.id}
+            incident={incident}
+            facts={[dateText(incident), placeText(incident)]}
+            contribution={isBanded(cell) ? formatSum(contribution) : undefined}
+            onOpen={() => onSelect(incident)}
+          />
+        ))}
+      </ul>
+      {missing > 0 && <p className="border-t border-joint pt-3 text-ink-soft tabular-nums">{missingIncidentsText(missing)}</p>}
+    </>
   );
 
   return (

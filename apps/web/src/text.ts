@@ -26,6 +26,12 @@ export const countCells = (count: number): string => `${formatNumber(count)} ${c
 /** "1 hecho", "1.500 hechos". */
 export const countIncidents = (count: number): string => `${formatNumber(count)} ${count === 1 ? "hecho" : "hechos"}`;
 
+/** Says how many of the Incidents that a Cell lists are not in the Incidents export, which may be from another date. */
+export const missingIncidentsText = (count: number): string =>
+  count === 1
+    ? "Falta 1 en la lista: el índice lo cuenta, pero no está en los datos actuales de hechos."
+    : `Faltan ${formatNumber(count)} en la lista: el índice los cuenta, pero no están en los datos actuales de hechos.`;
+
 /** Says how many Incidents that pass the filters have no mark, and are not in the list either; empty when there are none. */
 export function withoutPlaceText(count: number, missingFrom: string): string {
   if (count === 0) return "";

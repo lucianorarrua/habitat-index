@@ -284,7 +284,7 @@ Con otra cantidad de Franjas, las frases de los extremos no cambian; las demás 
 - **Título:** la frase de la Franja.
 - **«Suma ponderada»**, con su aclaración y el rango del núcleo.
 - **«Hechos que cuentan»**, con la cantidad y «De este hexágono y de los que lo rodean, que valen la mitad». El peso sale de la Capa exportada; si no es un solo anillo, dice «que valen menos».
-- **«Los 5 que más aportan»**, de mayor a menor: baldosa, título, fecha, lugar y su aporte a la suma. Si hay 5 o menos, «Cuánto aporta cada uno».
+- **«Los 5 que más aportan»**, de mayor a menor: baldosa, título, fecha, lugar y su aporte a la suma. Si hay 5 o menos, «Cuánto aporta cada uno». Si alguno no está en la exportación de Hechos, el título no cambia y al pie se dice: «Falta 1 en la lista: el índice lo cuenta, pero no está en los datos actuales de hechos.»
 - Al final, «Cómo se calcula el índice».
 
 Cada Hecho abre su detalle, que arriba suma **«Volver al hexágono»**; la Celda sigue marcada en el mapa. Los filtros no cambian este panel. Un Hecho sin marcador se abre igual, y su detalle dice «Ubicación aproximada: no tiene marcador en el mapa» o «Los filtros lo dejan afuera del mapa».
