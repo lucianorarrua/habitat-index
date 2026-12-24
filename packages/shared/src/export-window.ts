@@ -37,3 +37,6 @@ export function ageInMonths(occurredOn: string, generatedAt: string): number {
   const to = Date.parse(monthsBefore(today, whole + 1));
   return whole + (from - Date.parse(occurredOn)) / (from - to);
 }
+
+/** How much an Incident of that age still counts (Peso por antigüedad), before any cutoff: 1 today, and half after every half-life. */
+export const weightAtAge = (months: number, halfLifeMonths: number): number => 2 ** (-months / halfLifeMonths);

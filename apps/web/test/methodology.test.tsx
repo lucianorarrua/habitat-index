@@ -24,7 +24,7 @@ const layer = (changes: Partial<SecurityIndexParameters> = {}): SecurityLayerExp
   urbanArea: "gran-santa-fe",
   generatedAt: "2026-12-24T16:18:24.347Z",
   parameters: { ...parameters, ...changes },
-  sources: [{ name: "INDEC, Censo 2022", attribution: "INDEC / Rodriguez & de Grande (CONICET) / Nissim Lebovits", version: "1.3.1" }],
+  sources: [{ id: "census", name: "INDEC, Censo 2022", attribution: "INDEC / Rodriguez & de Grande (CONICET) / Nissim Lebovits", version: "1.3.1" }],
   cells: [banded(FIRST, 1, 50.14), banded(SECOND, 5, 7.21)],
   zones: [
     { band: 1, cells: [FIRST], outline: [] },

@@ -1,4 +1,5 @@
 import { type Db, schema, sql } from "@habitat/db";
+import { CENSUS_SOURCE } from "@habitat/shared";
 import { cellToBoundary } from "h3-js";
 import type { AreaPolygon } from "../domain/grid.ts";
 import type { LayerAreaRepository } from "../domain/ports.ts";
@@ -38,7 +39,7 @@ export function drizzleLayerAreaRepository(db: Db): LayerAreaRepository {
           WHERE tract.urban_area_slug = ${slug} AND ST_Intersects(tract.boundary, cell.inside)
         ) lived
         WHERE ST_Area(cell.inside::geography) > 0`);
-      return { source, dwellingsPerKm2: new Map(rows.map(({ h3, density }) => [h3, density])) };
+      return { source: { id: CENSUS_SOURCE.id, ...source }, dwellingsPerKm2: new Map(rows.map(({ h3, density }) => [h3, density])) };
     },
   };
 }

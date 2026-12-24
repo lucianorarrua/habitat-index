@@ -7,18 +7,24 @@ export const SECURITY_LAYER_SCHEMA_VERSION = 1;
 /** How many of a Cell's Incidents the Layer lists: those that contribute the most. */
 export const TOP_INCIDENTS = 5;
 
+/** The most Bands a scale can have: the web cannot tell the colours of more of them apart (DESIGN.md, "La escala de Franjas"). */
+export const MAX_BANDS = 5;
+
+const TOO_MANY_BANDS = `there cannot be more than ${MAX_BANDS} Bands, or their colours could not be told apart`;
+
 /**
  * How weighted sums are split into Bands (Franjas): in as many quantiles as `count`, or at fixed `cuts` of the
  * weighted sum, in ascending order, which make one Band more than there are cuts. A sum equal to a cut falls in the
- * less safe of the two Bands.
+ * less safe of the two Bands. Either way there are `MAX_BANDS` at the most.
  */
 export const bandScaleSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("quantiles"), count: z.int().min(2) }),
+  z.object({ kind: z.literal("quantiles"), count: z.int().min(2).max(MAX_BANDS, TOO_MANY_BANDS) }),
   z.object({
     kind: z.literal("cuts"),
     cuts: z
       .array(z.number().positive())
       .min(1)
+      .max(MAX_BANDS - 1, TOO_MANY_BANDS)
       .refine((cuts) => cuts.every((cut, i) => i === 0 || cut > cuts[i - 1]!), "the cuts must be in ascending order, with none repeated"),
   }),
 ]);
@@ -56,8 +62,19 @@ export const securityIndexParametersSchema = z.object({
 
 export type SecurityIndexParameters = z.infer<typeof securityIndexParametersSchema>;
 
-/** Data the Layer is made with that must be credited: its short name, the attribution its licence requires, and its version. */
+/**
+ * The census that tells where hardly anybody lives. The Layer credits what the pipeline has loaded, which it marks with
+ * this `id`; the name and the attribution are what is credited while that cannot be read.
+ */
+export const CENSUS_SOURCE = {
+  id: "census",
+  name: "INDEC, Censo 2022",
+  attribution: "INDEC / Rodriguez & de Grande (CONICET) / Nissim Lebovits",
+} as const;
+
+/** Data the Layer is made with that must be credited: an `id` that never changes, its short name, the attribution its licence requires, and its version. */
 export const layerSourceSchema = z.object({
+  id: z.string().min(1),
   name: z.string().min(1),
   attribution: z.string().min(1),
   version: z.string().min(1),

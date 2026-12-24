@@ -1,4 +1,4 @@
-import { ageInMonths, type CellStatus, type SecurityIndexParameters } from "@habitat/shared";
+import { ageInMonths, type CellStatus, type SecurityIndexParameters, weightAtAge } from "@habitat/shared";
 import { gridDiskDistances } from "h3-js";
 import { bandsOf } from "./bands.ts";
 import type { LayerGrid } from "./grid.ts";
@@ -32,7 +32,7 @@ const total = (values: number[]): number => rounded(values.reduce((sum, value) =
 /** How much an Incident still counts (Peso por antigüedad): it halves every half-life and is 0 past the cutoff. */
 export function ageWeight(occurredOn: string, at: string, { halfLifeMonths, cutoffMonths }: SecurityIndexParameters): number {
   const age = ageInMonths(occurredOn, at);
-  return age > cutoffMonths ? 0 : 2 ** (-age / halfLifeMonths);
+  return age > cutoffMonths ? 0 : weightAtAge(age, halfLifeMonths);
 }
 
 /**
@@ -42,15 +42,17 @@ export function ageWeight(occurredOn: string, at: string, { halfLifeMonths, cuto
  * Each Incident adds severity × age weight × ring weight to its Cell and its neighbors, a plain sum that is not
  * averaged over the neighbors. A Cell whose data, the same sum without the severity, is under the minimum gets no
  * Band and does not take part in the scale. Neither does a non-residential one, whatever its data; the Incidents in
- * it still count for its neighbors.
+ * it still count for its neighbors. An Incident whose contribution to a Cell rounds to 0 does not count there at all.
  */
 export function computeSecurityIndex({ cells: grid, nonResidential }: LayerGrid, incidents: WeightedIncident[], parameters: SecurityIndexParameters, at: string): ComputedCell[] {
   const nearby = weighNearby(grid, incidents, parameters, at);
   const cells = [...nearby].map(([h3, near]) => {
-    const contributions = near
-      .map(({ id, severity, weight }) => ({ id, contribution: rounded(severity * weight) }))
+    const counted = near
+      .map(({ id, severity, weight }) => ({ id, weight, contribution: rounded(severity * weight) }))
+      .filter(({ contribution }) => contribution > 0)
       .sort((a, b) => b.contribution - a.contribution || (a.id < b.id ? -1 : 1));
-    const enoughData = total(near.map(({ weight }) => weight)) >= parameters.minWeightedData;
+    const contributions = counted.map(({ id, contribution }) => ({ id, contribution }));
+    const enoughData = total(counted.map(({ weight }) => weight)) >= parameters.minWeightedData;
     return { h3, contributions, enoughData, weightedSum: total(contributions.map(({ contribution }) => contribution)) };
   });
   const banded = cells.filter(({ h3, enoughData }) => enoughData && !nonResidential.has(h3));

@@ -77,7 +77,7 @@ pnpm lint
       | `minWeightedData` | Mínimo de datos ponderados para tener Franja | 2 |
       | `halfLifeMonths` | Vida media, en meses | 12 |
       | `cutoffMonths` | Corte, en meses enteros; más que la ventana de la exportación (24) es un error | 24 |
-      | `bandScale` | `{ kind: "quantiles", count: 5 }`, o cortes fijos sobre la suma ponderada: `{ kind: "cuts", cuts: [5, 10, 20] }` (una suma igual a un corte va a la Franja menos segura) | quintiles |
+      | `bandScale` | `{ kind: "quantiles", count: 5 }`, o cortes fijos sobre la suma ponderada: `{ kind: "cuts", cuts: [5, 10, 20] }` (una suma igual a un corte va a la Franja menos segura). Hasta 5 Franjas, o sea 4 cortes: con más, los colores no se distinguen y es un error | quintiles |
       | `minDwellingsPerKm2` | Con menos viviendas por km² que estas, la Celda es no residencial | 10 |
   - Análisis del Índice de seguridad: `pnpm -F @habitat/pipeline pipeline analyze [--radius <metros>] [--out reporte.json]` mide, con los Hechos de la base, dos cosas que quedan por decidir: si conviene incluir los Hechos ubicados solo por Barrio y cuánto depende el mapa de cada Gravedad. Usa el mismo cálculo y la misma configuración que la Capa. Solo lee la base: no exporta nada ni llama a ningún modelo. Muestra el informe por pantalla y, con `--out`, lo guarda además en un JSON.
     - Cuándo correrlo: después de la carga histórica (`backfill`), que es cuando los números sirven para decidir, y otra vez después de cambiar `securityIndex` o las Gravedades, o cuando se sumen muchos Hechos. Empieza con la cantidad de Hechos, su período y los parámetros usados: dos informes se comparan mirando primero esas líneas. Con pocos Hechos termina bien y avisa si ninguna Celda tiene Franja.

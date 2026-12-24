@@ -140,7 +140,7 @@ describe("export the security Layer", () => {
     const { layer } = await exportLayer();
 
     expect(layer).toMatchObject({ version: 1, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters });
-    expect(layer.sources).toEqual([{ name: "Census", attribution: "Whoever made it", version: "1.3.1" }]);
+    expect(layer.sources).toEqual([{ id: "census", name: "Census", attribution: "Whoever made it", version: "1.3.1" }]);
     expect((await read("incidents.json")).generatedAt).toBe(layer.generatedAt);
   });
 
@@ -254,6 +254,21 @@ describe("export the security Layer", () => {
     });
   });
 
+  describe("an Incident whose contribution rounds to nothing", () => {
+    it("neither counts nor is listed in its Cell, and the others still do", async () => {
+      // Twenty-four half-lives: a robbery is left at 4 / 2^24, too little for the six decimals that are kept.
+      await given([{ at: DOWNTOWN, on: "2024-12-24" }, { at: NEIGHBOR, on: "2024-12-24" }, { at: DOWNTOWN }]);
+      parameters.neighborRingWeights = [];
+      parameters.halfLifeMonths = 1;
+      parameters.minWeightedData = 1;
+
+      const { cell } = await exportLayer();
+
+      expect(cell(DOWNTOWN)).toMatchObject({ status: "banded", weightedSum: 4, incidentCount: 1, topIncidents: [{ contribution: 4 }] });
+      expect(cell(NEIGHBOR)).toMatchObject({ status: "insufficient_data", incidentCount: 0, topIncidents: [] });
+    });
+  });
+
   describe("neighbors", () => {
     it("each ring weighs what the urban area configures", async () => {
       await given([{ at: DOWNTOWN, type: "homicidio" }]);
@@ -332,6 +347,28 @@ describe("export the security Layer", () => {
       parameters.bandScale = { kind: "cuts", cuts: [2, 6] };
 
       expect(await bandsWith(["homicidio", "danos", "robo", "hurto", "robo_con_arma"])).toEqual([[10, 1], [1, 3], [4, 2], [2, 2], [6, 1]]);
+    });
+
+    it.each<[string, SecurityIndexParameters["bandScale"], RegExp]>([
+      ["quantiles", { kind: "quantiles", count: 6 }, /bandScale\.count: there cannot be more than 5 Bands/],
+      ["cuts", { kind: "cuts", cuts: [1, 2, 3, 4, 5] }, /bandScale\.cuts: there cannot be more than 5 Bands/],
+    ])("are 5 at the most: a scale of %s that makes 6 is refused, saying so, and no Layer is written", async (_kind, bandScale, message) => {
+      parameters.bandScale = bandScale;
+
+      const failure = pipeline.exportIncidents("gran-santa-fe");
+
+      await expect(failure).rejects.toThrow(InvalidSecurityIndexParameters);
+      await expect(failure).rejects.toThrow(message);
+      expect(await readdir(join(target, "gran-santa-fe"))).toEqual(["incidents.json"]);
+    });
+
+    it.each<[string, SecurityIndexParameters["bandScale"]]>([
+      ["quantiles", { kind: "quantiles", count: 5 }],
+      ["cuts", { kind: "cuts", cuts: [1, 2, 3, 4] }],
+    ])("can be 5 with %s", async (_kind, bandScale) => {
+      parameters.bandScale = bandScale;
+
+      expect((await exportLayer()).layer.parameters.bandScale).toEqual(bandScale);
     });
   });
 

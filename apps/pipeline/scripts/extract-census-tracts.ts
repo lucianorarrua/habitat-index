@@ -8,6 +8,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { CENSUS_SOURCE } from "@habitat/shared";
 import { parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
@@ -33,8 +34,8 @@ const tracts = tractsTouching(rows, GRAN_SANTA_FE.polygon);
 
 const source = {
   url: `${DATASET_URL}/${RADIOS_FILE}`,
-  name: "INDEC, Censo 2022",
-  attribution: "INDEC / Rodriguez & de Grande (CONICET) / Nissim Lebovits",
+  name: CENSUS_SOURCE.name,
+  attribution: CENSUS_SOURCE.attribution,
   version,
   sha256,
 };
