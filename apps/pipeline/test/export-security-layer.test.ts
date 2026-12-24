@@ -1,17 +1,19 @@
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { connect, sql } from "@habitat/db";
 import { type CrimeType, incidentExportSchema, type SecurityIndexParameters, securityLayerExportSchema } from "@habitat/shared";
 import { cellToLatLng, getResolution, gridDisk, gridRing, latLngToCell } from "h3-js";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { LocationPrecision } from "../src/incidents/index.ts";
-import { InvalidSecurityIndexParameters } from "../src/layers/index.ts";
-import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
+import { CensusNotLoaded, InvalidSecurityIndexParameters } from "../src/layers/index.ts";
+import { type Census, type CensusTract, GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "../src/urban-areas/index.ts";
+import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, scenario } from "./scenario.ts";
+import { AIRE, LIVED_IN_EVERYWHERE, livedInOnly, scenario } from "./scenario.ts";
 
 const NOW = new Date("2026-12-24T15:00:00.000Z");
 const TODAY = "2026-12-24";
@@ -19,6 +21,14 @@ const TODAY = "2026-12-24";
 /** A Cell in downtown Santa Fe, whose surroundings are all inside the urban area. */
 const DOWNTOWN = latLngToCell(-31.633, -60.7, 8);
 const [NEIGHBOR] = gridRing(DOWNTOWN, 1) as [string];
+
+/** A tract that is a rectangle, [west, south, east, north]. */
+const tract = (code: string, [west, south, east, north]: [number, number, number, number], dwellings: number): CensusTract => ({
+  code,
+  dwellings,
+  geometry: { type: "MultiPolygon", coordinates: [[[[west, south], [east, south], [east, north], [west, north], [west, south]]]] },
+});
+const census = (...tracts: CensusTract[]): Census => ({ ...LIVED_IN_EVERYWHERE, tracts });
 
 let target: string;
 let parameters: SecurityIndexParameters;
@@ -40,6 +50,10 @@ const pipeline = usePipeline({
   },
 });
 const { publish, settle } = scenario(pipeline);
+const { db, close } = connect(testDatabaseUrl());
+afterAll(close);
+/** Leaves the urban area as one loaded before its census was. */
+const dropCensus = () => db.execute(sql`TRUNCATE census_tract, census_source`);
 
 beforeEach(async () => {
   target = await mkdtemp(join(tmpdir(), "habitat-layer-"));
@@ -55,8 +69,11 @@ beforeEach(async () => {
     halfLifeMonths: 12,
     cutoffMonths: 24,
     bandScale: { kind: "quantiles", count: 5 },
+    minDwellingsPerKm2: 10,
   };
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+  // Unless a test loads another census.
+  await pipeline.loadCensus("gran-santa-fe", LIVED_IN_EVERYWHERE);
   await pipeline.loadSources([AIRE]);
 });
 
@@ -117,12 +134,13 @@ describe("export the security Layer", () => {
     expect([...cells.values()].filter((c) => c.incidentCount > 0).map((c) => c.h3).sort()).toEqual(gridDisk(DOWNTOWN, 1).sort());
   });
 
-  it("carries the area, the date and the parameters it was computed with, and credits no source yet", async () => {
+  it("carries the area, the date and the parameters it was computed with, and credits the census", async () => {
     await given([{ at: DOWNTOWN }]);
 
     const { layer } = await exportLayer();
 
-    expect(layer).toMatchObject({ version: 1, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters, sources: [] });
+    expect(layer).toMatchObject({ version: 1, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters });
+    expect(layer.sources).toEqual([{ name: "Census", attribution: "Whoever made it", version: "1.3.1" }]);
     expect((await read("incidents.json")).generatedAt).toBe(layer.generatedAt);
   });
 
@@ -314,6 +332,124 @@ describe("export the security Layer", () => {
       parameters.bandScale = { kind: "cuts", cuts: [2, 6] };
 
       expect(await bandsWith(["homicidio", "danos", "robo", "hurto", "robo_con_arma"])).toEqual([[10, 1], [1, 3], [4, 2], [2, 2], [6, 1]]);
+    });
+  });
+
+  describe("non-residential Cells", () => {
+    // Every rectangle of 0.1° by 0.1° here measures 105.17 km², so 1,000 dwellings are 9.5 per km² and 1,100 are 10.5.
+    const WEST: [number, number, number, number] = [-60.8, -31.7, -60.7, -31.6];
+    const EAST: [number, number, number, number] = [-60.7, -31.7, -60.6, -31.6];
+
+    it("are those under the threshold of dwellings per km², whatever Cells of other tracts have", async () => {
+      const west = latLngToCell(-31.65, -60.73, 8);
+      const east = latLngToCell(-31.65, -60.67, 8);
+      await pipeline.loadCensus("gran-santa-fe", census(tract("west", WEST, 1000), tract("east", EAST, 1100)));
+
+      const { cell } = await exportLayer();
+
+      expect(cell(west).status).toBe("non_residential");
+      expect(cell(east).status).toBe("insufficient_data");
+    });
+
+    it("are those that no tract with dwellings covers", async () => {
+      await pipeline.loadCensus("gran-santa-fe", census(tract("west", WEST, 100_000)));
+
+      const { cell } = await exportLayer();
+
+      expect(cell(latLngToCell(-31.65, -60.73, 8)).status).toBe("insufficient_data");
+      expect(cell(latLngToCell(-31.65, -60.67, 8)).status).toBe("non_residential");
+    });
+
+    it.each([
+      ["15 and 0 per km² is not, with 7.5", 1578, 0, "non_residential"],
+      ["15 and 7 per km² is, with 11", 1578, 736, "insufficient_data"],
+    ])("a Cell shared in halves by two tracts has part of the dwellings of each: one of %s", async (_case, west, east, status) => {
+      const [, center] = cellToLatLng(DOWNTOWN);
+      await pipeline.loadCensus(
+        "gran-santa-fe",
+        census(tract("west", [center - 0.1, -31.7, center, -31.6], west), tract("east", [center, -31.7, center + 0.1, -31.6], east)),
+      );
+
+      const { cell } = await exportLayer();
+
+      expect(cell(DOWNTOWN).status).toBe(status);
+    });
+
+    describe("a Cell cut by the edge of the urban area is judged by the quarter of it that is inside", () => {
+      const cut = "88b24d3583fffff";
+      /** The urban area is north of this latitude inside that Cell, and only there. */
+      const edge = -31.7054;
+
+      it("with 15 dwellings per km² in and out, it is residential", async () => {
+        await pipeline.loadCensus("gran-santa-fe", census(tract("both", [-60.8, -31.75, -60.7, -31.65], 1578)));
+
+        expect((await exportLayer()).cell(cut).status).toBe("insufficient_data");
+      });
+
+      it("with dwellings only in the part outside, it is non-residential", async () => {
+        await pipeline.loadCensus("gran-santa-fe", census(tract("outside", [-60.8, edge - 0.1, -60.7, edge], 100_000)));
+
+        expect((await exportLayer()).cell(cut).status).toBe("non_residential");
+      });
+    });
+
+    it("has no Band, moves nobody else's and its Incidents count for its neighbors", async () => {
+      const others = [latLngToCell(-31.633, -60.66, 8), latLngToCell(-31.65, -60.66, 8)] as const;
+      // People live in these three Cells only: a neighbor of DOWNTOWN, and two far from it and from each other.
+      await pipeline.loadCensus("gran-santa-fe", livedInOnly(NEIGHBOR, ...others));
+      await given([
+        ...times(4, { at: DOWNTOWN, type: "homicidio" as const }),
+        ...times(2, { at: others[0], type: "hurto" as const }),
+        ...times(2, { at: others[1], type: "robo" as const }),
+      ]);
+      parameters.bandScale = { kind: "quantiles", count: 3 };
+
+      const { layer, cell } = await exportLayer();
+
+      expect(cell(DOWNTOWN)).toMatchObject({ status: "non_residential", band: null, weightedSum: null, incidentCount: 4 });
+      // Half of each homicide reaches the neighbor. With DOWNTOWN's 40 on the scale, its Band would be the 2.
+      expect(cell(NEIGHBOR)).toMatchObject({ status: "banded", weightedSum: 20, band: 1 });
+      expect(cell(others[1])).toMatchObject({ weightedSum: 8, band: 2 });
+      expect(cell(others[0])).toMatchObject({ weightedSum: 4, band: 3 });
+      expect(layer.cells.filter((c) => c.status === "banded")).toHaveLength(3);
+    });
+
+    it("the threshold is the one the urban area configures", async () => {
+      await pipeline.loadCensus("gran-santa-fe", census(tract("west", WEST, 1000)));
+      const west = latLngToCell(-31.65, -60.73, 8);
+
+      parameters.minDwellingsPerKm2 = 9;
+      expect((await exportLayer()).cell(west).status).toBe("insufficient_data");
+      parameters.minDwellingsPerKm2 = 9.6;
+      expect((await exportLayer()).cell(west).status).toBe("non_residential");
+    });
+
+    // The figure comes from issue #44, measured apart from this code: "around 480 of the 810".
+    it("are around 480 of the 810 of Gran Santa Fe, with its census and its configuration", async () => {
+      parameters = GRAN_SANTA_FE.securityIndex;
+      await pipeline.loadCensus("gran-santa-fe", GRAN_SANTA_FE_CENSUS);
+
+      const { layer, cell } = await exportLayer();
+
+      const nonResidential = layer.cells.filter((c) => c.status === "non_residential");
+      expect(layer.cells).toHaveLength(810);
+      expect(nonResidential.length).toBeGreaterThan(470);
+      expect(nonResidential.length).toBeLessThan(490);
+      expect(cell(DOWNTOWN).status).toBe("insufficient_data");
+    });
+
+    it.each([
+      ["the census was never loaded", undefined],
+      ["the census has no tracts", census()],
+    ])("when %s, the Layer fails saying to run seed, and the Incidents are written all the same", async (_case, loaded) => {
+      if (loaded) await pipeline.loadCensus("gran-santa-fe", loaded);
+      else await dropCensus();
+
+      const failure = pipeline.exportIncidents("gran-santa-fe");
+
+      await expect(failure).rejects.toThrow(CensusNotLoaded);
+      await expect(failure).rejects.toThrow(/pipeline seed/);
+      expect(await readdir(join(target, "gran-santa-fe"))).toEqual(["incidents.json"]);
     });
   });
 

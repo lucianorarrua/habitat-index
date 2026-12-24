@@ -23,7 +23,11 @@ CC-BY pide además indicar los cambios: acá se eligieron los radios que tocan e
 - Los **661** que tienen más de la mitad de su área adentro suman **192.429 viviendas**. `apps/pipeline/test/census.test.ts` controla estas cifras contra PostGIS.
 - En la base: `census_source` (nombre, atribución, versión y sha256; una fila por núcleo) y `census_tract` (código, viviendas y geometría).
 
-El censo no dice en qué parte del radio están las viviendas.
+## Celdas no residenciales
+
+Las viviendas de cada radio se reparten de forma pareja sobre su superficie. Una **Celda** es no residencial si la parte que cae dentro del polígono del núcleo tiene menos de `minDwellingsPerKm2` viviendas por km² (10 en Gran Santa Fe). No se pide que tenga cero porque todos los radios del núcleo tienen alguna: en las islas hay entre 0,3 y 4 por km²; en el borde urbano, más de 35. A resolución 8 quedan 482 de las 810 Celdas.
+
+**Límite conocido**: el censo no dice en qué parte del radio están las viviendas, así que un parque, una laguna o una zona industrial dentro de un radio poblado figura como residencial.
 
 ## Cómo se genera
 

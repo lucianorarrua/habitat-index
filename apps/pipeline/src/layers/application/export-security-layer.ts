@@ -2,6 +2,7 @@ import {
   CRIME_TYPES,
   type ExportedIncident,
   type IncidentExport,
+  type LayerSource,
   SECURITY_LAYER_SCHEMA_VERSION,
   type SecurityIndexParameters,
   securityIndexParametersSchema,
@@ -9,17 +10,15 @@ import {
   securityLayerExportSchema,
   TOP_INCIDENTS,
 } from "@habitat/shared";
-import { cellAt, cellsTouching } from "../domain/grid.ts";
+import { cellAt, type LayerGrid } from "../domain/grid.ts";
 import type { LayerAreaRepository, LayerExportTarget } from "../domain/ports.ts";
 import { type ComputedCell, computeSecurityIndex, type WeightedIncident } from "../domain/security-index.ts";
+import { loadLayerGrid } from "./layer-grid.ts";
 
 /** The urban area configures its security index with values it cannot be computed with. */
 export class InvalidSecurityIndexParameters extends Error {}
 
 export class InvalidLayerExport extends Error {}
-
-/** A Layer is computed over a loaded urban area's polygon. */
-export class LayerAreaNotLoaded extends Error {}
 
 /** Whether an Incident's point is only that of its barrio, not of where it happened. */
 export const isPlacedByNeighborhood = ({ geocodedPrecision }: ExportedIncident): boolean => geocodedPrecision === "neighborhood";
@@ -42,15 +41,18 @@ export type SecurityIndexInputs = {
   parameters: SecurityIndexParameters;
   /** The Incidents that count, as the exported Layer counts them. */
   counted: WeightedIncident[];
-  /** The Cells it is computed over: those that the urban area touches. */
-  grid: ReadonlySet<string>;
+  /** The Cells it is computed over, those that the urban area touches, and which of them are non-residential. */
+  grid: LayerGrid;
+  /** The census that tells which those are, to credit it. */
+  census: LayerSource;
   /** Computes the index as the exported Layer does, given `counted`, or given those Incidents altered. */
   compute(incidents: WeightedIncident[]): ComputedCell[];
 };
 
 /**
  * Gathers what the security index is computed from. The exported Layer and the analysis both start here, so that
- * the analysis always measures the index that is exported. It fails when the configuration is not valid.
+ * the analysis always measures the index that is exported. It fails when the configuration is not valid, or
+ * when the urban area or its census is not loaded.
  */
 export const securityIndexInputs =
   (areas: LayerAreaRepository, configured: SecurityIndexParameters) =>
@@ -61,25 +63,23 @@ export const securityIndexInputs =
       throw new InvalidSecurityIndexParameters(`The security index of ${urbanArea} is not configured right, so it was not computed. ${reasons}.`);
     }
     const parameters = checked.data;
-    const polygon = await areas.polygon(urbanArea);
-    if (!polygon) throw new LayerAreaNotLoaded(`No urban area "${urbanArea}" is loaded; its security index was not computed.`);
-
     const counted = countedIncidents(incidents, parameters.h3Resolution);
-    // An Incident's own Cell touches the polygon too; adding it covers what the two geometry libraries round differently.
-    const grid = new Set([...cellsTouching(polygon, parameters.h3Resolution), ...counted.flatMap(({ placedIn }) => placedIn.map(({ cell }) => cell))]);
-    return { parameters, counted, grid, compute: (altered) => computeSecurityIndex(grid, altered, parameters, generatedAt) };
+    const placed = counted.flatMap(({ placedIn }) => placedIn.map(({ cell }) => cell));
+    const { grid, census } = await loadLayerGrid(areas)(urbanArea, parameters, placed);
+    return { parameters, counted, grid, census, compute: (altered) => computeSecurityIndex(grid, altered, parameters, generatedAt) };
   };
 
 /**
  * Computes an urban area's security Layer (Capa) from an Incidents export and writes it to its static file. It is
  * given that export, not a set of its own, so every Incident that counts can be opened on the map, and both files
- * carry the same date. It fails without touching the target when the configuration or the result is not valid.
+ * carry the same date. It fails without touching the target when the configuration or the result is not valid, or
+ * when the urban area or its census is not loaded.
  */
 export const exportSecurityLayer =
   (areas: LayerAreaRepository, target: LayerExportTarget, configured: SecurityIndexParameters) =>
   async (incidentExport: IncidentExport): Promise<SecurityLayerExport> => {
     const { urbanArea, generatedAt } = incidentExport;
-    const { parameters, counted, compute } = await securityIndexInputs(areas, configured)(incidentExport);
+    const { parameters, counted, census, compute } = await securityIndexInputs(areas, configured)(incidentExport);
     const cells = compute(counted);
 
     const result = securityLayerExportSchema.safeParse({
@@ -87,7 +87,7 @@ export const exportSecurityLayer =
       urbanArea,
       generatedAt,
       parameters,
-      sources: [],
+      sources: [census],
       cells: cells.map(({ contributions, ...cell }) => ({ ...cell, incidentCount: contributions.length, topIncidents: contributions.slice(0, TOP_INCIDENTS) })),
     } satisfies SecurityLayerExport);
     if (!result.success) throw new InvalidLayerExport(`The security Layer of ${urbanArea} does not match the schema: ${result.error.message}`);

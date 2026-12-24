@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
-import { EXPORT_WINDOW_MONTHS } from "@habitat/shared";
+import { type CellStatus, EXPORT_WINDOW_MONTHS } from "@habitat/shared";
 import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
@@ -86,8 +86,8 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   async export() {
     const { incidents, olderThanWindow, securityLayer } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
     console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
-    const banded = securityLayer.cells.filter(({ status }) => status === "banded").length;
-    console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${banded} with a Band`);
+    const cellsThatAre = (status: CellStatus) => securityLayer.cells.filter((cell) => cell.status === status).length;
+    console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${cellsThatAre("banded")} with a Band and ${cellsThatAre("non_residential")} non-residential`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
     console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
   },

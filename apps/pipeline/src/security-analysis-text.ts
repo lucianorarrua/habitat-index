@@ -13,7 +13,7 @@ export function securityAnalysisText(report: SecurityIndexAnalysis): string {
     `${incidents.measured} Incidents of ${report.urbanArea}${period}, as of ${report.generatedAt}.`,
     `${incidents.weighNothing} more are exported but weigh nothing: past the cutoff, or of a crime type with no severity.`,
     `Parameters: H3 resolution ${parameters.h3Resolution}; neighbor rings ${parameters.neighborRingWeights.join(", ") || "none"}; minimum of data ${parameters.minWeightedData}; ` +
-      `half-life ${parameters.halfLifeMonths} months; cutoff ${parameters.cutoffMonths} months; Bands: ${scale}; barrio radius ${report.neighborhoodRadiusMeters} m; severities of taxonomy v${report.taxonomyVersion}.`,
+      `half-life ${parameters.halfLifeMonths} months; cutoff ${parameters.cutoffMonths} months; Bands: ${scale}; non-residential under ${parameters.minDwellingsPerKm2} dwellings per km²; barrio radius ${report.neighborhoodRadiusMeters} m; severities of taxonomy v${report.taxonomyVersion}.`,
     `${cells.banded} of ${cells.total} Cells have a Band.`,
   ];
   if (incidents.measured === 0) return [...lines, "", "There are no Incidents to measure: run it again once there are."].join("\n");

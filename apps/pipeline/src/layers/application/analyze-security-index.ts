@@ -91,7 +91,7 @@ export const analyzeSecurityIndex =
       .flatMap(({ id, crimeType, occurredOn, coordinates: [longitude, latitude] }): WeightedIncident[] => {
         const { severity } = CRIME_TYPES[crimeType];
         if (severity === null) return [];
-        return [{ id, severity, occurredOn, placedIn: spreadOver(grid, { longitude, latitude }, radiusMeters, parameters.h3Resolution) }];
+        return [{ id, severity, occurredOn, placedIn: spreadOver(grid.cells, { longitude, latitude }, radiusMeters, parameters.h3Resolution) }];
       })
       .filter(weighs);
     const indexed = counted.filter(weighs);

@@ -15,7 +15,7 @@ import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, scenario } from "./scenario.ts";
+import { AIRE, LIVED_IN_EVERYWHERE, scenario } from "./scenario.ts";
 
 /** When every export of these tests runs, so that the window it covers does not move with the clock. */
 const NOW = new Date("2026-12-24T15:00:00.000Z");
@@ -31,6 +31,7 @@ beforeEach(async () => {
   llm.reset();
   georef.reset();
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+  await pipeline.loadCensus(GRAN_SANTA_FE.slug, LIVED_IN_EVERYWHERE);
   await pipeline.loadSources([AIRE, { slug: "uno", name: "Uno Santa Fe", type: "portal", feeds: [] }]);
 });
 

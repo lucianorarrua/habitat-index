@@ -47,6 +47,11 @@ export const securityIndexParametersSchema = z.object({
     .positive()
     .max(EXPORT_WINDOW_MONTHS, `the cutoff cannot be longer than the ${EXPORT_WINDOW_MONTHS} months that the Incidents export covers`),
   bandScale: bandScaleSchema,
+  /**
+   * With fewer dwellings than these per km², in its part inside the urban area, a Cell is non-residential (Celda no
+   * residencial): no Band, whatever its data. With 0, none is.
+   */
+  minDwellingsPerKm2: z.number().nonnegative(),
 });
 
 export type SecurityIndexParameters = z.infer<typeof securityIndexParametersSchema>;

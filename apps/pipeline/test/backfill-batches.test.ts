@@ -12,6 +12,7 @@ import { fakeBatchApi } from "./fake-batch-api.ts";
 import { fakeHttp } from "./fake-http.ts";
 import { draft } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
+import { LIVED_IN_EVERYWHERE } from "./scenario.ts";
 
 const history = { since: "2024-12-01T03:00:00.000Z", until: "2026-12-01T03:00:00.000Z" };
 const api = fakeBatchApi();
@@ -185,14 +186,19 @@ describe("a backfill cut while its batches are under way", () => {
 });
 
 describe("a backfill whose lock is lost, its connection dropped", () => {
-  /** Drops the connection that holds the backfill's lock, as a restart of Postgres does, once the API is asked for `path`. */
+  /**
+   * Drops the connection that holds the backfill's lock, as a restart of Postgres does, once the API is asked for
+   * `path`. Only in this database: `pg_locks` lists the whole server's, where other suites may hold theirs.
+   */
   const loseLockAt = (path: string, answer?: LlmResponse) => {
     let lost = false;
     api.intercept(async ({ url }) => {
       if (lost || !url.endsWith(path)) return undefined as never;
       lost = true;
       const { db, close } = connect(testDatabaseUrl());
-      const dropped = await db.execute(sql`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted`);
+      const dropped = await db.execute(sql`
+        SELECT pg_terminate_backend(pid) FROM pg_locks
+        WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
       await close();
       expect(dropped).toHaveLength(1);
       return answer as never;
@@ -236,6 +242,7 @@ describe("a backfill whose lock is lost, its connection dropped", () => {
 
   it("ends well when it had nothing left to send, so it still exports and prints its summary", async () => {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await pipeline.loadCensus(GRAN_SANTA_FE.slug, LIVED_IN_EVERYWHERE);
     await publish(3);
     loseLockAt("/b1/results");
     const run = startProcess();

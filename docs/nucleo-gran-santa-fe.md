@@ -9,7 +9,7 @@
 
 Quedan afuera **Recreo**, **Monte Vera**, **San José del Rincón**, **Sauce Viejo** y **Paraná** (otra provincia, del otro lado del río).
 
-El polígono sigue el límite legal completo de los dos municipios, no la mancha urbana: incluye islas, bañados y campo sin viviendas, y un hecho ubicado ahí cuenta como del núcleo. Las **Celdas** de esas zonas no tienen viviendas según el censo, así que se tratan como **Celdas no residenciales**.
+El polígono sigue el límite legal completo de los dos municipios, no la mancha urbana: incluye islas, bañados y campo casi sin viviendas, y un hecho ubicado ahí cuenta como del núcleo. Las **Celdas** de esas zonas tienen menos de 10 viviendas por km² según el censo, así que se tratan como **Celdas no residenciales** (ver `docs/censo-2022.md`).
 
 ## Qué localidades incluye cada ciudad
 

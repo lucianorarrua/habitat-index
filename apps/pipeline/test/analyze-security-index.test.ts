@@ -15,7 +15,7 @@ import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, scenario } from "./scenario.ts";
+import { AIRE, LIVED_IN_EVERYWHERE, livedInOnly, scenario } from "./scenario.ts";
 
 const SLUG = "gran-santa-fe";
 const NOW = new Date("2026-12-24T15:00:00.000Z");
@@ -61,8 +61,11 @@ beforeEach(async () => {
     halfLifeMonths: 12,
     cutoffMonths: 24,
     bandScale: { kind: "cuts", cuts: [4, 6] },
+    minDwellingsPerKm2: 10,
   };
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+  // Unless a test loads another census.
+  await pipeline.loadCensus(SLUG, LIVED_IN_EVERYWHERE);
   await pipeline.loadSources([AIRE]);
 });
 
@@ -156,11 +159,22 @@ describe("analyze the security index", () => {
       expect((await analyze(radius)).neighborhood).toMatchObject({ incidents: 1, percent: 100, cellsGainingBand: gaining });
     });
 
+    it("a non-residential Cell has no Band to begin with and gains none when they are spread", async () => {
+      await pipeline.loadCensus(SLUG, livedInOnly(FAR[0]!, FAR[1]!));
+      // One Incident with its point and one known only by barrio, both in a Cell with people and in one without.
+      await given([{ at: FAR[0]! }, { at: FAR[2]! }, barrio(FAR[1]!), barrio(FAR[3]!)]);
+
+      const { cells, neighborhood } = await analyze(100);
+
+      expect(cells).toEqual({ total: 810, banded: 1 });
+      expect(neighborhood).toMatchObject({ incidents: 2, cellsGainingBand: 1 });
+    });
+
     it("one spread adds the same in all as one that is not, its neighbors included", () => {
       const grid = gridDisk(DOWNTOWN, 5);
       const point = { latitude: CORNER[0], longitude: CORNER[1] };
       const added = (placedIn: { cell: string; share: number }[]) =>
-        computeSecurityIndex(grid, [{ id: "x", severity: 4, occurredOn: TODAY, placedIn }], { ...parameters, neighborRingWeights: [0.5] }, NOW.toISOString())
+        computeSecurityIndex({ cells: new Set(grid), nonResidential: new Set() }, [{ id: "x", severity: 4, occurredOn: TODAY, placedIn }], { ...parameters, neighborRingWeights: [0.5] }, NOW.toISOString())
           .flatMap(({ contributions }) => contributions)
           .reduce((sum, { contribution }) => sum + contribution, 0);
 
