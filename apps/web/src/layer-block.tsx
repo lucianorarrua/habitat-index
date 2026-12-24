@@ -2,7 +2,7 @@ import type { SecurityLayerExport } from "@habitat/shared";
 import { BlockToggle } from "./block-toggle.tsx";
 import { LayerLegend } from "./layer-legend.tsx";
 import type { LayerView } from "./security-layer.ts";
-import { SegmentedChoice } from "./segmented-choice.tsx";
+import { Segments } from "./segments.tsx";
 import type { Load } from "./use-export.ts";
 
 type Props = {
@@ -38,7 +38,7 @@ export const LayerBlock = ({ layer, isOn, onToggle, view, onViewChange, failure,
         )}
         {layer.status === "ready" && (
           <div className="flex flex-col gap-4">
-            <SegmentedChoice legend="Ver el índice en" hidesLegend options={VIEWS} value={view} onChange={onViewChange} />
+            <Segments legend="Ver el índice en" hidesLegend options={VIEWS} value={view} onChange={onViewChange} />
             <LayerLegend parameters={layer.data.parameters} />
           </div>
         )}

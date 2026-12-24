@@ -1,6 +1,6 @@
 import type { ExportedIncident } from "@habitat/shared";
 import { describe, expect, it } from "vitest";
-import { placeText } from "../src/text.ts";
+import { placeText, rangeText } from "../src/text.ts";
 
 const place = (locationText: string | null, neighborhood: string | null) => placeText({ locationText, neighborhood } as ExportedIncident);
 
@@ -24,5 +24,13 @@ describe("the place of an Incident as the visitor reads it", () => {
     ["Candioti", "Barrio Candioti"],
   ])("names only the neighborhood %j when nothing else is known", (neighborhood, text) => {
     expect(place(null, neighborhood)).toBe(text);
+  });
+});
+
+describe("a range of weighted sums", () => {
+  it("has one decimal, with a comma, and is a single figure when both ends read the same", () => {
+    expect(rangeText(7.24, 50.1)).toBe("7,2 a 50,1");
+    expect(rangeText(12, 12)).toBe("12,0");
+    expect(rangeText(12.01, 12.04)).toBe("12,0");
   });
 });

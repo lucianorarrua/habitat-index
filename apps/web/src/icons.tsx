@@ -13,3 +13,11 @@ export const ChevronIcon = ({ className }: Props) => (
     <path d="M5.5 8L10 12.5L14.5 8" {...stroke} />
   </svg>
 );
+
+/** The point of the map that Enter opens, drawn to be seen on any ground. */
+export const CrossIcon = () => (
+  <svg width="32" height="32" viewBox="0 0 32 32">
+    <path d="M16 3V29M3 16H29" fill="none" stroke="var(--color-surface)" strokeWidth="6" />
+    <path d="M16 5V27M5 16H27" fill="none" stroke="var(--color-ink)" strokeWidth="2.5" />
+  </svg>
+);

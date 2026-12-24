@@ -12,6 +12,8 @@ type Props = {
   /** The Incidents of one exact point; the detail goes from one to the next. */
   incidents: ExportedIncident[];
   index: number;
+  /** Whether the filters keep it off the map, which may happen when it was reached from a Cell. */
+  isFilteredOut: boolean;
   onIndexChange: (index: number) => void;
   onClose: () => void;
   onOpenNeighborhood: (incident: ExportedIncident) => void;
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** An Incident's detail, whether it has a mark on the map or not. */
-export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose, onOpenNeighborhood, back }: Props) {
+export function IncidentDetail({ ref, incidents, index, isFilteredOut, onIndexChange, onClose, onOpenNeighborhood, back }: Props) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const incident = incidents[index]!;
@@ -97,7 +99,11 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose, 
           </>
         )}
       </dl>
-      {!isPrecise(incident.geocodedPrecision) && <p className="mb-6">Ubicación aproximada: no tiene marcador en el mapa.</p>}
+      {!isPrecise(incident.geocodedPrecision) ? (
+        <p className="mb-6">Ubicación aproximada: no tiene marcador en el mapa.</p>
+      ) : (
+        isFilteredOut && <p className="mb-6">Los filtros lo dejan afuera del mapa.</p>
+      )}
       <h3 className="mb-1 text-label font-semibold">{incident.publications.length === 1 ? "Publicación que lo cuenta" : "Publicaciones que lo cuentan"}</h3>
       <ul>
         {incident.publications.map((publication) => (

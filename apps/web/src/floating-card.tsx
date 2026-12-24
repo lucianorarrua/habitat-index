@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, type Ref, useEffect, useRef } from "react";
 import { ChevronIcon, CloseIcon } from "./icons.tsx";
 
 type Props = {
@@ -7,6 +7,8 @@ type Props = {
   titleId: string;
   /** Colours of the header, with a text colour that reads on it. */
   tone: string;
+  /** For a tone that is no token, as the colour of a Band. */
+  toneStyle?: CSSProperties | undefined;
   header: ReactNode;
   closeLabel: string;
   onClose: () => void;
@@ -23,7 +25,7 @@ type Props = {
  * The only card over the map: beside it, or a sheet from the bottom on an upright phone. It never blocks the map.
  * An Incident's detail and every panel are drawn in it, one at a time.
  */
-export function FloatingCard({ ref, titleId, tone, header, closeLabel, onClose, back, nav, contentKey, children }: Props) {
+export function FloatingCard({ ref, titleId, tone, toneStyle, header, closeLabel, onClose, back, nav, contentKey, children }: Props) {
   const body = useRef<HTMLDivElement>(null);
   const shownKey = useRef(contentKey);
   useEffect(() => {
@@ -40,7 +42,7 @@ export function FloatingCard({ ref, titleId, tone, header, closeLabel, onClose, 
       data-covers-map
       className="detail-in absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-hidden rounded-t-panel bg-surface shadow-float beside:left-auto beside:bottom-auto beside:w-[372px] beside:rounded-panel max-desktop:beside:top-2 max-desktop:beside:right-2 max-desktop:beside:max-h-[calc(100%-1rem)] desktop:top-6 desktop:right-6 desktop:max-h-[calc(100%-5rem)]"
     >
-      <div className={`flex shrink-0 items-center gap-3 py-3 pr-2 pl-4 max-desktop:beside:py-1 ${tone}`}>
+      <div className={`flex shrink-0 items-center gap-3 py-3 pr-2 pl-4 max-desktop:beside:py-1 ${tone}`} style={toneStyle}>
         {header}
         <button type="button" className="grid size-11 shrink-0 place-items-center rounded-control hover:bg-ink/15" aria-label={closeLabel} onClick={onClose}>
           <CloseIcon />

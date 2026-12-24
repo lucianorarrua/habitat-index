@@ -6,6 +6,20 @@ const number = new Intl.NumberFormat("es-AR");
 
 export const formatNumber = (value: number): string => number.format(value);
 
+const decimal = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** "7,2": how weighted sums and surfaces are read. */
+export const formatDecimal = (value: number): string => decimal.format(value);
+
+/** "7,2 a 50,1", or only one of them when both read the same. */
+export function rangeText(lowest: number, highest: number): string {
+  const [from, to] = [formatDecimal(lowest), formatDecimal(highest)];
+  return from === to ? from : `${from} a ${to}`;
+}
+
+/** How the interface counts Cells: "1 hexágono", "12 hexágonos". */
+export const countCells = (count: number): string => `${formatNumber(count)} ${count === 1 ? "hexágono" : "hexágonos"}`;
+
 /** "1 hecho", "1.500 hechos". */
 export const countIncidents = (count: number): string => `${formatNumber(count)} ${count === 1 ? "hecho" : "hechos"}`;
 
