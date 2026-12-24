@@ -10,11 +10,15 @@ export function fakeGeocoder(name = "fake-georef") {
   const places = new Map<string, { point: Point; precision: LocationPrecision }>();
   const queries: PlaceQuery[] = [];
   let outage = false;
+  let meanwhile: (() => Promise<unknown>) | undefined;
 
   const geocoder: Geocoder = {
     name,
     async locate(query) {
       queries.push(query);
+      const other = meanwhile;
+      meanwhile = undefined;
+      await other?.();
       if (outage) throw new Error(`GET ${name} answered 521`);
       for (const key of [query.locationText, query.neighborhood, query.locality]) {
         const place = key ? places.get(key) : undefined;
@@ -35,8 +39,13 @@ export function fakeGeocoder(name = "fake-georef") {
     goDown() {
       outage = true;
     },
+    /** Runs `work` in the middle of the next query, as another process would. */
+    onceAsked(work: () => Promise<unknown>) {
+      meanwhile = work;
+    },
     reset() {
       outage = false;
+      meanwhile = undefined;
       places.clear();
       queries.length = 0;
     },

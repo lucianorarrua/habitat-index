@@ -203,8 +203,6 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.deduplicatedAt} IS NOT NULL
             AND ${incidents.status} <> 'dismissed'
             AND ${incidents.location} IS NOT NULL
-            AND ${incidents.reviewReason} IS DISTINCT FROM 'possible_duplicate'
-            AND ${incidents.possibleDuplicateOf} IS NULL
             AND ${incidents.crimeType} IN ${types}
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
             AND ${isComparableWith(incident.id)}`,
@@ -281,7 +279,8 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
         .select()
         .from(incidents)
         .where(sql`${incidents.status} <> 'dismissed' AND ${incidents.geocodedAt} IS NOT NULL AND ${incidents.deduplicatedAt} IS NOT NULL`)
-        .orderBy(ORDER);
+        .orderBy(ORDER)
+        .for("update");
       return rows.map((row) => ({ ...toDedupIncident(row), query: queryOf(row), reviewed: row.reviewedAt !== null }));
     },
 

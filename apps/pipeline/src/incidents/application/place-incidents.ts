@@ -55,8 +55,7 @@ export async function locateWith(
 }
 
 /**
- * Geocodes the Incidents not geocoded yet: each geocoder is tried in order (Georef first, then the
- * fallback; see `locateWith`) until one resolves the place, and the urban area's polygon decides where
+ * Geocodes the Incidents not geocoded yet: each geocoder is tried in order (see `locateWith`) until one resolves the place, and the urban area's polygon decides where
  * the Incident belongs (see `placementOf`). The geocoder that placed it goes into its provenance. When
  * none resolved the place and one was down, the Incident is deferred: left ungeocoded for a later run
  * (the hourly sweep sends one), behind the Incidents never tried, so a fault upstream neither leaves it
@@ -107,7 +106,7 @@ export type Recomparison = {
  * told differently (see `mayBeSameCrime`): of a related type, such as a wounded person who later died, or
  * placed only on a street, or in a neighborhood when both notes name a place in common, where the distance says
  * nothing. Those that name a place in common go first, then the nearest. The model always decides and only a "same" merges. A doubt marks both as possible duplicates, as above,
- * unless one is placed only on a street or they lie far apart: with no distance to back it, a doubt takes neither off
+ * unless one is placed only on a street, both name the neighborhood one was put in, or they lie far apart: with no distance to back it, a doubt takes neither off
  * the map.
  *
  * An Incident with no place is compared with up to `LOOSE_CANDIDATES` placed ones that name a place in common (see
@@ -152,8 +151,8 @@ export const deduplicateIncidents =
           target = candidate;
           break;
         }
-        // An unknown date brings them together by chance: a doubt then takes neither off the map.
-        if (verdict === "unsure" && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubt(candidate);
+        // An unknown date, or a neighborhood both name, brings them together by chance: a doubt then takes neither off the map.
+        if (verdict === "unsure" && !sharesNamedArea(candidate, incoming) && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubt(candidate);
       }
       // A doubt does not end the search: a "same" still wins over it.
       if (!target && comparable) {

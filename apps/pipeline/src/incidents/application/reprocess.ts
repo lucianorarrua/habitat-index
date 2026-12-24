@@ -2,7 +2,7 @@ import type { LocationPrecision } from "../domain/extraction.ts";
 import type { City } from "../domain/locality.ts";
 import { CONFIRMED, type DedupIncident, type GeocodedPlace, type PlaceQuery, placementOf } from "../domain/placement.ts";
 import { precisionRank } from "@habitat/shared";
-import type { DuplicateJudge, Geocoder, ReprocessedIncident, ReprocessRepository } from "../domain/ports.ts";
+import { type DuplicateJudge, type Geocoder, isCallFailure, type ReprocessedIncident, type ReprocessRepository } from "../domain/ports.ts";
 import type { Budget } from "./budget.ts";
 import { deduplicateIncidents, locateWith } from "./place-incidents.ts";
 import { REVIEWER_GEOCODER } from "./review.ts";
@@ -24,6 +24,8 @@ export type ReprocessReport = {
 
 /** The model budget does not cover every comparison, so nothing was changed. */
 export class ReprocessBudgetSpent extends Error {}
+/** The model did not answer about some pair, so nothing was changed. */
+export class ReprocessInterrupted extends Error {}
 /** Some Incidents still wait to be compared for the first time. */
 export class IncidentsWaiting extends Error {}
 
@@ -53,7 +55,8 @@ const isMoved = (incident: DedupIncident, { point, precision }: GeocodedPlace) =
  * Every Incident is compared as if it had just arrived, in the order they were reported, except that the model always
  * decides, even for two at the same door, and that a doubt only marks two that were already pending as possible
  * duplicates: it takes no confirmed Incident off the map, nor one joined with a confirmed one. As a merge may bring new comparisons, it goes over them until
- * a pass changes nothing, so running it again finds nothing to do. When the model budget runs out it changes nothing.
+ * a pass changes nothing, so running it again finds nothing to do. When the model budget runs out, or
+ * the model does not answer, it changes nothing.
  */
 export const reprocessIncidents =
   (repo: ReprocessRepository, geocoders: Geocoder[], judge: DuplicateJudge, budget: Budget, cities: City[]) =>
@@ -69,9 +72,8 @@ export const reprocessIncidents =
     };
     const mayMove = ({ reviewed, geocoder }: ReprocessedIncident) => !reviewed && geocoder !== REVIEWER_GEOCODER;
 
-    const before = await repo.processed();
     // Asked before anything is locked: it takes about a second each.
-    for (const incident of before) if (mayMove(incident)) await locate(incident.query);
+    for (const incident of await repo.processed()) if (mayMove(incident)) await locate(incident.query);
 
     const strictBudget: Budget = {
       async affordable(items, maxCostUsd) {
@@ -82,7 +84,20 @@ export const reprocessIncidents =
       record: (stage, usage) => budget.record(stage, usage),
     };
 
+    // A pair nobody answered about is no doubt: the next run would change what this one left.
+    const strictJudge: DuplicateJudge = {
+      ...judge,
+      async judge(questions, record) {
+        const result = await judge.judge(questions, record);
+        const failure = result.answers.find(isCallFailure);
+        if (failure) throw new ReprocessInterrupted(`The model gave no answer about some pair (${failure.reason}).`);
+        return result;
+      },
+    };
+
     return repo.rehearse(apply, async (tx) => {
+      // Read again: a person may have decided on some while they were being located.
+      const before = await tx.processed();
       const merged: ReprocessReport["merged"] = [];
 
       async function relocate(incident: ReprocessedIncident) {
@@ -111,7 +126,7 @@ export const reprocessIncidents =
         await tx.restartDeduplication();
         const doubts: [DedupIncident, DedupIncident][] = [];
         const absorbed = new Set<string>();
-        const deduplicate = deduplicateIncidents(tx, judge, strictBudget, cities, {
+        const deduplicate = deduplicateIncidents(tx, strictJudge, strictBudget, cities, {
           onDoubt: (candidate, incoming) => doubts.push([candidate, incoming]),
           onMerge: (kept, gone) => {
             merged.push({ kept: summaryOf(kept), absorbed: summaryOf(gone) });

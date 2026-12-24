@@ -77,7 +77,7 @@ export type PipelineOptions = {
   jobs: PgBoss;
   /** The filter, classifier, extractor and duplicate judge adapters: switching provider is switching these. */
   llm: LlmStages;
-  /** The geocoders, tried in order until one resolves a place: Georef first, then the fallback. */
+  /** The geocoders, tried in order until one resolves a place (see `geocodersFor`). */
   geocoders: Geocoder[];
   /** What belongs to each city of the urban area, for the localities that Publications name. */
   cities: City[];

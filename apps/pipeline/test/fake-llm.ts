@@ -57,6 +57,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
   const scripts = new Map<string, Script>();
   const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][], distances: [] as (number | null)[] };
   let cost = costPerCall;
+  let judgeDown = false;
   let verdict: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict) = "unsure";
 
   const scriptOf = (publication: PublicationText) =>
@@ -110,6 +111,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     async judge(questions) {
       seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
       seen.distances.push(...questions.map((question) => question.distanceMeters));
+      if (judgeDown) return { answers: questions.map(() => callFailure("provider outage")), usage: [] };
       return { answers: questions.map(({ a, b }) => ({ verdict: typeof verdict === "function" ? verdict(a.title ?? "", b.title ?? "") : verdict })), usage: usage("fake/judge", questions.length) };
     },
   };
@@ -124,6 +126,10 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     judgeSays(answer: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict)) {
       verdict = answer;
     },
+    /** From now on the duplicate judge answers nothing usable. */
+    judgeFails() {
+      judgeDown = true;
+    },
     /** Changes what each later model call costs. */
     costEachCall(usd: number) {
       cost = usd;
@@ -132,6 +138,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
       scripts.clear();
       cost = costPerCall;
       verdict = "unsure";
+      judgeDown = false;
       for (const list of Object.values(seen)) list.length = 0;
     },
   };

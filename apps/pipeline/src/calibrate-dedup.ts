@@ -26,7 +26,8 @@ import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
  * one request per second per host. For a grid of radii and windows it reports how many true duplicate
  * pairs become candidates (recall) and how many distinct pairs do too (each one a model call, or a
  * wrong merge when it also meets the "sure" rule). It also measures the matching of an
- * Incident with no place against the located ones, and the model calls it costs. The chosen values live in
+ * Incident with no place against the located ones, and the most model calls it costs, without
+ * asking for a place named in common as deduplication does. The chosen values live in
  * `incidents/domain/placement.ts` and docs/calibracion-deduplicacion.md.
  *
  *   pnpm -F @habitat/pipeline calibrate-dedup [--places places.json] [--judge claude-code:claude-sonnet-5-6] [--out report.json]
@@ -168,7 +169,7 @@ for (const pair of missed) {
   );
 }
 const unlocated = unlocatedMatches(placed, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, GRAN_SANTA_FE.cities);
-// The same cap as the matching done today, where the candidates are the ones with no place.
+// The same cap as when the candidates are the ones with no place.
 const unlocatedSummary = summarizeUnlocated(unlocated, UNLOCATED_CANDIDATES);
 /** Not even their locality was found, so nothing tells they lie outside: they would stay pending too. */
 const outsideNotFound = placed.filter((p) => !p.inUrbanArea && p.place === null);

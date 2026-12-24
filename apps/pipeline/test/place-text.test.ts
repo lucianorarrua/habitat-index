@@ -30,6 +30,7 @@ describe("the texts a geocoder is asked for, in order", () => {
     ["Bv. Gálvez y Rivadavia", ["Bv. Gálvez y Rivadavia"]],
     ["Urquiza al 3026, entre calles Crespo y Suipacha", ["Urquiza 3026"]],
     ["esquina de calles Lamadrid y Jujuy", ["Lamadrid y Jujuy"]],
+    ["un galpón sobre calle sin nombre", ["un galpón sobre calle sin nombre"]],
     ["Lamadrid y calle Jujuy", ["Lamadrid y Jujuy"]],
   ])("%j", (locationText, asked) => {
     expect(addressTexts(locationText)).toEqual(asked);

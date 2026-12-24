@@ -57,9 +57,9 @@ export const within = (pairs: GoldPair[], meters: number, days: number) => pairs
 export type UnlocatedMatch = { incident: PlacedGold; candidates: PlacedGold[] };
 
 /**
- * The matching deduplication does not do: each labeled Incident of the urban area that got no place, with
- * the located ones it would be compared with, the closest in date first. They follow the rules of the
- * matching it does do (same type, `days` or less apart, localities that may be the same, another
+ * How often a report with no place could be of an Incident already on the map: each labeled Incident of the urban area that got no place, with
+ * the located ones it would be compared with, the closest in date first. They follow looser rules than
+ * deduplication, which also asks for a place named in common (same type, `days` or less apart, localities that may be the same, another
  * Publication). The reports of one duplicate group count once when they lie within `meters`, as deduplication
  * would have merged them; farther apart, they are still two Incidents, and each one a candidate.
  * The labels say which day a note came out, not the time, so a candidate of the same day counts.

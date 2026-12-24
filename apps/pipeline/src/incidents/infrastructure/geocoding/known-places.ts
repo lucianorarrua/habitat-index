@@ -9,7 +9,7 @@ type KnownPlace = { kind: "landmark" | "neighborhood"; names: string[]; city: st
 export type KnownPlacesOptions = { places: KnownPlace[]; cities: City[]; defaultLocality: string };
 
 const words = (text: string) => ` ${normalizePlaceName(text).split(/[^a-z0-9ªº]+/).filter(Boolean).join(" ")} `;
-const names = (text: string | null, name: string) => words(text ?? "").includes(words(name));
+const mentions = (text: string | null, name: string) => words(text ?? "").includes(words(name));
 
 function knownPlaces(kind: KnownPlace["kind"], { places, cities, defaultLocality }: KnownPlacesOptions, where: (query: PlaceQuery) => (string | null)[]): Geocoder {
   const ofKind = places.filter((place) => place.kind === kind);
@@ -18,11 +18,11 @@ function knownPlaces(kind: KnownPlace["kind"], { places, cities, defaultLocality
     async locate(query) {
       const city = certainCityOf(cities, query.locality ?? defaultLocality);
       const place = ofKind.find(
-        ({ names: known, city: itsCity, within }) =>
+        ({ names, city: itsCity, within }) =>
           city !== null &&
           samePlaceName(city.name, itsCity) &&
-          known.some((name) => where(query).some((text) => names(text, name))) &&
-          (within === undefined || [query.locationText, query.neighborhood, query.locality].some((text) => names(text, within))),
+          names.some((name) => where(query).some((text) => mentions(text, name))) &&
+          (within === undefined || [query.locationText, query.neighborhood, query.locality].some((text) => mentions(text, within))),
       );
       // Never finer than a neighborhood: the point says where the place is, not which door the Incident happened at.
       return place ? { point: place.point, precision: "neighborhood" } : null;

@@ -72,8 +72,7 @@ export const resolveIncident =
         if (partner?.status === "pending_review" && partner.reviewReason === "possible_duplicate") {
           await repo.settle(partner.id, CONFIRMED);
           await repo.markReviewed(partner.id);
-        }
-        else if (partner) await repo.forgetPossibleDuplicate(partner.id);
+        } else if (partner) await repo.forgetPossibleDuplicate(partner.id);
         return;
       }
       case "dismiss": {

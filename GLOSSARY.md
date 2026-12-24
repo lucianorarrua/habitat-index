@@ -110,7 +110,11 @@ _Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, 
 **Localidad**:
 Ciudad o pueblo donde ocurrió un **Hecho**, según lo nombra la **Publicación**; si ninguna lo nombra, queda sin dato. Orienta al geocodificador y dice qué **Hechos** pueden ser el mismo, para lo que cada ciudad incluye sus distritos y barrios (Colastiné es parte de Santa Fe; Santo Tomé no). Decide la pertenencia al **Núcleo urbano** solo de un **Hecho** que no se pudo ubicar y nombra, sin dudas, una localidad de afuera.
 _Avoid_: Ciudad, municipio
-_Code_: locality (en la exportación), `localityHint` (en el **Hecho** guardado), City (cada ciudad del núcleo con lo que incluye)
+_Code_: locality (en la exportación), `localityHint` (en el **Hecho** guardado)
+
+**Ciudad del núcleo**:
+Cada una de las ciudades que forman un **Núcleo urbano**, con los distritos y barrios que las **Publicaciones** nombran en su lugar. Dos **Localidades** de la misma ciudad del núcleo pueden ser el mismo lugar.
+_Code_: City
 
 **Vehículo robado**:
 Auto o moto que se llevaron en un **Hecho** de tipo `robo_vehiculo`; si ninguna **Publicación** lo dice, queda sin dato.

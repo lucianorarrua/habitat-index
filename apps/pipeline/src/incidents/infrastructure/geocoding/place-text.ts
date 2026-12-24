@@ -32,7 +32,7 @@ export function addressText(locationText: string): string {
 }
 
 /** Where a street starts being named after a place that is not one: "Imprenta Oficial, sobre avenida Peñaloza". */
-const STREET_WITHIN = /(?:inmediaciones|cercan[ií]as|esquina|intersecci[oó]n|cruce)\s+(?:del?|entre)\s+|(?:calles?|avenidas?|bulevar|bv\.?|pasaje)\s+\p{Lu}/iu;
+const STREET_WITHIN = /(?:inmediaciones|cercan[ií]as|esquina|intersecci[oó]n|cruce)\s+(?:del?|entre)\s+|(?:calles?|avenidas?|bulevar|bv\.?|pasaje)\s+(?-i:\p{Lu})/iu;
 
 /**
  * The texts to ask a geocoder for, the best first: the whole place (see `addressText`), then the street it names after

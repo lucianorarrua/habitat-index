@@ -14,7 +14,9 @@ Si un **Hecho** no coincide con ninguno por tipo y distancia, se lo compara con 
 - **Ubicado solo en la calle**: el punto puede caer en cualquier parte de la calle, a kilómetros, así que la distancia no dice nada. Se comparan si las notas nombran una calle o un barrio en común, y no localidades distintas.
 - **Ubicado solo en el barrio**: igual que con la calle, si las notas nombran un lugar en común la distancia no descarta el par ni se le dice al modelo. "Barrio Favaloro, Colastiné" quedó a 11 km de "Favaloro, Colastiné Norte". Si no nombran nada en común, se comparan solo a menos de **X**.
 
-Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** más grave, con el título que lo cuenta. Si el modelo duda, falla o no queda presupuesto, los dos quedan pendientes como posible duplicado, igual que con los del mismo tipo. La excepción es cuando ninguna distancia respalda la duda (alguno está ubicado solo en la calle, o están a más de **X**): los dos siguen confirmados. Una duda no corta la búsqueda: si después aparece uno que el modelo dice que es el mismo, se une a ese. Vale solo para esta comparación: dos del mismo tipo a menos de **X** ya se compararon antes, por tipo y distancia, y ahí la duda los deja pendientes aunque alguno esté ubicado solo en la calle.
+Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** más grave, con el título que lo cuenta. Si el modelo duda, falla o no queda presupuesto, los dos quedan pendientes como posible duplicado, igual que con los del mismo tipo. La excepción es cuando ninguna distancia respalda la duda (alguno está ubicado solo en la calle, o en un barrio que las dos notas nombran, o están a más de **X**): los dos siguen confirmados. Vale solo para esta comparación: dos del mismo tipo a menos de **X** ya se compararon antes, por tipo y distancia, y ahí la duda los deja pendientes aunque alguno esté ubicado solo en la calle, salvo que el punto sea el de un barrio que las dos notas nombran.
+
+En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo según el modelo, se une a ese.
 
 ### Muestra con el modelo real
 
@@ -95,7 +97,7 @@ Por eso las comparaciones quedan activadas y la pregunta sigue llevando solo tí
 | Intento de robo de un vacuno en la zona de la Costa (2026-12-21) / Intento de robo en una vivienda de calle Gaboto (2026-12-23) | distintos | distintos |
 | Hurto de productos en un bazar (2026-12-21) / Hurto de un árbol de Navidad en el hall de un edificio (2026-12-23) | distintos | distintos |
 
-Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría otro modelo, como el que se usa por defecto (`anthropic:claude-haiku-5-5`): **antes de cambiar el juez hay que repetirla**. Photon no respondía durante el ensayo, así que los **Hechos** que dependen de él conservaron la ubicación que ya tenían. Los pares equivalentes del conjunto de evaluación tampoco se pudieron medir por eso; se hace con `calibrate-dedup --judge`.
+Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría otro modelo. El juez por defecto (`anthropic:claude-haiku-5-5`) no se pudo medir, porque la licencia de Claude Code no lo ofrece y no había clave de API: **antes de usarlo, o de cambiar el juez, hay que repetir la muestra**. Photon no respondía durante el ensayo, así que los **Hechos** que dependen de él conservaron la ubicación que ya tenían. Los pares equivalentes del conjunto de evaluación tampoco se pudieron medir por eso; se hace con `calibrate-dedup --judge`.
 
 ## Hechos pendientes sin ubicación
 

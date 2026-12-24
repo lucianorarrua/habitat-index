@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { IncidentsWaiting, ReprocessBudgetSpent } from "../src/incidents/index.ts";
+import { IncidentsWaiting, ReprocessBudgetSpent, ReprocessInterrupted } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -161,11 +161,11 @@ describe("reprocessing the Incidents already stored", () => {
   });
 
   it("joins one that was pending as a possible duplicate with a confirmed one, and the doubt no longer holds it", async () => {
-    const wounded = { crimeType: "herido_arma_fuego", locationText: "bañado de Colastiné Norte", neighborhood: "Colastiné Norte", localityHint: "Santa Fe", locationPrecision: "neighborhood" };
-    llm.script("bañado", { incidents: [{ ...wounded, title: "Bañado" }] });
+    const wounded = { crimeType: "herido_arma_fuego", neighborhood: "Colastiné Norte", localityHint: "Santa Fe", locationPrecision: "neighborhood" };
+    llm.script("bañado", { incidents: [{ ...wounded, title: "Bañado", locationText: "un descampado", neighborhood: null }] });
     llm.script("murió", { incidents: [{ ...wounded, crimeType: "homicidio", title: "Murió", locationText: "sector Favaloro, Colastiné Norte" }] });
     llm.script("favaloro", { incidents: [{ ...wounded, title: "Favaloro", locationText: "casa 122 del barrio Favaloro, Colastiné", neighborhood: "Favaloro" }] });
-    georef.knows("bañado de Colastiné Norte", PLACES.colastine, "neighborhood");
+    georef.knows("un descampado", PLACES.colastine, "neighborhood");
     georef.knows("sector Favaloro, Colastiné Norte", PLACES.colastine, "neighborhood");
     georef.knows("casa 122 del barrio Favaloro, Colastiné", FAR, "neighborhood");
     await settle([await publish("a", "Bañado.")]);
@@ -184,6 +184,46 @@ describe("reprocessing the Incidents already stored", () => {
     expect(after).toEqual({ Bañado: ["confirmed", null, 1], Murió: ["confirmed", null, 2] });
     await pipeline.reprocessIncidents({ apply: true });
     expect(await standing()).toEqual(after);
+  });
+
+  it("keeps on the map a confirmed one joined into one whose possible duplicate was dismissed", async () => {
+    llm.script("hurto uno", { incidents: [{ crimeType: "hurto", title: "Uno", locationText: "Moreno 3600" }] });
+    llm.script("hurto dos", { incidents: [{ crimeType: "hurto", title: "Dos", locationText: "Moreno 3100" }] });
+    llm.script("hurto tres", { incidents: [{ crimeType: "hurto", title: "Tres", locationText: "Moreno 9999" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Moreno 3100", CLOSE);
+    georef.knows("Moreno 9999", FAR);
+    await settle([await publish("a", "Hurto uno.")]);
+    await settle([await publish("b", "Hurto dos.")]);
+    await settle([await publish("c", "Hurto tres.", "2026-12-02")]);
+    await pipeline.resolveIncident(await idOf("Dos"), { action: "dismiss" });
+    expect(await standing()).toMatchObject({ Uno: ["pending_review", "possible_duplicate", 1], Tres: ["confirmed", null, 1] });
+    georef.knows("Moreno 9999", CLOSE);
+    llm.judgeSays("same");
+
+    await pipeline.reprocessIncidents({ apply: true });
+
+    expect(await standing()).toMatchObject({ Uno: ["confirmed", null, 2], Dos: ["dismissed", "ruled_out", 1] });
+  });
+
+  it("changes nothing when the model does not answer about some pair", async () => {
+    await keptApartByAWrongPoint();
+    const before = await stored();
+    llm.judgeFails();
+
+    await expect(pipeline.reprocessIncidents({ apply: true })).rejects.toThrow(ReprocessInterrupted);
+    expect(await stored()).toEqual(before);
+  });
+
+  it("goes by what a person decided while it was locating", async () => {
+    await keptApartByAWrongPoint();
+    const id = await idOf("Cartera");
+    // The dismissal lands once the Incidents were read, and before anything is changed.
+    georef.onceAsked(() => pipeline.resolveIncident(id, { action: "dismiss" }));
+    llm.judgeSays("same");
+
+    expect(await pipeline.reprocessIncidents({ apply: true })).toMatchObject({ merged: [], dismissed: [] });
+    expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 1], Cartera: ["dismissed", "ruled_out", 1] });
   });
 
   it("changes nothing when the model budget does not cover it", async () => {

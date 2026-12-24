@@ -76,8 +76,7 @@ export interface PlacementRepository {
   markPossibleDuplicates(a: DedupIncident, b: DedupIncident): Promise<void>;
   /**
    * Already compared Incidents with a place, confirmed or pending, of any of `types` and within `windowDays` of
-   * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those that share a
-   * Publication with it. It is for an `incident` with no place, so no distance is known.
+   * `incident`, the closest in date first, leaving out those that share a Publication with it. It is for an `incident` with no place, so no distance is known.
    */
   locatedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<DedupIncident[]>;
   /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
@@ -93,7 +92,10 @@ export type ReprocessedIncident = DedupIncident & {
 
 /** The Incidents already located and compared, to do both again with other rules. */
 export interface ReprocessRepository extends PlacementRepository {
-  /** Every geocoded and compared Incident that is not dismissed. */
+  /**
+   * Every geocoded and compared Incident that is not dismissed. Within `rehearse`, nobody else can change them from
+   * then on until it ends.
+   */
   processed(): Promise<ReprocessedIncident[]>;
   /** Leaves the Incident standing so, with no possible duplicate. */
   reopen(id: string, standing: Pick<Placement, "status" | "reviewReason" | "dismissalReason">): Promise<void>;

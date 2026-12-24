@@ -81,6 +81,16 @@ describe("two Incidents placed only in a neighborhood", () => {
   });
 });
 
+it("two put at the same neighborhood point that name it in common both stay confirmed when the model is not sure", async () => {
+  llm.script("bañado", { incidents: [{ ...DEAD, crimeType: "homicidio", title: "En el bañado", locationText: "bañado de Colastiné Norte" }] });
+  georef.knows("bañado de Colastiné Norte", COLASTINE_NORTE, "neighborhood");
+
+  const incidents = await settleInOrder("Murió.", "Bañado.");
+
+  expect(llm.seen.distances).toEqual([null]);
+  expect(incidents.map((i) => i.status)).toEqual(["confirmed", "confirmed"]);
+});
+
 describe("an Incident with no place and one already on the map", () => {
   it.each([
     ["first", ["Sin lugar.", "Murió."]],
@@ -100,6 +110,16 @@ describe("an Incident with no place and one already on the map", () => {
     if (order === "last") notes.reverse();
 
     expect(await settleInOrder(notes[0]!, notes[1]!)).toMatchObject([{ status: "confirmed", crimeType: "homicidio" }]);
+  });
+
+  it("are compared even while the one on the map waits as a possible duplicate", async () => {
+    llm.script("otro homicidio", { incidents: [{ ...DEAD, title: "Otro homicidio", locationText: "un descampado", neighborhood: null }] });
+    georef.knows("un descampado", COLASTINE_NORTE, "neighborhood");
+    const pending = await settleInOrder("Murió.", "Otro homicidio.");
+    expect(pending.map((i) => i.reviewReason)).toEqual(["possible_duplicate", "possible_duplicate"]);
+    llm.judgeSays("same");
+
+    expect(await settle([await publish("c", "Sin lugar.")])).toHaveLength(2);
   });
 
   it.each(["unsure", "different"] as const)("stay apart, the one on the map confirmed, when the model says %s", async (verdict) => {

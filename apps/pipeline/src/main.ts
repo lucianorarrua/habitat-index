@@ -7,7 +7,7 @@ import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, type Resolution, type StageRunner } from "./incidents/index.ts";
+import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner } from "./incidents/index.ts";
 import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
@@ -215,8 +215,8 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     const [mode] = args;
     if (args.length > 1 || (mode !== undefined && mode !== "apply")) throw new UsageError("Usage: reprocess [apply]");
     const report = await pipeline.reprocessIncidents({ apply: mode === "apply" }).catch((error: unknown) => {
-      if (error instanceof ReprocessBudgetSpent) {
-        throw new UsageError(`${error.message} Nothing was changed. What the model answered is kept: run it again once there is budget.`, { cause: error });
+      if (error instanceof ReprocessBudgetSpent || error instanceof ReprocessInterrupted) {
+        throw new UsageError(`${error.message} Nothing was changed. What the model answered is kept: run it again once that is solved.`, { cause: error });
       }
       if (error instanceof IncidentsWaiting) throw new UsageError(`${error.message} Run place first.`, { cause: error });
       throw error;

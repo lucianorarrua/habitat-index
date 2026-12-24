@@ -192,7 +192,7 @@ describe("deduplication", () => {
 
   it("when the model is not sure either, both stay apart, pending review, each pointing to the other", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
-    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", neighborhood: "Sur", locationPrecision: "neighborhood" }] });
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
     fallback.knows("barrio Sur", FAR_BUT_CLOSE, "neighborhood");
     llm.judgeSays("unsure");
@@ -205,7 +205,7 @@ describe("deduplication", () => {
 
   it("once the month's model budget is spent, a doubtful pair is left to a reviewer", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
-    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", neighborhood: "Sur", locationPrecision: "neighborhood" }] });
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
     fallback.knows("barrio Sur", FAR_BUT_CLOSE, "neighborhood");
     llm.judgeSays("same");

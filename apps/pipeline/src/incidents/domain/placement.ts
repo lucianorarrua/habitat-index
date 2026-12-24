@@ -192,7 +192,7 @@ export const knownDistance = (a: DedupIncident, b: DedupIncident, distanceMeters
 
 /** Whether lying close together backs a doubt about two placed Incidents, so that it leaves both pending. */
 export const isDoubtBacked = (a: DedupIncident, b: DedupIncident, distanceMeters: number): boolean =>
-  distanceMeters <= DEDUP_RADIUS_METERS && !isPlacedAt("street", a, b);
+  distanceMeters <= DEDUP_RADIUS_METERS && knownDistance(a, b, distanceMeters) !== null;
 
 /**
  * Whether two placed Incidents that are no candidates by type and distance may still be one crime: their types
@@ -286,7 +286,9 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   let standing: Standing = { status: target.status, reviewReason: target.reviewReason, dismissalReason: target.dismissalReason };
   // A report pending only on its own place still confirms the crime it tells.
   const confirms = incoming.status === "confirmed" || (incoming.status === "pending_review" && incoming.reviewReason === "unresolved_location");
-  if (target.status === "pending_review" && !doubtsDuplicate(target)) {
+  // Its possible duplicate was dismissed, so the doubt left is whether it is one crime: a confirmed report of it says so.
+  if (target.reviewReason === "possible_duplicate" && target.possibleDuplicateOf === null && incoming.status === "confirmed") standing = CONFIRMED;
+  else if (target.status === "pending_review" && !doubtsDuplicate(target)) {
     if (confirms) {
       standing = place.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
     }
