@@ -76,6 +76,7 @@ export interface PlacementRepository {
 export interface DuplicateJudge {
   readonly name: string;
   readonly maxCostUsd: CostBound<DuplicateQuestion>;
+  readonly alreadyPaid?: AlreadyPaid<DuplicateQuestion>;
   judge(questions: DuplicateQuestion[]): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
 }
 
@@ -122,7 +123,7 @@ export const isCallFailure = (answer: object): answer is CallFailure =>
 
 /**
  * What a stage answered, in the order of its input, and every call it paid for: `usage` covers the
- * calls whose answer was a failure too.
+ * calls whose answer was a failure too, but not those whose cost the adapter already recorded itself.
  */
 export type StageResult<A> = { answers: (A | CallFailure)[]; usage: LlmUsage[] };
 
@@ -142,6 +143,20 @@ export class LlmStageError extends Error {
 /** The most one call of a stage can cost, in USD, so a budget that must not be exceeded can tell what still fits. */
 export type CostBound<T> = (item: T) => number;
 
+/**
+ * Which of the items an earlier, interrupted run already paid a call for: asking again only reads the answer,
+ * so they need no budget. Only an adapter that remembers its calls has it.
+ */
+export type AlreadyPaid<T> = (items: T[]) => Promise<boolean[]>;
+
+/** The batches of calls sent to a provider, which go on, and are charged, after the run that sent them dies. */
+export interface SentBatches {
+  /** Waits for each batch whose cost is not recorded yet and records it. Fails if one was never confirmed. */
+  settleOpen(): Promise<void>;
+  /** Settles the batch never confirmed as the operator found it: created as `batchId`, or never created (`null`). */
+  resolve(batchId: string | null): Promise<void>;
+}
+
 /** The cheap check that runs before any LLM stage and must not lose Incidents; a free filter reports no usage. */
 export interface PublicationFilter {
   /**
@@ -150,6 +165,7 @@ export interface PublicationFilter {
    */
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
+  readonly alreadyPaid?: AlreadyPaid<PublicationText>;
   filter(publications: PublicationText[]): Promise<StageResult<{ passes: boolean }>>;
 }
 
@@ -159,6 +175,7 @@ export type Classification = { reportsIncident: true } | { reportsIncident: fals
 export interface PublicationClassifier {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
+  readonly alreadyPaid?: AlreadyPaid<PublicationText>;
   classify(publications: PublicationText[]): Promise<StageResult<Classification>>;
 }
 
@@ -168,6 +185,7 @@ export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardRea
 export interface IncidentExtractor {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
+  readonly alreadyPaid?: AlreadyPaid<PublicationText>;
   extract(publications: PublicationText[]): Promise<StageResult<Extraction>>;
 }
 
@@ -177,7 +195,8 @@ export type BudgetName = "monthly" | "backfill";
 /**
  * How far the historical backfill got with a Source. The first counts are Publications: `waiting` to be
  * assessed, `discarded` for reporting no Incident (by the filter, the classifier or the taxonomy) and `failed`
- * because the model gave no usable answer. The rest are the Incidents they support, by status: one that
+ * because the model gave no usable answer. `undated` ones are apart from them: a feed that reaches the history
+ * listed them and nothing says when they were published, so no model sees them. The rest are the Incidents they support, by status: one that
  * several Sources report counts for each of them, and once in the total.
  */
 export type HistoryCounts = {
@@ -186,6 +205,7 @@ export type HistoryCounts = {
   waiting: number;
   discarded: number;
   failed: number;
+  undated: number;
   confirmed: number;
   pending: number;
   dismissed: number;
@@ -220,9 +240,15 @@ export interface AssessmentRepository {
   unassessed(urls: string[]): Promise<PublicationText[]>;
   /**
    * Up to `limit` Publications not assessed yet, oldest first, leaving out the URLs in `excluding` and,
-   * when `from` is given, those published before it: older ones are the backfill's.
+   * when `from` is given, those not current (see `isCurrent`).
    */
   pending(limit: number, excluding?: ReadonlySet<string>, from?: string): Promise<PublicationText[]>;
+  /**
+   * Whether the Publication was published from `from` on, so it is not the backfill's. One with no date is
+   * current when a daily feed listed it, since it was just published as far as anyone knows, but not when a
+   * feed that reaches the history did: it may be from any time.
+   */
+  isCurrent(url: string, from: string): Promise<boolean>;
   /** The URLs of up to `limit` Publications of the window not assessed yet, newest first. */
   pendingHistory(window: HistoryWindow, limit: number): Promise<string[]>;
   countPendingHistory(window: HistoryWindow): Promise<number>;

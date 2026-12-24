@@ -97,7 +97,9 @@ export const deduplicateIncidents =
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
 
     async function ask(a: DedupIncident, b: DedupIncident, distanceMeters: number | null) {
-      const questions = await budget.affordable([{ a, b, distanceMeters }], judge.maxCostUsd);
+      const asked = [{ a, b, distanceMeters }];
+      const [paid] = (await judge.alreadyPaid?.(asked)) ?? [];
+      const questions = paid ? asked : await budget.affordable(asked, judge.maxCostUsd);
       if (questions.length === 0) return "unsure" as const;
       const { answers, usage } = await judge.judge(questions);
       await budget.record("deduplicate", usage);

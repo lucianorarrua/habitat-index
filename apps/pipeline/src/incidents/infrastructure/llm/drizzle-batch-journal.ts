@@ -1,32 +1,88 @@
 import { type Db, schema, sql } from "@habitat/db";
-import type { BatchJournal } from "./anthropic.ts";
+import type { BudgetName, SpendStage } from "../../domain/ports.ts";
+import { drizzleSpendLedger } from "../drizzle-spend-ledger.ts";
+import type { BatchJournal } from "./message-batches.ts";
 
-const { llmBatches } = schema;
+const { llmBatches, llmBatchRequests } = schema;
 
-/** Anthropic keeps a batch's results for 29 days: one older than this is sent again. */
+/** Anthropic keeps a batch's results for 29 days: a request sent before this is sent again. */
 const KEPT_DAYS = 28;
 
-export function drizzleBatchJournal(db: Db): BatchJournal {
-  const isFor = (requests: string) => sql`${llmBatches.requestsHash} = ${requests}`;
+/** Remembers the batches in the database, and records their cost there against `budget`, the one they are sent on. */
+export function drizzleBatchJournal(db: Db, budget: BudgetName): BatchJournal {
+  const isIntent = (id: string) => sql`${llmBatches.id} = ${id}`;
+  const carriedByIntent = sql`${llmBatchRequests.llmBatchId} = ${llmBatches.id}`;
   return {
     async find(requests) {
-      const [row] = await db
-        .select({ batchId: llmBatches.batchId, billed: llmBatches.billed })
+      if (requests.length === 0) return new Map();
+      const rows = await db
+        .select({ request: llmBatchRequests.requestHash, batchId: sql<string>`${llmBatches.batchId}` })
+        .from(llmBatchRequests)
+        .innerJoin(llmBatches, carriedByIntent)
+        .where(
+          sql`${llmBatchRequests.requestHash} IN ${requests} AND ${llmBatches.batchId} IS NOT NULL
+            AND ${llmBatches.sentAt} > now() - make_interval(days => ${KEPT_DAYS}::int)`,
+        );
+      return new Map(rows.map(({ request, batchId }) => [request, batchId]));
+    },
+
+    open: (requests, { stage, model }) =>
+      db.transaction(async (tx) => {
+        const [intent] = await tx.insert(llmBatches).values({ stage, model, budget }).returning({ id: llmBatches.id });
+        const llmBatchId = intent!.id;
+        await tx
+          .insert(llmBatchRequests)
+          .values(requests.map((requestHash) => ({ requestHash, llmBatchId })))
+          .onConflictDoUpdate({ target: llmBatchRequests.requestHash, set: { llmBatchId } });
+        return llmBatchId;
+      }),
+
+    async confirm(intent, batchId) {
+      await db.update(llmBatches).set({ batchId }).where(isIntent(intent));
+    },
+
+    async cancel(intent) {
+      await db.delete(llmBatches).where(isIntent(intent));
+    },
+
+    async unconfirmed() {
+      const [intent] = await db.select().from(llmBatches).where(sql`${llmBatches.batchId} IS NULL`).orderBy(llmBatches.sentAt).limit(1);
+      if (!intent) return undefined;
+      const rows = await db.select().from(llmBatchRequests).where(sql`${llmBatchRequests.llmBatchId} = ${intent.id}`);
+      return {
+        id: intent.id,
+        stage: intent.stage as SpendStage,
+        model: intent.model,
+        requests: rows.map(({ requestHash }) => requestHash),
+        sentAt: new Date(intent.sentAt),
+      };
+    },
+
+    async known(batchIds) {
+      if (batchIds.length === 0) return new Set();
+      const rows = await db.select({ batchId: llmBatches.batchId }).from(llmBatches).where(sql`${llmBatches.batchId} IN ${batchIds}`);
+      return new Set(rows.map(({ batchId }) => batchId!));
+    },
+
+    unbilled: () =>
+      db
+        .select({ batchId: sql<string>`${llmBatches.batchId}`, model: llmBatches.model })
         .from(llmBatches)
-        .where(sql`${isFor(requests)} AND ${llmBatches.sentAt} > now() - make_interval(days => ${KEPT_DAYS}::int)`);
-      return row;
-    },
-    async save(requests, batchId) {
-      await db
-        .insert(llmBatches)
-        .values({ requestsHash: requests, batchId })
-        .onConflictDoUpdate({ target: llmBatches.requestsHash, set: { batchId, billed: false, sentAt: sql`now()` } });
-    },
-    async markBilled(requests) {
-      await db.update(llmBatches).set({ billed: true }).where(isFor(requests));
-    },
-    async forget(requests) {
-      await db.delete(llmBatches).where(isFor(requests));
-    },
+        .where(sql`${llmBatches.batchId} IS NOT NULL AND NOT ${llmBatches.billed}`)
+        .orderBy(llmBatches.sentAt),
+
+    // One transaction: a cut leaves the batch unbilled and its cost unrecorded, or neither.
+    settle: (batchId, usage, answered) =>
+      db.transaction(async (tx) => {
+        const [unbilled] = await tx
+          .update(llmBatches)
+          .set({ billed: true })
+          .where(sql`${llmBatches.batchId} = ${batchId} AND NOT ${llmBatches.billed}`)
+          .returning({ stage: llmBatches.stage, budget: llmBatches.budget });
+        if (unbilled) await drizzleSpendLedger(tx).record(unbilled.stage as SpendStage, usage, new Date(), unbilled.budget as BudgetName);
+        const ofBatch = sql`${llmBatchRequests.llmBatchId} IN (SELECT ${llmBatches.id} FROM ${llmBatches} WHERE ${llmBatches.batchId} = ${batchId})`;
+        await tx.delete(llmBatchRequests).where(answered.length > 0 ? sql`${ofBatch} AND ${llmBatchRequests.requestHash} NOT IN ${answered}` : ofBatch);
+        return [];
+      }),
   };
 }

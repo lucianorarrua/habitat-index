@@ -76,6 +76,8 @@ export function pgBossPublicationQueue(boss: PgBoss): PublicationQueue {
 export type Stages = {
   scanFeed: (feedUrl: string) => Promise<unknown>;
   storePublication: (lead: PublicationLead) => Promise<StoredPublication>;
+  /** Whether a stored Publication is assessed by its own job; if not, it is left to the historical backfill. */
+  isCurrent: (url: string) => Promise<boolean>;
   assessPublications: (urls: string[]) => Promise<unknown>;
   assessPending: () => Promise<unknown>;
   /** Each runs its stage over every Incident waiting for it. */
@@ -83,11 +85,8 @@ export type Stages = {
   deduplicateIncidents: () => Promise<unknown>;
 };
 
-/**
- * Runs each stage's use case for the jobs of its queue. A Publication published before `currentFrom` is
- * stored but not assessed: it is left to the historical backfill, which has its own budget.
- */
-export async function startWorkers(boss: PgBoss, stages: Stages, currentFrom?: string) {
+/** Runs each stage's use case for the jobs of its queue. A Publication that is not current is stored but not assessed. */
+export async function startWorkers(boss: PgBoss, stages: Stages) {
   await prepareQueues(boss);
   // Feeds scan side by side, so a long ID walk or a heavy feed does not hold back LT10's 30-minute RSS.
   await boss.work<ScanFeedJob>(SCAN_FEED, { localConcurrency: 4 }, async (jobs) => {
@@ -96,9 +95,8 @@ export async function startWorkers(boss: PgBoss, stages: Stages, currentFrom?: s
   // Side by side too: a history sitemap queues thousands. The HTTP client still spaces the requests to each host.
   await boss.work<PublicationLead>(STORE_PUBLICATION, { localConcurrency: 4 }, async (jobs) => {
     for (const { data } of jobs) {
-      const { stored, url, publishedAt } = await stages.storePublication(data);
-      const historical = currentFrom !== undefined && publishedAt !== null && Date.parse(publishedAt) < Date.parse(currentFrom);
-      if (stored && !historical) await boss.send(ASSESS_PUBLICATION, { url } satisfies AssessPublicationJob);
+      const { stored, url } = await stages.storePublication(data);
+      if (stored && (await stages.isCurrent(url))) await boss.send(ASSESS_PUBLICATION, { url } satisfies AssessPublicationJob);
     }
   });
   // The Incidents an assessment stores go on to geocoding, and from there to deduplication.

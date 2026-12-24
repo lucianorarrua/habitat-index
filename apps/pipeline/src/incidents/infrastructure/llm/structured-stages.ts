@@ -45,6 +45,9 @@ export type ModelRequest = { key: string; prompt: string };
 /** Asks a model the task about every request, answering one JSON object per request, in order. */
 export type StructuredCall = (requests: ModelRequest[], task: StructuredTask) => Promise<StageResult<Record<string, unknown>>>;
 
+/** Which of the requests an earlier run already sent and paid for, so asking again only reads their answers. */
+export type AlreadySent = (requests: ModelRequest[], task: StructuredTask) => Promise<boolean[]>;
+
 /** Parses each answer into the stage's shape, leaving failures as they are. */
 const mapAnswers = <A>({ answers, usage }: StageResult<Record<string, unknown>>, parse: (answer: Record<string, unknown>) => A) => ({
   answers: answers.map((answer): A | CallFailure => (isCallFailure(answer) ? answer : parse(answer))),
@@ -63,14 +66,17 @@ const judgeRequest = (question: DuplicateQuestion): ModelRequest => ({
 });
 
 /** The LLM stages of a provider whose models answer JSON against a schema (Anthropic, Google). */
-export function structuredStages(adapter: string, call: StructuredCall, maxCost: StructuredCostBound) {
+export function structuredStages(adapter: string, call: StructuredCall, maxCost: StructuredCostBound, alreadySent?: AlreadySent) {
   const name = `${adapter}@${PROMPT_VERSION}`;
   const boundOf = (task: StructuredTask, prompt: string) => maxCost([task.system, JSON.stringify(task.schema), prompt], task.stage);
   const maxCostOf = (task: StructuredTask) => (publication: PublicationText) => boundOf(task, publicationPrompt(publication));
+  const paidFor = <T>(task: StructuredTask, toRequests: (items: T[]) => ModelRequest[]) =>
+    alreadySent && { alreadyPaid: (items: T[]) => alreadySent(toRequests(items), task) };
   return {
     filter: (): PublicationFilter => ({
       name,
       maxCostUsd: maxCostOf(TASKS.filter),
+      ...paidFor(TASKS.filter, asRequests),
       async filter(publications) {
         return mapAnswers(await call(asRequests(publications), TASKS.filter), parseFilterAnswer);
       },
@@ -78,6 +84,7 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
     classifier: (): PublicationClassifier => ({
       name,
       maxCostUsd: maxCostOf(TASKS.classify),
+      ...paidFor(TASKS.classify, asRequests),
       async classify(publications) {
         return mapAnswers(await call(asRequests(publications), TASKS.classify), parseClassification);
       },
@@ -85,6 +92,7 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
     extractor: (): IncidentExtractor => ({
       name,
       maxCostUsd: maxCostOf(TASKS.extract),
+      ...paidFor(TASKS.extract, asRequests),
       async extract(publications) {
         return mapAnswers(await call(asRequests(publications), TASKS.extract), parseExtraction);
       },
@@ -92,6 +100,7 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
     judge: (): DuplicateJudge => ({
       name: `${adapter}@${JUDGE_PROMPT_VERSION}`,
       maxCostUsd: (question) => boundOf(TASKS.deduplicate, judgeRequest(question).prompt),
+      ...paidFor(TASKS.deduplicate, (questions: DuplicateQuestion[]) => questions.map(judgeRequest)),
       async judge(questions) {
         return mapAnswers(await call(questions.map(judgeRequest), TASKS.deduplicate), parseDuplicateVerdict);
       },

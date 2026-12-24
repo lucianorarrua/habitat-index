@@ -1,5 +1,6 @@
 import { applyTaxonomyRules, type DiscardReason, type Provenance, type PublicationText } from "../domain/extraction.ts";
 import {
+  type AlreadyPaid,
   type Assessment,
   type DuplicateJudge,
   type AssessmentRepository,
@@ -8,6 +9,7 @@ import {
   LlmStageError,
   type PublicationClassifier,
   type PublicationFilter,
+  type SentBatches,
   type CostBound,
   type SpendStage,
   type StageResult,
@@ -17,7 +19,14 @@ import type { Budget } from "./budget.ts";
 /** How many Publications one sweep of `assessPending` takes. */
 const PENDING_SWEEP = 50;
 
-export type LlmStages = { filter: PublicationFilter; classifier: PublicationClassifier; extractor: IncidentExtractor; judge: DuplicateJudge };
+export type LlmStages = {
+  filter: PublicationFilter;
+  classifier: PublicationClassifier;
+  extractor: IncidentExtractor;
+  judge: DuplicateJudge;
+  /** Set when some stage sends its calls in batches. */
+  batches?: SentBatches;
+};
 
 export type AssessedPublication =
   | { url: string; outcome: "filtered_out" }
@@ -35,7 +44,8 @@ export type AssessmentSummary = { assessed: AssessedPublication[]; deferred: str
  *
  * Every call a stage pays for is recorded, even when the stage then fails. Each stage calls the model only
  * for the Publications the budget still affords, in as many rounds as that takes, and the rest are deferred
- * (left unassessed). A Publication the model cannot answer for is marked failed, so no sweep pays for it again.
+ * (left unassessed). Those an interrupted run already paid for need no budget: they go first, on their own.
+ * A Publication the model cannot answer for is marked failed, so no sweep pays for it again.
  * Idempotent: an assessed Publication is skipped.
  */
 export const assessPublications =
@@ -64,19 +74,23 @@ export const assessPublications =
     async function stage<A extends object>(
       name: SpendStage,
       waiting: PublicationText[],
-      maxCostUsd: CostBound<PublicationText>,
+      { maxCostUsd, alreadyPaid }: { maxCostUsd: CostBound<PublicationText>; alreadyPaid?: AlreadyPaid<PublicationText> },
       call: (publications: PublicationText[]) => Promise<StageResult<A>>,
       settle: (publication: PublicationText, answer: A) => Promise<boolean>,
     ): Promise<PublicationText[]> {
       const next: PublicationText[] = [];
-      let left = waiting;
-      while (left.length > 0) {
-        const round = await budget.affordable(left, maxCostUsd);
+      const paid = (await alreadyPaid?.(waiting)) ?? [];
+      let left = waiting.filter((_, i) => !paid[i]);
+      let round = waiting.filter((_, i) => paid[i]);
+      while (round.length > 0 || left.length > 0) {
         if (round.length === 0) {
-          deferred.push(...left);
-          break;
+          round = await budget.affordable(left, maxCostUsd);
+          if (round.length === 0) {
+            deferred.push(...left);
+            break;
+          }
+          left = left.slice(round.length);
         }
-        left = left.slice(round.length);
         let result: StageResult<A>;
         try {
           result = await call(round);
@@ -95,8 +109,9 @@ export const assessPublications =
             next.push(publication);
           }
         }
+        round = [];
       }
-      return next;
+      return next.sort(byOrder);
     }
 
     const discard = async (url: string, discardReason: DiscardReason) => {
@@ -104,17 +119,17 @@ export const assessPublications =
       return false;
     };
 
-    const passing = await stage("filter", publications, filter.maxCostUsd, (list) => filter.filter(list), async ({ url }, { passes }) => {
+    const passing = await stage("filter", publications, filter, (list) => filter.filter(list), async ({ url }, { passes }) => {
       if (passes) return true;
       await conclude(url, { outcome: "filtered_out", provenance }, { url, outcome: "filtered_out" });
       return false;
     });
 
-    const reporting = await stage("classify", passing, classifier.maxCostUsd, (list) => classifier.classify(list), async ({ url }, answer) =>
+    const reporting = await stage("classify", passing, classifier, (list) => classifier.classify(list), async ({ url }, answer) =>
       answer.reportsIncident ? true : discard(url, answer.discardReason),
     );
 
-    await stage("extract", reporting, extractor.maxCostUsd, (list) => extractor.extract(list), async ({ url, publishedOn }, answer) => {
+    await stage("extract", reporting, extractor, (list) => extractor.extract(list), async ({ url, publishedOn }, answer) => {
       const incidents = applyTaxonomyRules(answer.incidents, publishedOn);
       // Everything reported was excluded by the taxonomy, or the extractor found nothing to date and place.
       if (incidents.length === 0) return discard(url, answer.discardReason ?? "excluded_by_taxonomy");
@@ -127,7 +142,7 @@ export const assessPublications =
 /**
  * Assesses the oldest Publications still waiting, such as those deferred when the budget ran out.
  * `busy` names the Publications something else is about to assess or is assessing (their own job), so
- * the sweep leaves them to it instead of paying for them twice. Those published before `from` are left to
+ * the sweep leaves them to it instead of paying for them twice. Those not current as of `from` are left to
  * the historical backfill, which has its own budget.
  */
 export const assessPending =

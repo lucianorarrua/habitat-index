@@ -1,7 +1,14 @@
 import { type CallFailure, callFailure, LlmStageError, type LlmUsage, type StageResult } from "../../domain/ports.ts";
 
 /** A request to a model provider's HTTP API. */
-export type LlmRequest = { method: "GET" | "POST"; url: string; headers: Record<string, string>; body?: unknown };
+export type LlmRequest = {
+  method: "GET" | "POST";
+  url: string;
+  headers: Record<string, string>;
+  body?: unknown;
+  /** It creates something paid for each time it arrives: it is sent again only when the API surely refused it. */
+  unrepeatable?: boolean;
+};
 
 export type LlmResponse = { status: number; body: string };
 
@@ -42,6 +49,12 @@ const RETRIABLE = new Set([408, 429, 500, 502, 503, 504, 529]);
 /** Whether an error status may go away by itself: a timeout, a rate limit, an overload or an outage. */
 export const isTransient = (status: number) => RETRIABLE.has(status);
 
+/** The API was too busy to take the request in, so nothing came of it. */
+const REFUSED_BUSY = new Set([429, 529]);
+
+/** Whether an error status proves that nothing came of the request. A timeout (408) or a server error does not. */
+export const refusedUnprocessed = (status: number) => REFUSED_BUSY.has(status) || (status >= 400 && status < 500 && status !== 408);
+
 /**
  * Statuses that reject one request for what it carries (malformed, too large, unprocessable): the same
  * Publication fails again on a retry, while the others go through. Any other error status (a wrong key,
@@ -51,10 +64,12 @@ const REJECTS_REQUEST = new Set([400, 413, 422]);
 
 /**
  * Transport over `fetch`. Rate limits and overloads are retried with exponential backoff, honoring
- * `retry-after`; other errors are returned for the adapter to throw.
+ * `retry-after`; other errors are returned for the adapter to throw. An `unrepeatable` request is retried
+ * only when the API was too busy to take it.
  */
 export function fetchLlmTransport({ timeoutMs = 120_000, retries = 4 } = {}): LlmTransport {
-  return async function send({ method, url, headers, body }) {
+  return async function send({ method, url, headers, body, unrepeatable }) {
+    const retriable = unrepeatable ? REFUSED_BUSY : RETRIABLE;
     for (let attempt = 0; ; attempt++) {
       const response = await fetch(url, {
         method,
@@ -63,7 +78,7 @@ export function fetchLlmTransport({ timeoutMs = 120_000, retries = 4 } = {}): Ll
         signal: AbortSignal.timeout(timeoutMs),
       });
       const text = await response.text();
-      if (!RETRIABLE.has(response.status) || attempt >= retries) return { status: response.status, body: text };
+      if (!retriable.has(response.status) || attempt >= retries) return { status: response.status, body: text };
       const retryAfter = Number(response.headers.get("retry-after"));
       const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 2 ** attempt * 1000;
       await new Promise((resolve) => setTimeout(resolve, waitMs));

@@ -4,7 +4,8 @@ import type { BudgetName, SpendLedger, SpendStage } from "../domain/ports.ts";
 
 const { llmSpend } = schema;
 
-export function drizzleSpendLedger(db: Db): SpendLedger {
+/** Takes a transaction too, for a cost that must be recorded along with something else. */
+export function drizzleSpendLedger(db: Pick<Db, "insert" | "select">): SpendLedger {
   return {
     async record(stage, usage, at, budget) {
       if (usage.length === 0) return;

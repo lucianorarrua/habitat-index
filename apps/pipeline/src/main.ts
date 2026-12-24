@@ -4,7 +4,8 @@ import { PgBoss } from "pg-boss";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { backfillBudgetFrom, drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
+import { drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
+import { backfillBudgetFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
@@ -13,7 +14,7 @@ const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.m
 /** The commands that work pg-boss jobs, assess-publication among them. */
 const JOB_COMMANDS = new Set(["worker", "scan"]);
 
-/** Where this command runs the LLM stages; `backfill summary` runs none. */
+/** Where this command runs the LLM stages; `backfill` with an action runs none. */
 function stageRunner(): StageRunner {
   if (JOB_COMMANDS.has(name)) return "jobs";
   return name === "backfill" && args.length === 0 ? "backfill" : "command";
@@ -25,9 +26,10 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root).");
 
 // Chosen from the environment here rather than in composition.ts, which receives them: see docs/adr/0005.
-const backfillBudgetUsd = backfillBudgetFrom(process.env.BACKFILL_BUDGET_USD);
+// The budget is read by the commands that use it, so a wrong one stops no other.
+const backfillBudgetUsd = () => backfillBudgetFrom(process.env.BACKFILL_BUDGET_USD);
 const { db, close } = connect(url);
-const llm = llmStagesFromEnv(process.env, stageRunner(), drizzleBatchJournal(db));
+const llm = llmStagesFromEnv(process.env, stageRunner(), drizzleBatchJournal(db, name === "backfill" ? "backfill" : "monthly"));
 const jobs = new PgBoss(url);
 jobs.on("error", (error) => console.error(error));
 const http = fetchHttpClient();
@@ -101,10 +103,11 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   },
   /**
    * Runs the LLM stages over up to `limit` Publications still unassessed, oldest first, leaving out
-   * those an assess-publication job holds, then geocodes and deduplicates the Incidents they gave, and
-   * prints the outcome and the spend so far. With an
-   * `anthropic:<model>:batch` stage this is the way to process a backlog at half price: batches run
-   * only here and in `backfill`, never in the worker.
+   * those an assess-publication job holds and the history (what was published before 2026-12-01, and what a
+   * historical feed listed with no date), which is `backfill`'s. Then it geocodes and deduplicates the
+   * Incidents they gave, and prints the outcome and the spend so far. With an `anthropic:<model>:batch` stage
+   * this is the way to process a backlog of current Publications at half price: batches run only here and in
+   * `backfill`, never in the worker.
    */
   async assess(limit = "50") {
     // pg-boss is started only to read which Publications a job holds; this process works no jobs.
@@ -123,10 +126,17 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * Assesses the 24 months of history already stored (the scans store it), on the backfill's one-off budget,
    * then geocodes, deduplicates, exports and prints a summary per Source. It goes on from where it stopped
    * when run again. `backfill summary` only prints the summary and how far each feed was scanned. Run it
-   * with the worker stopped: two processes must not deduplicate at once.
+   * with the worker stopped: two processes must not deduplicate at once. When it stops because a batch was
+   * never confirmed, `backfill batch <id | none>` tells it what the operator found.
    */
-  async backfill(action?: string) {
-    if (action !== undefined && action !== "summary") throw new UsageError("Usage: backfill [summary]");
+  async backfill(action?: string, batchId?: string) {
+    if (action === "batch" && batchId) {
+      await pipeline.resolveBatch(batchId === "none" ? null : batchId);
+      console.log("Settled: run backfill again.");
+      return;
+    }
+    if (action !== undefined && action !== "summary") throw new UsageError("Usage: backfill [summary | batch <id | none>]");
+    const budgetUsd = backfillBudgetUsd();
     if (action === undefined) {
       console.log(`Models: ${llm.filter.name}, ${llm.classifier.name}, ${llm.extractor.name}, ${llm.judge.name}.`);
       const { assessed, deferred, geocoding, deduplication } = await pipeline.backfill((count) => console.log(`${count} Publications assessed.`));
@@ -138,7 +148,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     }
     const { sources, total, spentUsd } = await pipeline.backfillSummary();
     console.table([...sources, total]);
-    console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${backfillBudgetUsd} USD.`);
+    console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${budgetUsd} USD.`);
     if (action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
   },
   /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */

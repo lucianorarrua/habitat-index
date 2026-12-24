@@ -1,7 +1,8 @@
 import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
 import { keywordFilter } from "../keyword-filter.ts";
-import { anthropicModels, type BatchJournal } from "./anthropic.ts";
+import { anthropicModels, anthropicSentBatches } from "./anthropic.ts";
 import { googleModels } from "./google.ts";
+import type { BatchJournal } from "./message-batches.ts";
 import { openAiDecisions } from "./openai-decisions.ts";
 import { fetchLlmTransport, type LlmTransport, requireKey } from "./transport.ts";
 import { typeSafeJev } from "./typesafe-jev.ts";
@@ -87,8 +88,9 @@ function unfitFor(runner: "jobs" | "backfill", spec: StageSpec): string | undefi
 /**
  * The LLM stages the environment names (`LLM_FILTER`, `LLM_CLASSIFIER`, `LLM_EXTRACTOR`, `LLM_DEDUPLICATOR`), falling back
  * to the defaults. For `jobs` and `backfill`, a spec that cannot run there is refused up front, so the
- * command does not start with it. The backfill also needs its paid models chosen: its budget is spent once,
- * so it never falls back to a default. `journal` remembers the batches sent across runs. API keys are read
+ * command does not start with it. The backfill also needs its classifier and extractor chosen: its budget is
+ * spent once, nearly all of it on them, so neither falls back to a default (the filter and the duplicate judge
+ * do). `journal` remembers the batches sent across runs. API keys are read
  * only when a model is called.
  */
 export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: StageRunner = "command", journal?: BatchJournal) {
@@ -114,5 +116,6 @@ export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: S
     classifier: stage(specs.LLM_CLASSIFIER, "classifier", transport, journal)(),
     extractor: stage(specs.LLM_EXTRACTOR, "extractor", transport, journal)(),
     judge: stage(specs.LLM_DEDUPLICATOR, "judge", transport, journal)(),
+    batches: anthropicSentBatches({ transport, journal, apiKey: () => requireKey("ANTHROPIC_API_KEY") }),
   };
 }

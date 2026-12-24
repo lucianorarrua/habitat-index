@@ -156,6 +156,31 @@ describe("ingest a Source's feeds", () => {
     expect((await pipeline.publications()).map((p) => p.publishedAt)).toEqual(["2025-06-29T15:00:00.000Z", null]);
   });
 
+  it.each([
+    ["a space instead of the T", '"datePublished":"2025-06-29 18:30:00"', "2025-06-29T21:30:00.000Z"],
+    ["an offset with no colon", '"datePublished":"2025-06-29T18:30:00-0300"', "2025-06-29T21:30:00.000Z"],
+    ["an ambiguous day and month", '"datePublished":"06/07/2025"', null],
+    ["a day that does not exist", '"datePublished":"2025-02-30"', null],
+    ["an unreadable date, though a related note has one", '"datePublished":"06/07/2025"},{"datePublished":"2026-12-20T10:00:00Z"', null],
+    ["only its day, though a related note of another day has a time", '"datePublished":"2025-06-29"},{"datePublished":"2026-12-20T10:00:00Z"', "2025-06-29T15:00:00.000Z"],
+    ["its day first and then its time", '"datePublished":"2025-06-29"},{"datePublished":"2025-06-29T23:30:00-03:00"', "2025-06-30T02:30:00.000Z"],
+  ])("reads a page's date the same in any time zone: %s", async (_, declared, publishedAt) => {
+    const machineZone = process.env.TZ;
+    await pipeline.loadSources([AIRE]);
+    try {
+      for (const [i, zone] of ["UTC", "Asia/Tokyo", "America/Los_Angeles"].entries()) {
+        process.env.TZ = zone;
+        await pipeline.storePublication({ url: `${robbery.url}${i}`, sourceSlug: "aire", content: `<script>[{${declared}}]</script>` });
+      }
+      expect(new Date("2025-06-29T12:00:00Z").getTimezoneOffset()).toBe(420);
+    } finally {
+      if (machineZone === undefined) delete process.env.TZ;
+      else process.env.TZ = machineZone;
+    }
+
+    expect((await pipeline.publications()).map((p) => p.publishedAt)).toEqual([publishedAt, publishedAt, publishedAt]);
+  });
+
   it("stores the page an ID walk already fetched, keyed by its canonical URL, without fetching it again", async () => {
     const walk = "https://www.lt10.com.ar/noticia/{id}--x";
     await pipeline.loadSources([

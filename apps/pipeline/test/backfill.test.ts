@@ -1,8 +1,7 @@
-import { connect } from "@habitat/db";
 import { beforeEach, describe, expect, it } from "vitest";
-import { backfillBudgetFrom, drizzleBatchJournal } from "../src/incidents/index.ts";
+import { UsageError } from "../src/cli-errors.ts";
+import { backfillBudgetFrom } from "../src/settings.ts";
 import type { Source } from "../src/sources/index.ts";
-import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -130,19 +129,43 @@ describe("the historical backfill", () => {
     expect(await costOf("backfill")).toBe(48);
   });
 
-  it("remembers in the database the batch it was waiting for, so a run after a crash pays for it once", async () => {
-    const { db, close } = connect(testDatabaseUrl());
-    try {
-      const journal = drizzleBatchJournal(db);
-      await journal.save("requests", "msgbatch_1");
-      expect(await drizzleBatchJournal(db).find("requests")).toEqual({ batchId: "msgbatch_1", billed: false });
-      await journal.markBilled("requests");
-      expect(await journal.find("requests")).toEqual({ batchId: "msgbatch_1", billed: true });
-      await journal.forget("requests");
-      expect(await journal.find("requests")).toBeUndefined();
-    } finally {
-      await close();
-    }
+  it("sends no model, and counts apart, the Publications of a historical feed that nothing dates", async () => {
+    const SITEMAP = "https://www.unosantafe.com.ar/sitemap/news-full/sitemap-index.xml";
+    const sitemap: Source["feeds"][number] = { kind: "sitemap", url: SITEMAP, schedule: "15 5 * * *", since: history.since, historical: true };
+    await pipeline.loadSources([AIRE, { ...UNO, feeds: [sitemap] }]);
+    const old = "https://www.unosantafe.com.ar/policiales/sin-fecha-n1";
+    const daily = "https://www.airedesantafe.com.ar/policiales/sin-fecha-n2";
+    http.serve(SITEMAP, `<urlset><url><loc>${old}</loc><lastmod>2025-05-01T10:00:00Z</lastmod></url></urlset>`);
+    http.serve(FEED, `<rss version="2.0"><channel><item><title>Actual</title><link>${daily}</link></item></channel></rss>`);
+    for (const url of [old, daily]) http.serve(url, page("Un arrebato."));
+
+    for (const feed of [SITEMAP, FEED]) await pipeline.scanFeed(feed);
+    await pipeline.drainJobs();
+    await pipeline.assessPending();
+    await pipeline.backfill();
+
+    expect(await pipeline.publications()).toHaveLength(2);
+    expect(llm.seen.filter).toEqual([daily]);
+    expect(await pipeline.backfillSummary()).toMatchObject({
+      sources: [{ source: "uno", publications: 0, waiting: 0, undated: 1 }],
+      total: { publications: 0, waiting: 0, undated: 1 },
+    });
+  });
+
+  it("runs once at a time: a second one is refused, while the summary still works", async () => {
+    await publish("viejo", "Una muestra.", "2025-03-10T15:00:00.000Z");
+    let second: unknown;
+    let summary: unknown;
+
+    await pipeline.backfill(async () => {
+      second = pipeline.backfill().catch((error: unknown) => error);
+      summary = pipeline.backfillSummary();
+    });
+
+    expect(await second).toBeInstanceOf(UsageError);
+    expect(await summary).toMatchObject({ total: { publications: 1 } });
+    // The lock went with the first one.
+    expect(await pipeline.backfill()).toMatchObject({ assessed: 0 });
   });
 
   it("summarizes each Source's Publications and confirmed, pending and dismissed Incidents", async () => {
@@ -163,11 +186,11 @@ describe("the historical backfill", () => {
 
     expect(await pipeline.backfillSummary()).toEqual({
       sources: [
-        { source: "aire", publications: 5, waiting: 0, discarded: 1, failed: 1, confirmed: 1, pending: 1, dismissed: 1 },
-        { source: "uno", publications: 2, waiting: 1, discarded: 0, failed: 0, confirmed: 1, pending: 0, dismissed: 0 },
+        { source: "aire", publications: 5, waiting: 0, discarded: 1, failed: 1, undated: 0, confirmed: 1, pending: 1, dismissed: 1 },
+        { source: "uno", publications: 2, waiting: 1, discarded: 0, failed: 0, undated: 0, confirmed: 1, pending: 0, dismissed: 0 },
       ],
       // The Incident both Sources report counts once.
-      total: { source: "total", publications: 7, waiting: 1, discarded: 1, failed: 1, confirmed: 1, pending: 1, dismissed: 1 },
+      total: { source: "total", publications: 7, waiting: 1, discarded: 1, failed: 1, undated: 0, confirmed: 1, pending: 1, dismissed: 1 },
       spentUsd: expect.closeTo(0.011, 6),
     });
   });
@@ -178,6 +201,9 @@ describe("the backfill's budget setting", () => {
     expect(backfillBudgetFrom(undefined)).toBe(10);
     expect(backfillBudgetFrom("")).toBe(10);
     expect(backfillBudgetFrom("15")).toBe(15);
-    for (const wrong of ["51", "0", "-5", "diez"]) expect(() => backfillBudgetFrom(wrong)).toThrow(/BACKFILL_BUDGET_USD/);
+    for (const wrong of ["51", "0", "-5", "diez", " ", "Infinity", "10,5"]) {
+      expect(() => backfillBudgetFrom(wrong)).toThrow(UsageError);
+      expect(() => backfillBudgetFrom(wrong)).toThrow(/BACKFILL_BUDGET_USD/);
+    }
   });
 });

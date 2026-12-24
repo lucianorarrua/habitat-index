@@ -25,6 +25,13 @@ const toText = ({ url, title, content, publishedOn }: Row): PublicationText => (
 
 const notAssessed = sql`NOT EXISTS (SELECT 1 FROM ${publicationAssessments} WHERE ${publicationAssessments.publicationId} = ${publications.id})`;
 
+/** The one rule for what is current; see `isCurrent` in the port. */
+const currentFrom = (from: string) =>
+  sql`CASE WHEN ${publications.publishedAt} IS NULL THEN NOT ${publications.fromHistoricalFeed} ELSE ${publications.publishedAt} >= ${from}::timestamptz END`;
+
+/** A Publication nothing dates, which may be from any time of the history. */
+const undated = sql`${publications.publishedAt} IS NULL AND ${publications.fromHistoricalFeed}`;
+
 const inWindow = ({ since, until }: HistoryWindow) =>
   sql`${publications.publishedAt} >= ${since}::timestamptz AND ${publications.publishedAt} < ${until}::timestamptz`;
 
@@ -46,8 +53,7 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
     async pending(limit, excluding = new Set(), from) {
       const conditions = [notAssessed];
       if (excluding.size > 0) conditions.push(sql`${publications.url} NOT IN ${[...excluding]}`);
-      // One with no date was just published, as far as anyone knows.
-      if (from) conditions.push(sql`(${publications.publishedAt} IS NULL OR ${publications.publishedAt} >= ${from}::timestamptz)`);
+      if (from) conditions.push(currentFrom(from));
       const rows = await db
         .select(columns)
         .from(publications)
@@ -55,6 +61,11 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
         .orderBy(sql`coalesce(${publications.publishedAt}, ${publications.fetchedAt})`, publications.url)
         .limit(limit);
       return rows.map(toText);
+    },
+
+    async isCurrent(url, from) {
+      const rows = await db.select({ id: publications.id }).from(publications).where(sql`${publications.url} = ${url} AND ${currentFrom(from)}`);
+      return rows.length > 0;
     },
 
     async pendingHistory(window, limit) {
@@ -79,10 +90,11 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
       const rows = await db.execute<HistoryCounts>(sql`
         SELECT
           coalesce(${publications.sourceSlug}, 'total') AS source,
-          count(DISTINCT ${publications.id})::int AS publications,
-          count(DISTINCT ${publications.id}) FILTER (WHERE ${publicationAssessments.outcome} IS NULL)::int AS waiting,
+          count(DISTINCT ${publications.id}) FILTER (WHERE ${inWindow(window)})::int AS publications,
+          count(DISTINCT ${publications.id}) FILTER (WHERE ${inWindow(window)} AND ${publicationAssessments.outcome} IS NULL)::int AS waiting,
           ${outcomes("filtered_out", "discarded")} AS discarded,
           ${outcomes("failed")} AS failed,
+          count(DISTINCT ${publications.id}) FILTER (WHERE ${undated})::int AS undated,
           ${incidentsThatAre("confirmed")} AS confirmed,
           ${incidentsThatAre("pending_review")} AS pending,
           ${incidentsThatAre("dismissed")} AS dismissed
@@ -90,7 +102,7 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
         LEFT JOIN ${publicationAssessments} ON ${publicationAssessments.publicationId} = ${publications.id}
         LEFT JOIN ${incidentPublications} ON ${incidentPublications.publicationId} = ${publications.id}
         LEFT JOIN ${incidents} ON ${incidents.id} = ${incidentPublications.incidentId}
-        WHERE ${inWindow(window)}
+        WHERE (${inWindow(window)}) OR (${undated})
         GROUP BY GROUPING SETS ((${publications.sourceSlug}), ())
         ORDER BY GROUPING(${publications.sourceSlug}), ${publications.sourceSlug}`);
       const counts = rows.map((row) => ({ ...row }));

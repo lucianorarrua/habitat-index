@@ -8,16 +8,6 @@ export const BACKFILL_BUDGET_USD = 10;
 /** The most that budget may ever be set to. */
 export const MAX_BACKFILL_BUDGET_USD = 50;
 
-/** The backfill's budget as the operator sets it, or the default when it is not set; anything unclear is refused. */
-export function backfillBudgetFrom(setting: string | undefined): number {
-  if (!setting) return BACKFILL_BUDGET_USD;
-  const usd = Number(setting);
-  if (!(usd > 0 && usd <= MAX_BACKFILL_BUDGET_USD)) {
-    throw new Error(`BACKFILL_BUDGET_USD="${setting}" must be a number of USD above 0 and up to ${MAX_BACKFILL_BUDGET_USD}.`);
-  }
-  return usd;
-}
-
 /**
  * What the backfill leaves unspent while it assesses, for the duplicate judge that runs last: without it,
  * every doubtful pair would end pending review, off the map. A tenth of the budget, up to 3 USD.
@@ -40,11 +30,15 @@ export const monthlyBudget = (ledger: SpendLedger, limitUsd = MONTHLY_BUDGET_USD
   record: recorder(ledger, "monthly", now),
 });
 
-/** The backfill's budget, never exceeded: only the calls that fit at the most they can cost are made. */
+/** The backfill's budget, never exceeded: only the calls that fit at the most they can cost are made, and a free one always fits. */
 export const backfillBudget = (ledger: SpendLedger, limitUsd: number, now = () => new Date()): Budget => ({
   async affordable(items, maxCostUsd) {
     let left = limitUsd - (await ledger.spentOnBackfill());
-    const over = items.findIndex((item) => (left -= maxCostUsd(item)) < 0);
+    const over = items.findIndex((item) => {
+      const cost = maxCostUsd(item);
+      left -= cost;
+      return cost > 0 && left < 0;
+    });
     return over < 0 ? items : items.slice(0, over);
   },
   record: recorder(ledger, "backfill", now),

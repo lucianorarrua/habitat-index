@@ -26,6 +26,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "sitemap",
         url: "https://www.airedesantafe.com.ar/sitemap/news-full/sitemap-index.xml",
+        historical: true,
         schedule: "30 5 * * *",
         sections: ["policiales", "santa-fe"],
         since: HISTORY_SINCE,
@@ -49,6 +50,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "sitemap",
         url: "https://www.ellitoral.com/sitemaps/index_news.xml",
+        historical: true,
         schedule: "45 5 * * *",
         sections: ["sucesos", "area-metropolitana"],
         since: HISTORY_SINCE,
@@ -66,6 +68,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "lt10-id-walk",
         url: "https://www.lt10.com.ar/noticia/{id}--x",
+        historical: true,
         schedule: "*/10 * * * *",
         startId: 451_000,
         batchSize: 300,
@@ -84,6 +87,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "sitemap",
         url: "https://www.unosantafe.com.ar/sitemap/news-full/sitemap-index.xml",
+        historical: true,
         schedule: "15 5 * * *",
         sections: ["policiales", "santa-fe"],
         since: HISTORY_SINCE,
@@ -99,6 +103,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "rss",
         url: "https://www.elsantotomesino.com.ar/seccion/policiales/feed/",
+        historical: true,
         schedule: "40 */3 * * *",
         since: HISTORY_SINCE,
       },

@@ -1,5 +1,6 @@
-import type { Db } from "@habitat/db";
+import { type Db, runExclusively } from "@habitat/db";
 import type { PgBoss } from "pg-boss";
+import { UsageError } from "./cli-errors.ts";
 import type { HttpClient } from "./http/http-client.ts";
 import {
   assessHistory,
@@ -75,12 +76,12 @@ export type PipelineOptions = {
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
   history?: HistoryWindow;
-  /** What the backfill may spend in all, over every run. */
-  backfillBudgetUsd?: number;
+  /** What the backfill may spend in all, over every run; read when it runs. */
+  backfillBudgetUsd?: () => number;
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = BACKFILL_BUDGET_USD }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
@@ -112,6 +113,12 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
     return history;
   };
+  /** One at a time: two would pay for the same Publications and deduplicate at once. */
+  const asTheOnlyBackfill = async <T>(work: () => Promise<T>): Promise<T> => {
+    const run = await runExclusively(db, "backfill", work);
+    if (!run.ran) throw new UsageError("Another backfill is running: wait for it to end, or stop it, before starting this one.");
+    return run.result;
+  };
   const backfillUpTo = (limitUsd: number) => backfillBudget(spend, limitUsd, assessment?.now);
 
   return {
@@ -133,15 +140,22 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     /**
      * Assesses the history's Publications, then geocodes and deduplicates every Incident waiting, all on the
      * backfill's own budget. Placing them after the last round compares them in the order they were
-     * reported, though the rounds go from the newest to the oldest.
+     * reported, though the rounds go from the newest to the oldest. First it settles the batches an
+     * interrupted run left open, since only then is what remains of the budget known.
      */
-    async backfill(onRound?: (assessed: number) => void) {
-      const assess = assessPublications(assessments, backfillUpTo(backfillBudgetUsd - judgeReserve(backfillBudgetUsd)), llm);
-      const assessment = await assessHistory(assessments, assess, requireHistory())(onRound);
-      const geocoding = await geocodeAll();
-      const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(backfillBudgetUsd));
-      return { ...assessment, geocoding, deduplication: await untilDone(judged) };
-    },
+    backfill: (onRound?: (assessed: number) => void) =>
+      asTheOnlyBackfill(async () => {
+        const window = requireHistory();
+        const budgetUsd = backfillBudgetUsd();
+        await llm.batches?.settleOpen();
+        const assess = assessPublications(assessments, backfillUpTo(budgetUsd - judgeReserve(budgetUsd)), llm);
+        const assessment = await assessHistory(assessments, assess, window)(onRound);
+        const geocoding = await geocodeAll();
+        const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(budgetUsd));
+        return { ...assessment, geocoding, deduplication: await untilDone(judged) };
+      }),
+    /** Settles a batch the provider never confirmed, as the operator found it: its id, or `null` when it was never created. */
+    resolveBatch: (batchId: string | null) => asTheOnlyBackfill(async () => llm.batches?.resolve(batchId)),
     backfillSummary: () => summarizeHistory(assessments, spend, requireHistory())(),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),
@@ -150,10 +164,11 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     startWorkers: () =>
       startWorkers(jobs, {
         ...stages,
+        isCurrent: async (url) => !history || assessments.isCurrent(url, history.until),
         assessPending: () => sweep(),
         geocodeIncidents: geocodeAll,
         deduplicateIncidents: deduplicateAll,
-      }, history?.until),
+      }),
     /** Runs this process's workers until every stage queue is empty. */
     drainJobs: () => jobs.drain(),
     /** Sends a scan job for the feed, as its cron would. */

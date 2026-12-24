@@ -30,14 +30,14 @@ export function usePipeline({
   const { db, close } = connect(url);
   // No cron or maintenance timers: a test runs jobs explicitly with `drainJobs()`.
   const jobs = new PgBoss({ connectionString: url, schedule: false, supervise: false });
-  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history, backfillBudgetUsd });
+  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history, backfillBudgetUsd: backfillBudgetUsd === undefined ? undefined : () => backfillBudgetUsd });
 
   beforeAll(async () => {
     await jobs.start();
     await pipeline.startWorkers();
   });
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, llm_batch, urban_area, publication, feed, source`);
+    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, llm_batch, llm_batch_request, urban_area, publication, feed, source`);
     await jobs.deleteAllJobs();
   });
   afterAll(async () => {

@@ -52,8 +52,8 @@ export { assessHistory, type HistoryAssessment, type HistorySummary, summarizeHi
 export {
   BACKFILL_BUDGET_USD,
   backfillBudget,
-  backfillBudgetFrom,
   judgeReserve,
+  MAX_BACKFILL_BUDGET_USD,
   MONTHLY_BUDGET_USD,
   monthlyBudget,
 } from "./application/budget.ts";
@@ -85,7 +85,8 @@ export {
   llmStagesFromEnv,
   type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";
-export { anthropicModels, type BatchJournal } from "./infrastructure/llm/anthropic.ts";
+export { anthropicModels, anthropicSentBatches } from "./infrastructure/llm/anthropic.ts";
+export { type BatchJournal, memoryBatchJournal, UnconfirmedBatch } from "./infrastructure/llm/message-batches.ts";
 export { drizzleBatchJournal } from "./infrastructure/llm/drizzle-batch-journal.ts";
 export { googleModels } from "./infrastructure/llm/google.ts";
 export { openAiDecisions } from "./infrastructure/llm/openai-decisions.ts";

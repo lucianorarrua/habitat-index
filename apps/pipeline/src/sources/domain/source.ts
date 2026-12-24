@@ -28,7 +28,11 @@ export type Lt10IdWalkFeed = {
   sections: string[];
 };
 
-export type Feed = RssFeed | SitemapFeed | Lt10IdWalkFeed;
+/**
+ * `historical` marks a feed that lists old Publications too, not just the latest: one it lists with no date
+ * may be from any time, so it cannot be taken for a current one.
+ */
+export type Feed = (RssFeed | SitemapFeed | Lt10IdWalkFeed) & { historical?: boolean };
 
 /**
  * Origin of Publications the platform monitors (Fuente): a newspaper, a portal, a radio... It is

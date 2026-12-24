@@ -148,6 +148,8 @@ export const publications = pgTable(
     title: text("title"),
     publishedAt: timestamp("published_at", { withTimezone: true, mode: "string" }),
     content: text("content").notNull(),
+    /** Whether a feed that reaches the history listed it: with no date, it cannot be told from an old one. */
+    fromHistoricalFeed: boolean("from_historical_feed").notNull().default(false),
     fetchedAt: timestamp("fetched_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },
   (t) => [index("publication_discovered_url_idx").on(t.discoveredUrl)],
@@ -194,16 +196,41 @@ export const publicationAssessments = pgTable(
 
 /**
  * The Message Batches sent, so a run that dies while waiting for one is followed by another that takes it up
- * instead of paying for it again.
+ * instead of paying for it again. A row is written before its batch is sent, so a batch the provider may have
+ * created without us hearing its id leaves a trace.
  */
-export const llmBatches = pgTable("llm_batch", {
-  /** Hash of the requests the batch carries. */
-  requestsHash: text("requests_hash").primaryKey(),
-  batchId: text("batch_id").notNull(),
-  /** Whether its cost was already handed over to be recorded. */
-  billed: boolean("billed").notNull().default(false),
-  sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
-});
+export const llmBatches = pgTable(
+  "llm_batch",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The provider's id; null until it confirms the batch. */
+    batchId: text("batch_id").unique(),
+    stage: text("stage").notNull(),
+    model: text("model").notNull(),
+    /** The budget its cost counts against, as in `llm_spend`. */
+    budget: text("budget").notNull(),
+    /** Whether its cost is in `llm_spend`: both are written in one transaction. */
+    billed: boolean("billed").notNull().default(false),
+    sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("llm_batch_budget_check", sql`${t.budget} IN ('monthly', 'backfill')`),
+    check("llm_batch_stage_check", sql`${t.stage} IN ('filter', 'classify', 'extract', 'deduplicate')`),
+  ],
+);
+
+/** The batch that carries each request, so a request is known whatever others it was sent with. */
+export const llmBatchRequests = pgTable(
+  "llm_batch_request",
+  {
+    /** Hash of the request; it is also its `custom_id` in the batch. */
+    requestHash: text("request_hash").primaryKey(),
+    llmBatchId: uuid("llm_batch_id")
+      .notNull()
+      .references(() => llmBatches.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("llm_batch_request_llm_batch_idx").on(t.llmBatchId)],
+);
 
 /** Every model call's spend, by pipeline stage. */
 export const llmSpend = pgTable(

@@ -29,7 +29,7 @@ export const scanFeed =
     const feed = await repo.feed(url);
     if (!feed) throw new FeedNotConfigured(`No feed with URL ${url} is configured.`);
     const { discovered, scannedUntil } = await read(readers, feed);
-    await queue.enqueue(discovered.map((publication) => ({ ...publication, sourceSlug: feed.sourceSlug })));
+    await queue.enqueue(discovered.map((publication) => ({ ...publication, sourceSlug: feed.sourceSlug, historical: feed.historical })));
     if (scannedUntil !== feed.scannedUntil) await repo.markScanned(url, scannedUntil);
     return { discovered: discovered.length, scannedUntil };
   };
