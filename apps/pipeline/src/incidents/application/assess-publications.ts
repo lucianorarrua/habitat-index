@@ -41,7 +41,7 @@ export type AssessmentSummary = { assessed: AssessedPublication[]; deferred: str
  * Runs the LLM stages over Publications not assessed yet: the cheap filter, then the classifier, then
  * the extractor, whose Incidents go through taxonomy v1's rules before they are stored with their
  * provenance. Each stage works on the whole list at once, so an adapter can batch it, unless one asks for smaller
- * lots (see `Lot`): then each lot goes through every stage before the next.
+ * lots (see `MaxLotSize`): then each lot goes through every stage before the next.
  *
  * Every call a stage pays for is recorded as soon as it answers (see `recordingSpend`), even when the stage then
  * fails. Each stage calls the model only for the Publications the budget still affords, in as many rounds as
@@ -63,7 +63,7 @@ export const assessPublications =
     const order = new Map(publications.map((p, i) => [p.url, i]));
     const byOrder = (a: { url: string }, b: { url: string }) => order.get(a.url)! - order.get(b.url)!;
     const deferred: PublicationText[] = [];
-    const lot = Math.min(classifier.lot ?? Infinity, extractor.lot ?? Infinity, Math.max(publications.length, 1));
+    const lotSize = Math.min(classifier.maxLotSize ?? Infinity, extractor.maxLotSize ?? Infinity, Math.max(publications.length, 1));
 
     const conclude = async (url: string, assessment: Assessment, result: AssessedPublication) => {
       await repo.save(url, assessment);
@@ -136,11 +136,11 @@ export const assessPublications =
       });
     };
 
-    for (let start = 0; start < publications.length; start += lot) {
-      await assessLot(publications.slice(start, start + lot));
+    for (let start = 0; start < publications.length; start += lotSize) {
+      await assessLot(publications.slice(start, start + lotSize));
       // Out of budget: another lot would pay to classify what could not be extracted.
       if (deferred.length > 0) {
-        deferred.push(...publications.slice(start + lot));
+        deferred.push(...publications.slice(start + lotSize));
         break;
       }
     }

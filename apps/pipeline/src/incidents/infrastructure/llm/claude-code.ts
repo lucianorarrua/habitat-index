@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { LlmUsage } from "../../domain/ports.ts";
-import { EFFORT, type StructuredCall, structuredStages } from "./structured-stages.ts";
+import { EFFORT } from "./anthropic.ts";
+import { type StructuredCall, structuredStages } from "./structured-stages.ts";
 import { callEach, LlmHalt, LlmUnusableAnswer } from "./transport.ts";
 
 /** One run of `claude`: its arguments and what it reads from standard input. */
@@ -23,6 +24,8 @@ function subscriptionEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   );
   return {
     ...Object.fromEntries(kept),
+    // Where the Console sign-ins are: with none to find, an expired login fails instead of billing one's organization.
+    ANTHROPIC_CONFIG_DIR: "/dev/null",
     // The notes are other people's text: an "@path" in one must not put a local file in the prompt.
     CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
@@ -70,14 +73,17 @@ type ClaudeResult = {
   modelUsage?: Record<string, { inputTokens: number; outputTokens: number; cacheReadInputTokens: number; cacheCreationInputTokens: number }>;
 };
 
-/** How Claude Code words that a model declined a request; see "Usage Policy refusal" in its error reference. */
-const REFUSAL = /can't help with this|safeguards flagged|appears to violate our Usage Policy/;
+/**
+ * How Claude Code words the errors that come from what a request carries, or what it made the model write; see
+ * "Request errors" in its error reference. An HTTP 400 alone does not tell: a disabled organization gives it too.
+ */
+const REQUEST_ERROR = /can't help with this|safeguards flagged|appears to violate our Usage Policy|blocked by content filtering|output token maximum/;
 
 /** Why the request got no answer because of what it carries, so asking again would not help; `undefined` when it is not that. */
 function unanswerable({ subtype, is_error, stop_reason, terminal_reason, result = "", structured_output }: ClaudeResult): string | undefined {
   if (subtype === "error_max_structured_output_retries") return "gave no answer that fits the schema";
   if (terminal_reason === "prompt_too_long") return "found the request too long";
-  if (stop_reason === "refusal" || (is_error && REFUSAL.test(result))) return `refused: ${result}`;
+  if (stop_reason === "refusal" || (is_error && REQUEST_ERROR.test(result))) return `stopped with "${result}"`;
   if (!is_error && !structured_output) return "gave no structured answer";
   return undefined;
 }
@@ -101,11 +107,8 @@ function parseResult({ code, stdout, stderr }: ClaudeAnswer): ClaudeResult {
   }
 }
 
-/**
- * Publications assessed at a time. The subscription may reach its limit at any call, and that loses the
- * answers of the lot under way.
- */
-const LOT = 20;
+/** The subscription may reach its limit at any call, and that loses the answers of the lot under way. */
+const MAX_LOT_SIZE = 20;
 
 export type ClaudeCodeOptions = { model: string; run?: ClaudeRunner; concurrency?: number };
 
@@ -146,15 +149,15 @@ export function claudeCodeModels({ model, run = spawnClaude(), concurrency = 4 }
       const reason = unanswerable(result);
       if (reason) throw new LlmUnusableAnswer(`${model} ${reason} on ${key}.`, usage);
       // A call the limit or a missing login turned away used no model.
-      if (result.is_error) throw new LlmHalt(`Claude Code stopped answering: ${result.result ?? result.subtype}`, models.length > 0 ? usage : undefined);
+      if (result.is_error) throw new LlmHalt(`Claude Code stopped answering, on ${key}: ${result.result || result.subtype}`, models.length > 0 ? usage : undefined);
       verified = true;
       return { answer: result.structured_output!, usage };
     });
 
   const { classifier, extractor, judge } = structuredStages(`claude-code/${model}`, call, () => 0);
   return {
-    classifier: () => ({ ...classifier(), lot: LOT }),
-    extractor: () => ({ ...extractor(), lot: LOT }),
+    classifier: () => ({ ...classifier(), maxLotSize: MAX_LOT_SIZE }),
+    extractor: () => ({ ...extractor(), maxLotSize: MAX_LOT_SIZE }),
     judge,
   };
 }

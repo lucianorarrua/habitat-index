@@ -158,8 +158,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
      */
     backfill: ({ since, limit, onRound, onUsed = () => {} }: BackfillRun = {}) =>
       lock.run(async () => {
-        const history = requireHistory();
-        const window = since && Date.parse(since) > Date.parse(history.since) ? { ...history, since } : history;
+        const whole = requireHistory();
+        const window = since && Date.parse(since) > Date.parse(whole.since) ? { ...whole, since } : whole;
         const budgetUsd = backfillBudgetUsd();
         await llm.batches?.settleOpen();
         const before = await spend.byStage();

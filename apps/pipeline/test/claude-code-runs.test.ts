@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { assessPublications, claudeCheckedBeforePaying, claudeCodeModels, keywordFilter, type StageSpend } from "../src/incidents/index.ts";
+import { claudeCheckedBeforePaying, claudeCodeModels, keywordFilter, type StageSpend } from "../src/incidents/index.ts";
 import { answering, fakeClaude, LIMIT_REACHED } from "./fake-claude.ts";
+import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
 
 const history = { since: "2024-12-01T03:00:00.000Z", until: "2026-12-01T03:00:00.000Z" };
@@ -17,10 +18,12 @@ const pipeline = usePipeline({
   history,
 });
 
+const loadAire = () => pipeline.loadSources([{ slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] }]);
+
 beforeEach(async () => {
   allowed = Infinity;
   claude.calls.length = 0;
-  await pipeline.loadSources([{ slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] }]);
+  await loadAire();
 });
 
 /** Stores `count` Publications a minute apart, all passing the keyword filter. */
@@ -60,7 +63,7 @@ describe("a subscription that reaches its limit", () => {
   });
 });
 
-describe("what the backfill already guaranteed", () => {
+describe("the lock and the budget", () => {
   it("makes no call once the run no longer holds its lock", async () => {
     const lost = async () => {
       throw new Error("The backfill lost its lock");
@@ -72,22 +75,22 @@ describe("what the backfill already guaranteed", () => {
     expect(claude.calls).toEqual([]);
   });
 
-  it("starts no other lot once a paid stage has no budget left", async () => {
-    const urls = Array.from({ length: 50 }, (_, i) => `https://example.com/${i}`);
-    const texts = urls.map((url) => ({ url, title: null, text: "Robo en un kiosco.", publishedOn: "2026-11-10" }));
-    const paid = { ...models.extractor(), lot: undefined, maxCostUsd: () => 1 };
-    const spent = { affordable: async <T>(items: T[], cost: (item: T) => number) => items.filter((item) => cost(item) === 0), record: async () => {} };
-    const repo = { unassessed: async () => texts, save: async () => {} } as never;
+  describe("with an extractor that is paid for", () => {
+    const paid = fakeLlm({ costPerCall: 9 });
+    const mixed = usePipeline({
+      llm: { filter: keywordFilter(), classifier: models.classifier(), extractor: paid.stages.extractor, judge: models.judge() },
+      history,
+      backfillBudgetUsd: 50,
+    });
+    // This harness emptied the database again.
+    beforeEach(loadAire);
 
-    const { assessed, deferred } = await assessPublications(repo, spent, {
-      filter: keywordFilter(),
-      classifier: models.classifier(),
-      extractor: paid,
-      judge: models.judge(),
-    })(urls);
+    it("starts no other lot once the budget is spent", async () => {
+      await publish(50, "2026-11-10T15:00:00.000Z", "Robo en un kiosco.");
 
-    expect(assessed).toEqual([]);
-    expect(deferred).toEqual(urls);
-    expect(claude.calls).toHaveLength(20);
+      // Five extractions fit in the 47 USD not kept for the judge.
+      expect(await mixed.backfill()).toMatchObject({ assessed: 5, deferred: 45 });
+      expect(claude.calls).toHaveLength(20);
+    });
   });
 });

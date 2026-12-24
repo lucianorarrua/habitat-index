@@ -87,6 +87,8 @@ describe("Claude Code adapter contract", () => {
     expect(failure).toBeInstanceOf(LlmStageError);
     expect(expectedErrorMessage(failure)).toContain(text);
     expect(failure.usage).toHaveLength(2);
+    // Whoever runs it can tell when it is always the same one.
+    expect(expectedErrorMessage(failure)).toContain("https://www.unosantafe.com.ar/policiales/nota-n");
     // Only the calls already under way when it said so.
     expect(claude.calls.length).toBeLessThanOrEqual(6);
   });
@@ -95,6 +97,8 @@ describe("Claude Code adapter contract", () => {
     ["a refusal", failing("API Error: Sonnet 5.6 can't help with this. Start a new session to continue.", { stop_reason: "refusal" })],
     ["a note its safeguards flag", failing("API Error: Sonnet 5.6's safeguards flagged this message.")],
     ["a note that is too long", failing("Prompt is too long", { terminal_reason: "prompt_too_long" })],
+    ["an answer the API's content filter blocks", failing("API Error: Output blocked by content filtering policy", { api_error_status: 400 })],
+    ["an answer over the output limit", failing("API Error: Claude's response exceeded the 32000 output token maximum.")],
     ["no answer that fits the schema", failing("", { subtype: "error_max_structured_output_retries" })],
     ["a success with no structured output", { ...answering(null), structured_output: undefined }],
   ])("reports %s as that Publication's failure, keeping the others", async (_, result) => {
@@ -139,7 +143,9 @@ describe("running `claude`", () => {
     const { env, ...received } = JSON.parse(stdout) as { env: Record<string, string> };
     expect(code).toBe(0);
     expect(received).toEqual({ input: "Una nota", args: ["-p", "--tools", ""] });
-    expect(Object.keys(env).filter((name) => name.startsWith("ANTHROPIC") || name.startsWith("CLAUDE_CODE_USE"))).toEqual([]);
+    expect(Object.keys(env).filter((name) => name.startsWith("ANTHROPIC") || name.startsWith("CLAUDE_CODE_USE"))).toEqual(["ANTHROPIC_CONFIG_DIR"]);
+    // No Console sign-in saved on this machine is found, which would bill its organization once the login expires.
+    expect(env.ANTHROPIC_CONFIG_DIR).toBe("/dev/null");
     // Another account's login still works, and an "@file" in a note is never read from this disk.
     expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: "/somewhere", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" });
   });

@@ -158,7 +158,7 @@ export type AlreadyPaid<T> = (items: T[]) => Promise<boolean[]>;
  * The most Publications to take through the stages at a time, for a provider that may stop answering at any
  * call: what a lot settled is saved before the next one starts, so that loses only the lot under way.
  */
-export type Lot = number;
+export type MaxLotSize = number;
 
 /** The batches of calls sent to a provider, which go on, and are charged, after the run that sent them dies. */
 export interface SentBatches {
@@ -187,7 +187,7 @@ export interface PublicationClassifier {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
   readonly alreadyPaid?: AlreadyPaid<PublicationText>;
-  readonly lot?: Lot;
+  readonly maxLotSize?: MaxLotSize;
   classify(publications: PublicationText[], record?: RecordSpend): Promise<StageResult<Classification>>;
 }
 
@@ -198,7 +198,7 @@ export interface IncidentExtractor {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
   readonly alreadyPaid?: AlreadyPaid<PublicationText>;
-  readonly lot?: Lot;
+  readonly maxLotSize?: MaxLotSize;
   extract(publications: PublicationText[], record?: RecordSpend): Promise<StageResult<Extraction>>;
 }
 
