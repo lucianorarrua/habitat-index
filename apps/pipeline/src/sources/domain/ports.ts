@@ -20,5 +20,5 @@ export type FeedReaders = { [K in Feed["kind"]]: FeedReader<Extract<Feed, { kind
 
 /** Where discovered Publications wait to be stored. */
 export interface PublicationQueue {
-  enqueue(publications: (DiscoveredPublication & { sourceSlug: string })[]): Promise<void>;
+  enqueue(publications: (DiscoveredPublication & { sourceSlug: string; historical?: boolean })[]): Promise<void>;
 }

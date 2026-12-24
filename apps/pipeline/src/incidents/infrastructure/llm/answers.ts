@@ -66,6 +66,18 @@ export function usageCost(model: string, price: Price, inputTokens: number, outp
   return { model, inputTokens, outputTokens, costUsd };
 }
 
+/** What a provider adds to a request around the texts it is sent (roles, structured-output instructions). */
+const REQUEST_OVERHEAD_TOKENS = 2000;
+
+/**
+ * The most a call sending `texts` can cost. No tokenizer yields more tokens than a text has UTF-8 bytes, so
+ * the bytes bound the input without asking the provider to count it.
+ */
+export function maxCallCost(price: Price, texts: string[], maxOutputTokens: number, discount = 1): number {
+  const inputTokens = texts.reduce((total, text) => total + Buffer.byteLength(text), REQUEST_OVERHEAD_TOKENS);
+  return usageCost("", price, inputTokens, maxOutputTokens, discount).costUsd;
+}
+
 export function priceOf(prices: Record<string, Price>, model: string, provider: string): Price {
   const price = prices[model];
   // An unknown price would let spend go unrecorded and the budget leak, so it is refused up front.

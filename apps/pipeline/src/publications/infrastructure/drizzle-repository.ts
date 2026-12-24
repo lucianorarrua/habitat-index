@@ -15,13 +15,15 @@ const toPublication = (row: typeof publications.$inferSelect): Publication => ({
   fetchedAt: iso(row.fetchedAt),
 });
 
+const isUnder = (url: string) => sql`(${publications.url} = ${url} OR ${publications.discoveredUrl} = ${url})`;
+
 export function drizzlePublicationRepository(db: Db): PublicationRepository {
   return {
     async isKnown(url) {
       const rows = await db
         .select({ id: publications.id })
         .from(publications)
-        .where(sql`${publications.url} = ${url} OR ${publications.discoveredUrl} = ${url}`)
+        .where(isUnder(url))
         .limit(1);
       return rows.length > 0;
     },
@@ -33,6 +35,13 @@ export function drizzlePublicationRepository(db: Db): PublicationRepository {
         .onConflictDoNothing({ target: publications.url })
         .returning({ id: publications.id });
       return rows.length > 0;
+    },
+
+    async sightAgain(url, { publishedAt, fromHistoricalFeed }) {
+      await db
+        .update(publications)
+        .set({ publishedAt, fromHistoricalFeed: sql`${publications.fromHistoricalFeed} AND ${fromHistoricalFeed}` })
+        .where(sql`${isUnder(url)} AND ${publications.publishedAt} IS NULL`);
     },
 
     async list() {

@@ -1,4 +1,4 @@
-import { parseJson, type Price, priceOf, usageCost } from "./answers.ts";
+import { maxCallCost, parseJson, type Price, priceOf, usageCost } from "./answers.ts";
 import { type StructuredCall, structuredStages } from "./structured-stages.ts";
 import { callEach, callJson, type LlmTransport, LlmUnusableAnswer } from "./transport.ts";
 
@@ -11,6 +11,9 @@ export const GOOGLE_PRICES: Record<string, Price> = {
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
 };
 
+/** The most these models write in one answer, thinking included: no lower limit is asked for. */
+const MAX_OUTPUT_TOKENS = 65_536;
+
 type GenerateContentResponse = {
   candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
@@ -22,8 +25,8 @@ export type GoogleOptions = { model: string; transport: LlmTransport; apiKey: ()
 export function googleModels({ model, transport, apiKey, concurrency = 4 }: GoogleOptions) {
   const price = priceOf(GOOGLE_PRICES, model, "Google");
 
-  const call: StructuredCall = (requests, task) =>
-    callEach(requests, concurrency, async (request) => {
+  const call: StructuredCall = (requests, task, record) =>
+    callEach(requests, { concurrency, record }, async (request) => {
       const response = await callJson<GenerateContentResponse>(transport, {
         method: "POST",
         url: `${API}/models/${model}:generateContent`,
@@ -50,5 +53,5 @@ export function googleModels({ model, transport, apiKey, concurrency = 4 }: Goog
       }
     });
 
-  return structuredStages(`google/${model}`, call);
+  return structuredStages(`google/${model}`, call, (texts) => maxCallCost(price, texts, MAX_OUTPUT_TOKENS));
 }

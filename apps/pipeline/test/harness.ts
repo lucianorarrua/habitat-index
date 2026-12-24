@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach } from "vitest";
 import { createPipeline } from "../src/composition.ts";
 import type { HttpClient } from "../src/http/http-client.ts";
 import { testDatabaseUrl } from "./env.ts";
-import type { Geocoder, LlmStages } from "../src/incidents/index.ts";
+import type { Geocoder, HistoryWindow, LlmStages } from "../src/incidents/index.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -23,19 +23,21 @@ export function usePipeline({
   llm = fakeLlm().stages,
   geocoders = [fakeGeocoder().geocoder],
   now,
-}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date } = {}) {
+  history,
+  backfillBudgetUsd,
+}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date; history?: HistoryWindow; backfillBudgetUsd?: number } = {}) {
   const url = testDatabaseUrl();
   const { db, close } = connect(url);
   // No cron or maintenance timers: a test runs jobs explicitly with `drainJobs()`.
   const jobs = new PgBoss({ connectionString: url, schedule: false, supervise: false });
-  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now } });
+  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history, backfillBudgetUsd: backfillBudgetUsd === undefined ? undefined : () => backfillBudgetUsd });
 
   beforeAll(async () => {
     await jobs.start();
     await pipeline.startWorkers();
   });
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, urban_area, publication, feed, source`);
+    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, llm_batch, llm_batch_request, urban_area, publication, feed, source`);
     await jobs.deleteAllJobs();
   });
   afterAll(async () => {

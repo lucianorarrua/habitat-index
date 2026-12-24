@@ -28,6 +28,7 @@ export function openAiDecisions({ model = "gpt-6-luna", transport, apiKey, thres
   const price = priceOf(OPENAI_DECISIONS_PRICES, model, "OpenAI Decisions");
   return decisionStages(
     `openai-decisions/${model}`,
+    price,
     async (publication, question) => {
       const decision = await callJson<Decision>(transport, {
         method: "POST",

@@ -63,8 +63,11 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
   const usage = (model: string, calls: number): LlmUsage[] =>
     Array.from({ length: calls }, () => ({ model, inputTokens: 1000, outputTokens: 100, costUsd: cost }));
 
+  const maxCostUsd = () => cost;
+
   const filter: PublicationFilter = {
     name: "fake-filter",
+    maxCostUsd: () => 0,
     async filter(publications) {
       seen.filter.push(...publications.map((p) => p.url));
       return { answers: publications.map((p) => ({ passes: scriptOf(p).passes ?? true })), usage: [] };
@@ -72,6 +75,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
   };
   const classifier: PublicationClassifier = {
     name: "fake/classifier",
+    maxCostUsd,
     async classify(publications) {
       seen.classify.push(...publications.map((p) => p.url));
       const down = publications.findIndex((p) => scriptOf(p).outage);
@@ -86,6 +90,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
   };
   const extractor: IncidentExtractor = {
     name: "fake/extractor@test-v1",
+    maxCostUsd,
     async extract(publications) {
       seen.extract.push(...publications.map((p) => p.url));
       const answers = publications.map((p) => {
@@ -100,6 +105,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
 
   const judge: DuplicateJudge = {
     name: "fake/judge@test-v1",
+    maxCostUsd,
     async judge(questions) {
       seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
       return { answers: questions.map(() => ({ verdict })), usage: usage("fake/judge", questions.length) };

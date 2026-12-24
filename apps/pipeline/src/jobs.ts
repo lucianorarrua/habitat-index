@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { TIME_ZONE } from "@habitat/shared";
 import type { PgBoss, QueuePolicy } from "pg-boss";
-import type { PublicationLead } from "./publications/index.ts";
+import type { PublicationLead, StoredPublication } from "./publications/index.ts";
 import type { FeedState, PublicationQueue } from "./sources/index.ts";
 
 /** Each pipeline stage is a pg-boss queue. */
@@ -58,18 +58,26 @@ export async function prepareQueues(boss: PgBoss) {
   }
 }
 
+/**
+ * How a Publication's page is asked for again: over a couple of hours, growing from 30 seconds apart. The
+ * feed's mark has already moved past it, so no later scan would recover one given up during an outage.
+ */
+const STORE_RETRIES = { retryLimit: 8, retryDelay: 30, retryBackoff: true };
+
 /** Discovered Publications wait in the store-publication queue, one job each. */
 export function pgBossPublicationQueue(boss: PgBoss): PublicationQueue {
   return {
     async enqueue(publications) {
-      if (publications.length > 0) await boss.insert(STORE_PUBLICATION, publications.map((data) => ({ data })));
+      if (publications.length > 0) await boss.insert(STORE_PUBLICATION, publications.map((data) => ({ data, ...STORE_RETRIES })));
     },
   };
 }
 
 export type Stages = {
   scanFeed: (feedUrl: string) => Promise<unknown>;
-  storePublication: (lead: PublicationLead) => Promise<{ stored: boolean; url: string }>;
+  storePublication: (lead: PublicationLead) => Promise<StoredPublication>;
+  /** Whether a stored Publication is assessed by its own job; if not, it is left to the historical backfill. */
+  isCurrent: (url: string) => Promise<boolean>;
   assessPublications: (urls: string[]) => Promise<unknown>;
   assessPending: () => Promise<unknown>;
   /** Each runs its stage over every Incident waiting for it. */
@@ -77,17 +85,18 @@ export type Stages = {
   deduplicateIncidents: () => Promise<unknown>;
 };
 
-/** Runs each stage's use case for the jobs of its queue. */
+/** Runs each stage's use case for the jobs of its queue. A Publication that is not current is stored but not assessed. */
 export async function startWorkers(boss: PgBoss, stages: Stages) {
   await prepareQueues(boss);
   // Feeds scan side by side, so a long ID walk or a heavy feed does not hold back LT10's 30-minute RSS.
   await boss.work<ScanFeedJob>(SCAN_FEED, { localConcurrency: 4 }, async (jobs) => {
     for (const { data } of jobs) await stages.scanFeed(data.feedUrl);
   });
-  await boss.work<PublicationLead>(STORE_PUBLICATION, async (jobs) => {
+  // Side by side too: a history sitemap queues thousands. The HTTP client still spaces the requests to each host.
+  await boss.work<PublicationLead>(STORE_PUBLICATION, { localConcurrency: 4 }, async (jobs) => {
     for (const { data } of jobs) {
       const { stored, url } = await stages.storePublication(data);
-      if (stored) await boss.send(ASSESS_PUBLICATION, { url } satisfies AssessPublicationJob);
+      if (stored && (await stages.isCurrent(url))) await boss.send(ASSESS_PUBLICATION, { url } satisfies AssessPublicationJob);
     }
   });
   // The Incidents an assessment stores go on to geocoding, and from there to deduplication.

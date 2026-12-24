@@ -1,7 +1,12 @@
 import type { Source } from "../domain/source.ts";
 
-/** Start of the historical load: 24 months back, from midnight of 2024-12-01 in Santa Fe (UTC-3). */
-const HISTORY_SINCE = "2024-12-01T03:00:00.000Z";
+/**
+ * The historical load: the 24 months from 2024-12-01 up to 2026-12-01, at midnight in Santa Fe (UTC-3). Its
+ * Publications are assessed by the `backfill` command, on its own budget; later ones by the jobs, on the
+ * month's. A Source added from now on starts at the date it is added, so its `since` is that date.
+ */
+export const GRAN_SANTA_FE_HISTORY = { since: "2024-12-01T03:00:00.000Z", until: "2026-12-01T03:00:00.000Z" };
+const HISTORY_SINCE = GRAN_SANTA_FE_HISTORY.since;
 
 /**
  * The MVP Sources of Gran Santa Fe, from priority 1 of `docs/relevamiento-fuentes-gran-santa-fe.md`.
@@ -21,6 +26,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "sitemap",
         url: "https://www.airedesantafe.com.ar/sitemap/news-full/sitemap-index.xml",
+        historical: true,
         schedule: "30 5 * * *",
         sections: ["policiales", "santa-fe"],
         since: HISTORY_SINCE,
@@ -40,10 +46,11 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
         sections: ["sucesos", "area-metropolitana"],
         since: HISTORY_SINCE,
       },
-      // One sitemap per third of a month since 2004; 1-20 Dec 2024 is missing on their side.
+      // One sitemap per third of a month since 2004. 1-20 Dec 2024 was missing until they published it (seen 2026-12-23).
       {
         kind: "sitemap",
         url: "https://www.ellitoral.com/sitemaps/index_news.xml",
+        historical: true,
         schedule: "45 5 * * *",
         sections: ["sucesos", "area-metropolitana"],
         since: HISTORY_SINCE,
@@ -61,6 +68,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "lt10-id-walk",
         url: "https://www.lt10.com.ar/noticia/{id}--x",
+        historical: true,
         schedule: "*/10 * * * *",
         startId: 451_000,
         batchSize: 300,
@@ -79,6 +87,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "sitemap",
         url: "https://www.unosantafe.com.ar/sitemap/news-full/sitemap-index.xml",
+        historical: true,
         schedule: "15 5 * * *",
         sections: ["policiales", "santa-fe"],
         since: HISTORY_SINCE,
@@ -94,6 +103,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
       {
         kind: "rss",
         url: "https://www.elsantotomesino.com.ar/seccion/policiales/feed/",
+        historical: true,
         schedule: "40 */3 * * *",
         since: HISTORY_SINCE,
       },

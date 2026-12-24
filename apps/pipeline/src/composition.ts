@@ -1,10 +1,14 @@
 import type { Db } from "@habitat/db";
 import type { PgBoss } from "pg-boss";
+import { type BackfillLock, backfillLock } from "./backfill-lock.ts";
+import { UsageError } from "./cli-errors.ts";
 import type { HttpClient } from "./http/http-client.ts";
 import {
-  type AssessOptions,
+  assessHistory,
   assessPending,
   assessPublications,
+  BACKFILL_BUDGET_USD,
+  backfillBudget,
   deduplicateIncidents,
   drizzleAssessmentRepository,
   drizzleIncidentRepository,
@@ -14,11 +18,16 @@ import {
   fileExportTarget,
   geocodeIncidents,
   type Geocoder,
+  type HistoryWindow,
   listExtractedIncidents,
+  judgeReserve,
   type LlmStages,
+  monthlyBudget,
   pendingIncidents,
   resolveIncident,
   settledNone,
+  summarizeHistory,
+  UnconfirmedBatch,
 } from "./incidents/index.ts";
 import {
   pgBossPublicationQueue,
@@ -66,17 +75,24 @@ export type PipelineOptions = {
   /** The geocoders, tried in order until one resolves a place: Georef first, then the fallback. */
   geocoders: Geocoder[];
   /** Monthly model budget and clock, overridable for tests. */
-  assessment?: AssessOptions;
+  assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
+  /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
+  history?: HistoryWindow;
+  /** What the backfill may spend in all, over every run; read when it runs. */
+  backfillBudgetUsd?: () => number;
+  /** What keeps the backfill to one run at a time; given when the `llm` stages check it before they pay. */
+  lock?: BackfillLock;
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
   const publications = drizzlePublicationRepository(db);
   const assessments = drizzleAssessmentRepository(db);
   const spend = drizzleSpendLedger(db);
+  const monthly = monthlyBudget(spend, assessment?.monthlyBudgetUsd, assessment?.now);
   const placements = drizzlePlacementRepository(db);
   const readers: FeedReaders = {
     rss: rssReader(http),
@@ -88,14 +104,20 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   const stages = {
     scanFeed: scanFeed(sources, readers, pgBossPublicationQueue(jobs)),
     storePublication: storePublication(publications, httpPageFetcher(http)),
-    assessPublications: assessPublications(assessments, spend, llm, assessment),
+    assessPublications: assessPublications(assessments, monthly, llm),
     geocodeIncidents: geocodeIncidents(placements, geocoders),
-    deduplicateIncidents: deduplicateIncidents(placements, llm.judge, spend, assessment),
+    deduplicateIncidents: deduplicateIncidents(placements, llm.judge, monthly),
   };
   const geocodeAll = () => untilDone(stages.geocodeIncidents, settledNone, ["deferred"]);
   const deduplicateAll = () => untilDone(stages.deduplicateIncidents);
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
-  const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs));
+  const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs), history?.until);
+
+  const requireHistory = () => {
+    if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
+    return history;
+  };
+  const backfillUpTo = (limitUsd: number) => backfillBudget(spend, limitUsd, assessment?.now);
 
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
@@ -113,6 +135,33 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
       geocoding: await geocodeAll(),
       deduplication: await deduplicateAll(),
     }),
+    /**
+     * Assesses the history's Publications, then geocodes and deduplicates every Incident waiting, all on the
+     * backfill's own budget. Placing them after the last round compares them in the order they were
+     * reported, though the rounds go from the newest to the oldest. First it settles the batches an
+     * interrupted run left open, since only then is what remains of the budget known.
+     */
+    backfill: (onRound?: (assessed: number) => void) =>
+      lock.run(async () => {
+        const window = requireHistory();
+        const budgetUsd = backfillBudgetUsd();
+        await llm.batches?.settleOpen();
+        const assess = assessPublications(assessments, backfillUpTo(budgetUsd - judgeReserve(budgetUsd)), llm);
+        const assessment = await assessHistory(assessments, assess, window)(onRound);
+        const geocoding = await geocodeAll();
+        const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(budgetUsd));
+        return { ...assessment, geocoding, deduplication: await untilDone(judged) };
+      }),
+    /** Settles a batch the provider never confirmed, as the operator found it: its id, or `null` when it was never created. */
+    resolveBatch: (batchId: string | null) =>
+      lock.run(async () => {
+        try {
+          await llm.batches?.resolve(batchId);
+        } catch (error) {
+          throw error instanceof UnconfirmedBatch ? new UsageError(error.message, { cause: error }) : error;
+        }
+      }),
+    backfillSummary: () => summarizeHistory(assessments, spend, requireHistory())(),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),
     ...stages,
@@ -120,6 +169,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     startWorkers: () =>
       startWorkers(jobs, {
         ...stages,
+        isCurrent: async (url) => !history || assessments.isCurrent(url, history.until),
         assessPending: () => sweep(),
         geocodeIncidents: geocodeAll,
         deduplicateIncidents: deduplicateAll,

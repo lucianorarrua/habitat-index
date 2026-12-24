@@ -67,6 +67,11 @@ _Code_: Feed
 _Avoid_: Artículo, noticia, post
 _Code_: Publication
 
+**Carga histórica**:
+Procesamiento, por única vez y con presupuesto propio, de las **Publicaciones** de los 24 meses anteriores al arranque; las posteriores se procesan a medida que llegan.
+_Avoid_: Backfill (en prosa), migración
+_Code_: backfill, HistoryWindow
+
 **Hecho**:
 Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador.
 _Avoid_: Delito (para la instancia), incidente, evento, caso

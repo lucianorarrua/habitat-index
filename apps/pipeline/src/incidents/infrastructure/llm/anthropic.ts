@@ -1,6 +1,7 @@
-import { type CallFailure, callFailure, LlmStageError, type LlmUsage } from "../../domain/ports.ts";
-import { parseJson, type Price, priceOf, usageCost } from "./answers.ts";
-import { type ModelRequest, type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
+import { type CallFailure, callFailure, type LlmUsage, type SentBatches } from "../../domain/ports.ts";
+import { maxCallCost, parseJson, type Price, priceOf, usageCost } from "./answers.ts";
+import { type BatchJournal, type Message, messageBatches } from "./message-batches.ts";
+import { type AlreadySent, type ModelRequest, type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
 import { callEach, callJson, type LlmTransport, LlmUnusableAnswer } from "./transport.ts";
 
 const API = "https://api.anthropic.com/v1";
@@ -13,27 +14,35 @@ export const ANTHROPIC_PRICES: Record<string, Price> = {
   "claude-opus-5-5": { input: 4, output: 20 },
 };
 
+/** What a call sent in a Message Batch costs, against its standard price. */
+const BATCH_DISCOUNT = 0.5;
+
+/** What a token written to the prompt cache costs, against a plain input token. */
+const CACHE_WRITE_PRICE = 1.25;
+
 /** Effort per stage: the yes/no stages need little thought, extraction some. */
 const EFFORT = { filter: "low", classify: "low", extract: "medium", deduplicate: "low" } as const;
 const MAX_TOKENS = { filter: 2048, classify: 2048, extract: 16_000, deduplicate: 2048 } as const;
 
-type Message = {
-  content: { type: string; text?: string }[];
-  stop_reason: string | null;
-  usage: {
-    input_tokens: number;
-    output_tokens: number;
-    cache_creation_input_tokens?: number | null;
-    cache_read_input_tokens?: number | null;
-  };
-};
+const headersWith = (apiKey: () => string) => () => ({ "x-api-key": apiKey(), "anthropic-version": API_VERSION });
 
-type Batch = { id: string; processing_status: "in_progress" | "canceling" | "ended"; results_url: string | null };
+/** Cache reads are counted as plain input, a slight overestimate, and cache writes with their surcharge. */
+function usageOf(model: string, message: Message, discount: number): LlmUsage {
+  const price = priceOf(ANTHROPIC_PRICES, model, "Anthropic");
+  const { input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens } = message.usage;
+  const input = input_tokens + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0);
+  const usage = usageCost(model, price, input, output_tokens, discount);
+  const surcharge = (cache_creation_input_tokens ?? 0) * (CACHE_WRITE_PRICE - 1) * (price.input / 1_000_000) * discount;
+  return { ...usage, costUsd: usage.costUsd + surcharge };
+}
 
-type BatchResult = {
-  custom_id: string;
-  result: { type: "succeeded"; message: Message } | { type: "errored" | "canceled" | "expired"; error?: unknown };
-};
+type BatchesOptions = Pick<AnthropicOptions, "transport" | "apiKey" | "journal" | "pollIntervalMs">;
+
+const batchesOf = ({ apiKey, ...options }: BatchesOptions) =>
+  messageBatches({ ...options, headers: headersWith(apiKey), costOf: (model, message) => usageOf(model, message, BATCH_DISCOUNT) });
+
+/** What an interrupted run left under way, of any model, for the next one to settle before it trusts its budget. */
+export const anthropicSentBatches = (options: BatchesOptions): SentBatches => batchesOf(options);
 
 export type AnthropicOptions = {
   model: string;
@@ -41,6 +50,8 @@ export type AnthropicOptions = {
   apiKey: () => string;
   /** Sends each stage's Publications as one Message Batch (half price, up to 24 h): for command-line runs, not the worker. */
   batch?: boolean;
+  /** Where the batches sent are remembered across runs, and their cost recorded; without it, for this run alone. */
+  journal?: BatchJournal;
   pollIntervalMs?: number;
   concurrency?: number;
 };
@@ -49,9 +60,9 @@ export type AnthropicOptions = {
  * Claude models through the Messages API, answering with structured outputs against each stage's
  * JSON schema. The system prompt is cached, since it repeats for every Publication.
  */
-export function anthropicModels({ model, transport, apiKey, batch = false, pollIntervalMs = 30_000, concurrency = 4 }: AnthropicOptions) {
+export function anthropicModels({ model, transport, apiKey, batch = false, journal, pollIntervalMs, concurrency = 4 }: AnthropicOptions) {
   const price = priceOf(ANTHROPIC_PRICES, model, "Anthropic");
-  const headers = () => ({ "x-api-key": apiKey(), "anthropic-version": API_VERSION });
+  const headers = headersWith(apiKey);
 
   const params = (request: ModelRequest, task: StructuredTask) => ({
     model,
@@ -60,13 +71,6 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
     messages: [{ role: "user", content: request.prompt }],
     output_config: { effort: EFFORT[task.stage], format: { type: "json_schema", schema: task.schema } },
   });
-
-  /** Cache writes and reads are billed as plain input: a slight overestimate keeps the budget safe. */
-  const usageOf = (message: Message, discount: number): LlmUsage => {
-    const { input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens } = message.usage;
-    const input = input_tokens + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0);
-    return usageCost(model, price, input, output_tokens, discount);
-  };
 
   /** The message's JSON answer; a refusal or a truncated answer is unusable, though still paid for. */
   const answerOf = (message: Message, key: string, usage: LlmUsage) => {
@@ -82,62 +86,45 @@ export function anthropicModels({ model, transport, apiKey, batch = false, pollI
     }
   };
 
-  const oneByOne: StructuredCall = (requests, task) =>
-    callEach(requests, concurrency, async (request) => {
+  const oneByOne: StructuredCall = (requests, task, record) =>
+    callEach(requests, { concurrency, record }, async (request) => {
       const message = await callJson<Message>(transport, {
         method: "POST",
         url: `${API}/messages`,
         headers: headers(),
         body: params(request, task),
       });
-      const usage = usageOf(message, 1);
+      const usage = usageOf(model, message, 1);
       return { answer: answerOf(message, request.key, usage), usage };
     });
 
+  const batches = batchesOf({ transport, apiKey, journal, pollIntervalMs });
+
+  /** One Message Batch for all the requests not sent yet. One the API rejects as invalid is that request's failure. */
   const batched: StructuredCall = async (requests, task) => {
-    let current = await callJson<Batch>(transport, {
-      method: "POST",
-      url: `${API}/messages/batches`,
-      headers: headers(),
-      body: { requests: requests.map((request, i) => ({ custom_id: `p${i}`, params: params(request, task) })) },
-    });
-    while (current.processing_status !== "ended") {
-      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-      current = await callJson<Batch>(transport, { method: "GET", url: `${API}/messages/batches/${current.id}`, headers: headers() });
-    }
-    const response = await transport({
-      method: "GET",
-      url: current.results_url ?? `${API}/messages/batches/${current.id}/results`,
-      headers: headers(),
-    });
-    // Results come in any order: they are matched back by custom_id.
-    const results = new Map<string, BatchResult["result"]>();
-    for (const line of response.body.split("\n").filter((l) => l.trim() !== "")) {
-      const { custom_id, result } = JSON.parse(line) as BatchResult;
-      results.set(custom_id, result);
-    }
-    const usage: LlmUsage[] = [];
-    const answers: (Record<string, unknown> | CallFailure)[] = [];
-    const lost: string[] = [];
-    requests.forEach((request, i) => {
-      const result = results.get(`p${i}`);
-      if (result?.type !== "succeeded") {
-        lost.push(request.key);
-        return;
-      }
-      const cost = usageOf(result.message, 0.5);
-      usage.push(cost);
+    const { outcomes, usage } = await batches.run(
+      requests.map((request) => ({ key: request.key, params: params(request, task) })),
+      { stage: task.stage, model },
+    );
+    const answers = outcomes.map((outcome, i): Record<string, unknown> | CallFailure => {
+      const { key } = requests[i]!;
+      if ("rejection" in outcome) return callFailure(`${model} rejected the request for ${key}: ${outcome.rejection}`);
       try {
-        answers.push(answerOf(result.message, request.key, cost));
+        return answerOf(outcome.message, key, usageOf(model, outcome.message, BATCH_DISCOUNT));
       } catch (error) {
-        if (!(error instanceof LlmUnusableAnswer)) throw error;
-        answers.push(callFailure(error.message));
+        if (error instanceof LlmUnusableAnswer) return callFailure(error.message);
+        throw error;
       }
     });
-    // A request that errored or expired in the batch may succeed on a retry: the run fails, keeping what it cost.
-    if (lost.length > 0) throw new LlmStageError(`Batch ${current.id} did not succeed for ${lost.join(", ")}.`, usage);
     return { answers, usage };
   };
 
-  return structuredStages(`anthropic/${model}${batch ? "+batch" : ""}`, batch ? batched : oneByOne);
+  const alreadySent: AlreadySent = (requests, task) => batches.areSent(requests.map((request) => params(request, task)));
+
+  return structuredStages(
+    `anthropic/${model}${batch ? "+batch" : ""}`,
+    batch ? batched : oneByOne,
+    (texts, stage) => maxCallCost(price, texts, MAX_TOKENS[stage], batch ? BATCH_DISCOUNT : 1),
+    batch ? alreadySent : undefined,
+  );
 }

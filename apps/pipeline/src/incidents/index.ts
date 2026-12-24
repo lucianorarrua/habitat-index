@@ -29,12 +29,15 @@ export type {
   PendingIncident,
   ExportTarget,
   ExtractedIncidentRecord,
+  HistoryCounts,
+  HistoryWindow,
   Extraction,
   IncidentExtractor,
   IncidentRepository,
   LlmUsage,
   PublicationClassifier,
   PublicationFilter,
+  RecordSpend,
   SpendLedger,
   SpendStage,
   StageResult,
@@ -44,13 +47,19 @@ export {
   assessPending,
   assessPublications,
   type AssessmentSummary,
-  type AssessOptions,
   type LlmStages,
-  MONTHLY_BUDGET_USD,
 } from "./application/assess-publications.ts";
+export { assessHistory, type HistoryAssessment, type HistorySummary, summarizeHistory } from "./application/backfill.ts";
+export {
+  BACKFILL_BUDGET_USD,
+  backfillBudget,
+  judgeReserve,
+  MAX_BACKFILL_BUDGET_USD,
+  MONTHLY_BUDGET_USD,
+  monthlyBudget,
+} from "./application/budget.ts";
 export { exportIncidents, InvalidExport, listExtractedIncidents, UrbanAreaNotLoaded } from "./application/use-cases.ts";
 export {
-  type DeduplicateOptions,
   deduplicateIncidents,
   type DeduplicationSummary,
   geocodeIncidents,
@@ -77,7 +86,10 @@ export {
   llmStagesFromEnv,
   type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";
-export { anthropicModels } from "./infrastructure/llm/anthropic.ts";
+export { anthropicModels, anthropicSentBatches } from "./infrastructure/llm/anthropic.ts";
+export { type BatchJournal, memoryBatchJournal, UnconfirmedBatch } from "./infrastructure/llm/message-batches.ts";
+export { type BeforePaying, checkedBeforePaying } from "./infrastructure/llm/before-paying.ts";
+export { drizzleBatchJournal } from "./infrastructure/llm/drizzle-batch-journal.ts";
 export { googleModels } from "./infrastructure/llm/google.ts";
 export { openAiDecisions } from "./infrastructure/llm/openai-decisions.ts";
 export { typeSafeJev } from "./infrastructure/llm/typesafe-jev.ts";

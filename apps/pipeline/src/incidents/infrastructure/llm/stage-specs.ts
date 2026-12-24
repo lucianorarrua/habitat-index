@@ -1,7 +1,9 @@
 import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
 import { keywordFilter } from "../keyword-filter.ts";
-import { anthropicModels } from "./anthropic.ts";
+import { anthropicModels, anthropicSentBatches } from "./anthropic.ts";
 import { googleModels } from "./google.ts";
+import { type BeforePaying, checkedBeforePaying } from "./before-paying.ts";
+import { type BatchJournal, memoryBatchJournal } from "./message-batches.ts";
 import { openAiDecisions } from "./openai-decisions.ts";
 import { fetchLlmTransport, type LlmTransport, requireKey } from "./transport.ts";
 import { typeSafeJev } from "./typesafe-jev.ts";
@@ -32,14 +34,14 @@ type Provider = {
   judge?: () => DuplicateJudge;
 };
 
-function provider(spec: StageSpec, transport: LlmTransport): Provider {
+function provider(spec: StageSpec, transport: LlmTransport, journal?: BatchJournal): Provider {
   const [name = "", model, mode] = spec.split(":");
   switch (name) {
     case "keyword":
       return { filter: keywordFilter };
     case "anthropic":
       if (!model) break;
-      return anthropicModels({ model, transport, apiKey: () => requireKey("ANTHROPIC_API_KEY"), batch: mode === "batch" });
+      return anthropicModels({ model, transport, apiKey: () => requireKey("ANTHROPIC_API_KEY"), batch: mode === "batch", journal });
     case "google":
       if (!model) break;
       return googleModels({ model, transport, apiKey: () => requireKey("GEMINI_API_KEY") });
@@ -51,8 +53,8 @@ function provider(spec: StageSpec, transport: LlmTransport): Provider {
   throw new Error(`Unknown model "${spec}". Options: keyword, anthropic:<model>, google:<model>, openai-decisions, jev.`);
 }
 
-function stage<K extends keyof Provider>(spec: StageSpec, kind: K, transport: LlmTransport): NonNullable<Provider[K]> {
-  const make = provider(spec, transport)[kind];
+function stage<K extends keyof Provider>(spec: StageSpec, kind: K, transport: LlmTransport, journal?: BatchJournal): NonNullable<Provider[K]> {
+  const make = provider(spec, transport, journal)[kind];
   if (!make) throw new Error(`"${spec}" cannot act as the ${kind}.`);
   return make as NonNullable<Provider[K]>;
 }
@@ -66,47 +68,59 @@ export const judgeFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTra
 
 /**
  * Where the stages run: `jobs` in pg-boss jobs (the `worker`, and `scan`, which works the jobs it
- * causes), `command` in a one-off command such as `assess`.
+ * causes), `backfill` in the historical backfill, `command` in any other one-off command such as `assess`.
  */
-export type StageRunner = "jobs" | "command";
+export type StageRunner = "jobs" | "backfill" | "command";
 
 /**
- * Why a spec cannot run in pg-boss jobs, or `undefined` when it can:
+ * Why a spec cannot run in pg-boss jobs or in the backfill, or `undefined` when it can:
  * - a Message Batch (`:batch`) can take up to 24 h, while a job expires within minutes and is then
- *   retried, sending and paying for the batch again;
+ *   retried, sending and paying for the batch again. The backfill is no job, so it may use one;
  * - OpenAI's Decisions API has no published price yet, so its spend would be a guess (see
  *   `OPENAI_DECISIONS_PRICES`). `evaluate` and `assess` may still use it.
  */
-function unfitForJobs(spec: StageSpec): string | undefined {
+function unfitFor(runner: "jobs" | "backfill", spec: StageSpec): string | undefined {
   const [name, , mode] = spec.split(":");
-  if (mode === "batch") return "a Message Batch can take up to 24 h, longer than a job may run; use it only with the assess command";
+  if (runner === "jobs" && mode === "batch") return "a Message Batch can take up to 24 h, longer than a job may run; use it only with the assess and backfill commands";
   if (name === "openai-decisions") return "OpenAI has not published the Decisions API's price yet, so its spend cannot be budgeted";
   return undefined;
 }
 
 /**
  * The LLM stages the environment names (`LLM_FILTER`, `LLM_CLASSIFIER`, `LLM_EXTRACTOR`, `LLM_DEDUPLICATOR`), falling back
- * to the defaults. For `jobs`, a spec that cannot run in a job is refused up front, so the worker does
- * not start with it. API keys are read only when a model is called.
+ * to the defaults. For `jobs` and `backfill`, a spec that cannot run there is refused up front, so the
+ * command does not start with it. The backfill also needs its classifier and extractor chosen: its budget is
+ * spent once, nearly all of it on them, so neither falls back to a default (the filter and the duplicate judge
+ * do). `journal` remembers the batches sent across runs, and `beforePaying` is asked right before each paid
+ * call. API keys are read only when a model is called.
  */
-export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: StageRunner = "command") {
+export function llmStagesFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  runner: StageRunner = "command",
+  { journal: batches = memoryBatchJournal(), beforePaying = async () => {} }: { journal?: BatchJournal; beforePaying?: BeforePaying } = {},
+) {
+  if (runner === "backfill") {
+    const missing = ["LLM_CLASSIFIER", "LLM_EXTRACTOR"].filter((variable) => !env[variable]);
+    if (missing.length > 0) throw new Error(`Choose the backfill's models first (see evaluate): ${missing.join(" and ")} not set in .env.local.`);
+  }
   const specs = {
     LLM_FILTER: env.LLM_FILTER || DEFAULT_STAGE_SPECS.filter,
     LLM_CLASSIFIER: env.LLM_CLASSIFIER || DEFAULT_STAGE_SPECS.classifier,
     LLM_EXTRACTOR: env.LLM_EXTRACTOR || DEFAULT_STAGE_SPECS.extractor,
     LLM_DEDUPLICATOR: env.LLM_DEDUPLICATOR || DEFAULT_STAGE_SPECS.judge,
   };
-  if (runner === "jobs") {
+  if (runner !== "command") {
     for (const [variable, spec] of Object.entries(specs)) {
-      const reason = unfitForJobs(spec);
-      if (reason) throw new Error(`${variable}="${spec}" cannot run in the pipeline's jobs: ${reason}.`);
+      const reason = unfitFor(runner, spec);
+      if (reason) throw new Error(`${variable}="${spec}" cannot run in the ${runner === "jobs" ? "pipeline's jobs" : "backfill"}: ${reason}.`);
     }
   }
-  const transport = fetchLlmTransport();
+  const { transport, journal } = checkedBeforePaying(beforePaying, { transport: fetchLlmTransport(), journal: batches });
   return {
-    filter: filterFrom(specs.LLM_FILTER, transport),
-    classifier: classifierFrom(specs.LLM_CLASSIFIER, transport),
-    extractor: extractorFrom(specs.LLM_EXTRACTOR, transport),
-    judge: judgeFrom(specs.LLM_DEDUPLICATOR, transport),
+    filter: stage(specs.LLM_FILTER, "filter", transport, journal)(),
+    classifier: stage(specs.LLM_CLASSIFIER, "classifier", transport, journal)(),
+    extractor: stage(specs.LLM_EXTRACTOR, "extractor", transport, journal)(),
+    judge: stage(specs.LLM_DEDUPLICATOR, "judge", transport, journal)(),
+    batches: anthropicSentBatches({ transport, journal, apiKey: () => requireKey("ANTHROPIC_API_KEY") }),
   };
 }

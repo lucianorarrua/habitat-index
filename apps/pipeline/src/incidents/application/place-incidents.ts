@@ -11,8 +11,8 @@ import {
   placementOf,
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
-import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository, type SpendLedger } from "../domain/ports.ts";
-import { MONTHLY_BUDGET_USD } from "./assess-publications.ts";
+import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository } from "../domain/ports.ts";
+import { type Budget, recordingSpend } from "./budget.ts";
 
 /** How many Incidents one run of each stage takes. */
 const STAGE_BATCH = 200;
@@ -77,13 +77,11 @@ export const geocodeIncidents =
 
 export type DeduplicationSummary = { compared: number; merged: number; possibleDuplicates: number };
 
-export type DeduplicateOptions = { monthlyBudgetUsd?: number; now?: () => Date };
-
 /**
  * Compares each geocoded Incident with those compared before it, one at a time so two duplicates
  * never miss each other: the candidates are Incidents of the same type within `DEDUP_RADIUS_METERS` and
  * `DEDUP_WINDOW_DAYS`. A candidate surely the same is merged at once; for the doubtful ones a model
- * decides. When it is not sure either (or the month's model budget is spent), nothing is merged: both
+ * decides. When it is not sure either (or the model budget is spent), nothing is merged: both
  * Incidents stay apart, pending review as possible duplicates. A merged Incident accumulates the
  * Publications of the later one, and a pending one is recalculated from it (see `merge`).
  *
@@ -94,20 +92,16 @@ export type DeduplicateOptions = { monthlyBudgetUsd?: number; now?: () => Date }
  * possible duplicates, so a matching town alone never takes a confirmed Incident off the map.
  */
 export const deduplicateIncidents =
-  (
-    repo: PlacementRepository,
-    judge: DuplicateJudge,
-    ledger: SpendLedger,
-    { monthlyBudgetUsd = MONTHLY_BUDGET_USD, now = () => new Date() }: DeduplicateOptions = {},
-  ) =>
+  (repo: PlacementRepository, judge: DuplicateJudge, budget: Budget) =>
   async (limit = STAGE_BATCH): Promise<DeduplicationSummary> => {
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
 
     async function ask(a: DedupIncident, b: DedupIncident, distanceMeters: number | null) {
-      if ((await ledger.spentInMonth(now())) >= monthlyBudgetUsd) return "unsure" as const;
-      const { answers, usage } = await judge.judge([{ a, b, distanceMeters }]);
-      await ledger.record("deduplicate", usage, now());
-      const answer = answers[0];
+      const asked = [{ a, b, distanceMeters }];
+      const [paid] = (await judge.alreadyPaid?.(asked)) ?? [];
+      const questions = paid ? asked : await budget.affordable(asked, judge.maxCostUsd);
+      if (questions.length === 0) return "unsure" as const;
+      const [answer] = await recordingSpend(budget, "deduplicate", (record) => judge.judge(questions, record));
       return !answer || isCallFailure(answer) ? ("unsure" as const) : answer.verdict;
     }
 

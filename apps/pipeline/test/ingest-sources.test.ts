@@ -112,6 +112,18 @@ describe("ingest a Source's feeds", () => {
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([canonical]);
   });
 
+  it("a site that is down does not lose its Publications: their jobs wait minutes, not seconds, to try again", async () => {
+    http.serve(FEED, rss([robbery]));
+    http.serve(robbery.url, "", 503);
+    await pipeline.loadSources([AIRE]);
+
+    await scan(FEED);
+
+    const [job] = await pipeline.jobs.findJobs("store-publication", {});
+    expect(job).toMatchObject({ state: "retry", retryLimit: 8, retryBackoff: true });
+    expect(await pipeline.publications()).toEqual([]);
+  });
+
   it("ignores a canonical link that is not a web URL and keys the Publication by the URL it was fetched from", async () => {
     await pipeline.loadSources([AIRE]);
     http.serve(FEED, rss([robbery]));
@@ -120,6 +132,53 @@ describe("ingest a Source's feeds", () => {
     await scan(FEED);
 
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([robbery.url]);
+  });
+
+  it.each([
+    ["JSON-LD", '<script type="application/ld+json">{"dateModified":"2025-06-30T09:00:00-03:00","datePublished":"2025-06-29T18:30:00-03:00"}</script>'],
+    ["a meta tag", '<meta name="article:published_time" content="2025-06-29T21:30:00.000Z" data-next-head=""/>'],
+    ["a time without its offset, read as Santa Fe's", '<script type="application/ld+json">{"datePublished": "2025-06-29T18:30:00"}</script>'],
+  ])("dates a Publication whose feed gives no date by its own page: %s", async (_, declaration) => {
+    await pipeline.loadSources([AIRE]);
+
+    await pipeline.storePublication({ url: robbery.url, sourceSlug: "aire", content: `<html><head>${declaration}</head></html>` });
+
+    expect(await pipeline.publications()).toMatchObject([{ publishedAt: "2025-06-29T21:30:00.000Z" }]);
+  });
+
+  it("a page that declares only its day is dated that day in Santa Fe, and one with no readable date stays undated", async () => {
+    await pipeline.loadSources([AIRE]);
+
+    await pipeline.storePublication({ url: robbery.url, sourceSlug: "aire", content: '<script>{"datePublished":"2025-06-29"}</script>' });
+    await pipeline.storePublication({ url: shooting.url, sourceSlug: "aire", content: '<script>{"datePublished":"ayer"}</script>' });
+
+    // Noon in Santa Fe: midnight UTC would be the evening before there.
+    expect((await pipeline.publications()).map((p) => p.publishedAt)).toEqual(["2025-06-29T15:00:00.000Z", null]);
+  });
+
+  it.each([
+    ["a space instead of the T", '"datePublished":"2025-06-29 18:30:00"', "2025-06-29T21:30:00.000Z"],
+    ["an offset with no colon", '"datePublished":"2025-06-29T18:30:00-0300"', "2025-06-29T21:30:00.000Z"],
+    ["an ambiguous day and month", '"datePublished":"06/07/2025"', null],
+    ["a day that does not exist", '"datePublished":"2025-02-30"', null],
+    ["an unreadable date, though a related note has one", '"datePublished":"06/07/2025"},{"datePublished":"2026-12-20T10:00:00Z"', null],
+    ["only its day, though a related note of another day has a time", '"datePublished":"2025-06-29"},{"datePublished":"2026-12-20T10:00:00Z"', "2025-06-29T15:00:00.000Z"],
+    ["its day first and then its time", '"datePublished":"2025-06-29"},{"datePublished":"2025-06-29T23:30:00-03:00"', "2025-06-30T02:30:00.000Z"],
+  ])("reads a page's date the same in any time zone: %s", async (_, declared, publishedAt) => {
+    const machineZone = process.env.TZ;
+    await pipeline.loadSources([AIRE]);
+    try {
+      for (const [i, zone] of ["UTC", "Asia/Tokyo", "America/Los_Angeles"].entries()) {
+        process.env.TZ = zone;
+        await pipeline.storePublication({ url: `${robbery.url}${i}`, sourceSlug: "aire", content: `<script>[{${declared}}]</script>` });
+      }
+      expect(new Date("2025-06-29T12:00:00Z").getTimezoneOffset()).toBe(420);
+    } finally {
+      if (machineZone === undefined) delete process.env.TZ;
+      else process.env.TZ = machineZone;
+    }
+
+    expect((await pipeline.publications()).map((p) => p.publishedAt)).toEqual([publishedAt, publishedAt, publishedAt]);
   });
 
   it("stores the page an ID walk already fetched, keyed by its canonical URL, without fetching it again", async () => {

@@ -5,6 +5,12 @@ export interface PublicationRepository {
   isKnown(url: string): Promise<boolean>;
   /** Stores the Publication unless one with its URL already exists; says whether it stored it. */
   save(publication: NewPublication): Promise<boolean>;
+  /**
+   * Another feed reported the Publication stored under this normalized URL. When nothing dated it yet, it takes
+   * the date this sighting gives, if any, and stops counting as historical if the feed is a daily one. A date
+   * already stored never changes, and no sighting makes a Publication historical. Atomic.
+   */
+  sightAgain(url: string, sighting: { publishedAt: string | null; fromHistoricalFeed: boolean }): Promise<void>;
   list(): Promise<Publication[]>;
 }
 

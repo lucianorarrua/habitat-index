@@ -72,6 +72,22 @@ describe("extract the Incidents a Publication supports", () => {
     expect(llm.seen.extract).toEqual([]);
   });
 
+  it("reads the note's body when the page's only <article> elements tease other notes, as in LT10", async () => {
+    // Shaped as a real LT10 page: the menu's and the related notes' teasers are <article>s, the note itself is not.
+    const content = `<header><h1>Lt 10</h1><article class="article-dropdown"><a href="/x">Otra nota</a>
+      <p>Un robo en otro barrio.</p></article></header>
+      <main id="content"><h2 class='title-post'>Violento hecho en barrio Zaspe</h2>
+      <p>Dos personas en moto efectuaron varios disparos en Pasaje Mántaras al 2100.</p>
+      <article class='article a-foto-titulo'><p>Un robo en otro barrio.</p></article></main>
+      <footer><p>Radio y TV de la UNL</p></footer>`;
+    llm.script("Un robo en otro barrio", { discardReason: "other" });
+    llm.script("Pasaje Mántaras al 2100", { incidents: [{ crimeType: "herido_arma_fuego" }] });
+    const url = `${BASE}/zaspe`;
+    await pipeline.storePublication({ url, sourceSlug: "aire", title: "Violento hecho en barrio Zaspe", publishedAt: "2026-12-01T15:00:00.000Z", content });
+
+    expect((await pipeline.assessPublications([url])).assessed).toEqual([{ url, outcome: "extracted", incidents: 1 }]);
+  });
+
   it("a crime type outside taxonomy v1 is stored as otro, pending review", async () => {
     llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio" }] });
     const scam = await publish("estafa", "Una estafa a una jubilada en Candioti.");
@@ -281,8 +297,8 @@ describe("spend on models", () => {
     await pipeline.assessPublications([theft, art]);
 
     expect(await pipeline.spendByStage()).toEqual([
-      { stage: "classify", model: "fake/classifier", calls: 2, inputTokens: 2000, outputTokens: 200, costUsd: 0.002 },
-      { stage: "extract", model: "fake/extractor", calls: 1, inputTokens: 1000, outputTokens: 100, costUsd: 0.001 },
+      { budget: "monthly", stage: "classify", model: "fake/classifier", calls: 2, inputTokens: 2000, outputTokens: 200, costUsd: 0.002 },
+      { budget: "monthly", stage: "extract", model: "fake/extractor", calls: 1, inputTokens: 1000, outputTokens: 100, costUsd: 0.001 },
     ]);
   });
 
