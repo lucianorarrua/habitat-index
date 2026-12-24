@@ -17,4 +17,13 @@ export const GRAN_SANTA_FE: UrbanArea = {
   mainLocality: "Santa Fe",
   cities: GRAN_SANTA_FE_CITIES,
   places: GRAN_SANTA_FE_PLACES,
+  // Provisional until the prototype on real data settles them (#45).
+  securityIndex: {
+    h3Resolution: 8,
+    neighborRingWeights: [0.5],
+    minWeightedData: 2,
+    halfLifeMonths: 12,
+    cutoffMonths: 24,
+    bandScale: { kind: "quantiles", count: 5 },
+  },
 };

@@ -12,6 +12,7 @@ _Code_: UrbanArea
 **Celda**:
 Unidad hexagonal regular de igual área en la que se divide un **Núcleo urbano**; es la unidad sobre la que se calcula cada **Índice**.
 _Avoid_: Hexágono, cuadrante, zona
+_Code_: Cell
 
 **Zona**:
 Grupo de **Celdas** contiguas que caen en la misma franja de un **Índice**; se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
@@ -25,16 +26,24 @@ _Code_: neighborhood
 **Celda** sin viviendas según el censo (parques, río, zonas industriales); se muestra pero no participa del **Índice de habitabilidad**.
 
 **Celda con datos insuficientes**:
-**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata.
+**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
+_Code_: status `insufficient_data` (las que tienen **Franja**: `banded`)
 
 ## Índices
 
 **Capa**:
 Un **Índice** calculado sobre todas las **Celdas** de un **Núcleo urbano** y mostrado en el mapa.
+_Code_: Layer
 
 **Índice de seguridad**:
 Valor por **Celda** derivado de la cantidad y **Gravedad** de los **Hechos** cercanos, ponderados por **Peso por antigüedad**.
 _Avoid_: Índice de delito, nivel de inseguridad
+_Code_: security index (`computeSecurityIndex`, `securityIndex`)
+
+**Suma ponderada**:
+Valor absoluto de una **Celda** en el **Índice de seguridad**: la suma de lo que aporta cada **Hecho** cercano, que es su **Gravedad** × su **Peso por antigüedad** × el peso del anillo (1 en su propia Celda, menos en las vecinas). Más alta es peor, al revés que la **Franja**.
+_Avoid_: Puntaje, valor de inseguridad
+_Code_: weightedSum; el aporte de un Hecho, `contribution`
 
 **Índice de costo de vivienda**:
 Valor por **Celda** derivado del precio pedido de venta por m², en USD, de los **Inmuebles** publicados.
@@ -44,12 +53,14 @@ _Avoid_: Índice de precio
 Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
 
 **Franja**:
-Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo.
+Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. Van de la 1, la menos segura, a la más alta (la 5), la más segura; dos **Celdas** con el mismo valor comparten siempre la suya.
 _Avoid_: Nivel, categoría, bucket
+_Code_: Band
 
 **Peso por antigüedad**:
 Factor que reduce la influencia de un dato a medida que envejece, definido por una vida media y un corte máximo por **Capa**.
 _Avoid_: Decay, ponderación temporal
+_Code_: ageWeight; la vida media, `halfLifeMonths`; el corte, `cutoffMonths`
 
 ## Seguridad
 

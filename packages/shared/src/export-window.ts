@@ -23,3 +23,17 @@ function monthsBefore(day: string, months: number): string {
  */
 export const isWithinMonths = (occurredOn: string, generatedAt: string, months: number): boolean =>
   occurredOn >= monthsBefore(dayOf(generatedAt), months);
+
+/**
+ * An Incident's age at an export, in months: the whole ones by the calendar, as `isWithinMonths` counts them, plus
+ * the part of the next one that has passed. A day after the export's counts as no age.
+ */
+export function ageInMonths(occurredOn: string, generatedAt: string): number {
+  const today = dayOf(generatedAt);
+  if (occurredOn >= today) return 0;
+  let whole = 0;
+  while (occurredOn <= monthsBefore(today, whole + 1)) whole += 1;
+  const from = Date.parse(monthsBefore(today, whole));
+  const to = Date.parse(monthsBefore(today, whole + 1));
+  return whole + (from - Date.parse(occurredOn)) / (from - to);
+}

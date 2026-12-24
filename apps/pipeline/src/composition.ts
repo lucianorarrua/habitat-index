@@ -18,7 +18,6 @@ import {
   exportIncidents,
   fileExportTarget,
   geocodeIncidents,
-  type City,
   type Geocoder,
   rememberingJudge,
   reprocessIncidents,
@@ -44,6 +43,7 @@ import {
   startWorkers,
   unscheduleScans,
 } from "./jobs.ts";
+import { drizzleLayerAreaRepository, exportSecurityLayer, fileLayerExportTarget } from "./layers/index.ts";
 import {
   drizzlePublicationRepository,
   httpPageFetcher,
@@ -66,6 +66,7 @@ import {
   fileUrbanAreaExportTarget,
   isWithinUrbanArea,
   loadUrbanArea,
+  type UrbanArea,
 } from "./urban-areas/index.ts";
 
 export type PipelineOptions = {
@@ -79,8 +80,11 @@ export type PipelineOptions = {
   llm: LlmStages;
   /** The geocoders, tried in order until one resolves a place (see `geocodersFor`). */
   geocoders: Geocoder[];
-  /** What belongs to each city of the urban area, for the localities that Publications name. */
-  cities: City[];
+  /**
+   * The configured urban area: what belongs to each of its cities, for the localities that Publications name, how
+   * its security index is computed, and its slug, which the worker exports.
+   */
+  urbanArea: Pick<UrbanArea, "slug" | "cities" | "securityIndex">;
   /** Monthly model budget, and the clock that every budget and the export read, overridable for tests. */
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
@@ -104,7 +108,8 @@ export type BackfillRun = {
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, cities, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, urbanArea, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
+  const { cities } = urbanArea;
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
@@ -133,6 +138,19 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
   const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs), history?.until);
 
+  const writeIncidents = exportIncidents(incidents, fileExportTarget(exportDirectory), assessment?.now);
+  const layerAreas = drizzleLayerAreaRepository(db);
+  const layerTarget = fileLayerExportTarget(exportDirectory);
+  /**
+   * Exports the Incidents and, from that same set and with its date, the security Layer: no caller can leave the
+   * Layer behind. The Incidents are written even when the Layer cannot be.
+   */
+  const exportIncidentsAndLayer = async (slug: string) => {
+    const exported = await writeIncidents(slug);
+    const securityLayer = await exportSecurityLayer(layerAreas, layerTarget, urbanArea.securityIndex)(exported);
+    return { ...exported, securityLayer };
+  };
+
   const requireHistory = () => {
     if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
     return history;
@@ -142,7 +160,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
-    exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory), assessment?.now),
+    exportIncidents: exportIncidentsAndLayer,
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),
     feeds,
@@ -209,6 +227,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
         assessPending: () => sweep(),
         geocodeIncidents: geocodeAll,
         deduplicateIncidents: deduplicateAll,
+        exportIncidents: () => exportIncidentsAndLayer(urbanArea.slug),
       }),
     /** Runs this process's workers until every stage queue is empty. */
     drainJobs: () => jobs.drain(),

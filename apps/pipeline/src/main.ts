@@ -52,7 +52,7 @@ const pipeline = createPipeline(db, {
   backfillBudgetUsd,
   lock,
   geocoders: geocodersFor(GRAN_SANTA_FE, http),
-  cities: GRAN_SANTA_FE.cities,
+  urbanArea: GRAN_SANTA_FE,
 });
 
 /** Starts pg-boss and this process's stage workers, for the commands that run jobs. */
@@ -76,12 +76,14 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     await pipeline.loadSources(GRAN_SANTA_FE_SOURCES);
   },
   /**
-   * Exports the Incidents first, so that an urban area loaded before its source was recorded does not
-   * keep `incidents.json` stale; the urban area export still fails the command in that case.
+   * Exports the Incidents and the security Layer first, so that an urban area loaded before its source was recorded
+   * does not keep them stale; the urban area export still fails the command in that case.
    */
   async export() {
-    const { incidents, olderThanWindow } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
+    const { incidents, olderThanWindow, securityLayer } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
     console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
+    const banded = securityLayer.cells.filter(({ status }) => status === "banded").length;
+    console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${banded} with a Band`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
     console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
   },
@@ -113,7 +115,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * Runs the LLM stages over up to `limit` Publications still unassessed, oldest first, leaving out
    * those an assess-publication job holds and the history (what was published before 2026-12-01, and what a
    * historical feed listed with no date), which is `backfill`'s. Then it geocodes and deduplicates the
-   * Incidents they gave, and prints the outcome and the spend so far. With an `anthropic:<model>:batch` stage
+   * Incidents they gave, exports, and prints the outcome and the spend so far. With an `anthropic:<model>:batch` stage
    * this is the way to process a backlog of current Publications at half price: batches run only here and in
    * `backfill`, never in the worker.
    */
@@ -169,7 +171,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${budgetUsd} USD.`);
     if (request.action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
   },
-  /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */
+  /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down, and exports. */
   async place() {
     const { geocoding, deduplication } = await pipeline.placeIncidents();
     console.log(
@@ -178,6 +180,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
         `Deduplicated: ${deduplication.compared} compared, ${deduplication.merged} merged, ` +
         `${deduplication.possibleDuplicates} possible duplicates.`,
     );
+    await commands.export!();
   },
   /** Lists the Incidents pending review, with what made them pending. */
   async pending() {

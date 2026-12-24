@@ -15,6 +15,7 @@
     "@habitat/db": "workspace:*",
     "@habitat/shared": "workspace:*",
     "fast-xml-parser": "^5.12.1",
+    "h3-js": "^4.5.0",
     "pg-boss": "^12.40.1"
   },
   "devDependencies": {
