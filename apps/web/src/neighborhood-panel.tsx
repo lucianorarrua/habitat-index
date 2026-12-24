@@ -1,9 +1,10 @@
 import type { ExportedIncident } from "@habitat/shared";
-import { type Ref, useEffect, useId, useRef } from "react";
+import { type Ref, useId } from "react";
 import { FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
 import type { Neighborhood } from "./neighborhoods.ts";
 import { countIncidents, crimeText, dateText, formatNumber, placeText } from "./text.ts";
+import { useListPanelFocus } from "./use-list-panel-focus.ts";
 
 type Props = {
   ref: Ref<HTMLElement>;
@@ -17,16 +18,8 @@ type Props = {
 /** A neighborhood's Incidents without a mark, which are nowhere else on the map. */
 export function NeighborhoodPanel({ ref, neighborhood, returningTo, onSelect, onClose }: Props) {
   const titleId = useId();
-  const title = useRef<HTMLHeadingElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const { title, list } = useListPanelFocus(returningTo);
   const { name, withoutMark, withMark } = neighborhood;
-
-  useEffect(() => {
-    const row = [...(list.current?.querySelectorAll<HTMLElement>("[data-incident]") ?? [])].find(({ dataset }) => dataset.incident === returningTo);
-    row?.scrollIntoView({ block: "nearest" });
-    (row ?? title.current)?.focus({ preventScroll: true });
-    // Only on opening: from then on the focus is the visitor's.
-  }, []);
 
   return (
     <FloatingCard

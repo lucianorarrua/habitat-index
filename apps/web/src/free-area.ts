@@ -41,6 +41,17 @@ export function freeAreaOf(map: maplibregl.Map, card: HTMLElement | null): { wid
 /** What the visitor chose on the map: a point, or a shape with its corners. */
 export type Chosen = { key: string; center: [number, number]; corners?: [number, number][] };
 
+type Point = { x: number; y: number };
+
+/** Whether a line from the point to the right crosses the shape's sides an odd number of times. */
+const isInside = (shape: Point[], { x, y }: Point): boolean =>
+  shape.filter((a, i) => {
+    const b = shape.at(i - 1)!;
+    return a.y > y !== b.y > y && x < a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y);
+  }).length %
+    2 ===
+  1;
+
 /** Around a point, the room of a chosen mark; around a shape, that of its border. */
 const MARK_ROOM = 46;
 const BORDER_ROOM = 8;
@@ -63,7 +74,7 @@ export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | 
       const { width, height } = freeAreaOf(map, card.current);
       const { left, top, right, bottom } = boxOf();
       // A shape seen from so close that it does not fit is clear while it fills the middle: the zoom is the visitor's.
-      if (corners && (right - left > width || bottom - top > height)) return left < width / 2 && right > width / 2 && top < height / 2 && bottom > height / 2;
+      if (corners && (right - left > width || bottom - top > height)) return isInside(corners.map((corner) => map.project(corner)), { x: width / 2, y: height / 2 });
       return left > 0 && right < width && top > 0 && bottom < height && isSeen(map, center, coversOf(map));
     };
     const isInSight = () => {

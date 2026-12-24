@@ -6,6 +6,11 @@ const number = new Intl.NumberFormat("es-AR");
 
 export const formatNumber = (value: number): string => number.format(value);
 
+const decimal = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** A weighted sum, or what an Incident contributes to one: "7,2", and never a 0 for something that counts. */
+export const formatSum = (value: number): string => (value < 0.05 ? "menos de 0,1" : decimal.format(value));
+
 /** "1 hecho", "1.500 hechos". */
 export const countIncidents = (count: number): string => `${formatNumber(count)} ${count === 1 ? "hecho" : "hechos"}`;
 
