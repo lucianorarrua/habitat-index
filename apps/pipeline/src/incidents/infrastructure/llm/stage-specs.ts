@@ -2,7 +2,8 @@ import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, Publicat
 import { keywordFilter } from "../keyword-filter.ts";
 import { anthropicModels, anthropicSentBatches } from "./anthropic.ts";
 import { googleModels } from "./google.ts";
-import type { BatchJournal } from "./message-batches.ts";
+import { type BeforePaying, checkedBeforePaying } from "./before-paying.ts";
+import { type BatchJournal, memoryBatchJournal } from "./message-batches.ts";
 import { openAiDecisions } from "./openai-decisions.ts";
 import { fetchLlmTransport, type LlmTransport, requireKey } from "./transport.ts";
 import { typeSafeJev } from "./typesafe-jev.ts";
@@ -90,10 +91,14 @@ function unfitFor(runner: "jobs" | "backfill", spec: StageSpec): string | undefi
  * to the defaults. For `jobs` and `backfill`, a spec that cannot run there is refused up front, so the
  * command does not start with it. The backfill also needs its classifier and extractor chosen: its budget is
  * spent once, nearly all of it on them, so neither falls back to a default (the filter and the duplicate judge
- * do). `journal` remembers the batches sent across runs. API keys are read
- * only when a model is called.
+ * do). `journal` remembers the batches sent across runs, and `beforePaying` is asked right before each paid
+ * call. API keys are read only when a model is called.
  */
-export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: StageRunner = "command", journal?: BatchJournal) {
+export function llmStagesFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  runner: StageRunner = "command",
+  { journal: batches = memoryBatchJournal(), beforePaying = async () => {} }: { journal?: BatchJournal; beforePaying?: BeforePaying } = {},
+) {
   if (runner === "backfill") {
     const missing = ["LLM_CLASSIFIER", "LLM_EXTRACTOR"].filter((variable) => !env[variable]);
     if (missing.length > 0) throw new Error(`Choose the backfill's models first (see evaluate): ${missing.join(" and ")} not set in .env.local.`);
@@ -110,7 +115,7 @@ export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: S
       if (reason) throw new Error(`${variable}="${spec}" cannot run in the ${runner === "jobs" ? "pipeline's jobs" : "backfill"}: ${reason}.`);
     }
   }
-  const transport = fetchLlmTransport();
+  const { transport, journal } = checkedBeforePaying(beforePaying, { transport: fetchLlmTransport(), journal: batches });
   return {
     filter: stage(specs.LLM_FILTER, "filter", transport, journal)(),
     classifier: stage(specs.LLM_CLASSIFIER, "classifier", transport, journal)(),

@@ -1,5 +1,6 @@
-import { type Db, runExclusively } from "@habitat/db";
+import type { Db } from "@habitat/db";
 import type { PgBoss } from "pg-boss";
+import { type BackfillLock, backfillLock } from "./backfill-lock.ts";
 import { UsageError } from "./cli-errors.ts";
 import type { HttpClient } from "./http/http-client.ts";
 import {
@@ -26,6 +27,7 @@ import {
   resolveIncident,
   settledNone,
   summarizeHistory,
+  UnconfirmedBatch,
 } from "./incidents/index.ts";
 import {
   pgBossPublicationQueue,
@@ -78,10 +80,12 @@ export type PipelineOptions = {
   history?: HistoryWindow;
   /** What the backfill may spend in all, over every run; read when it runs. */
   backfillBudgetUsd?: () => number;
+  /** What keeps the backfill to one run at a time; given when the `llm` stages check it before they pay. */
+  lock?: BackfillLock;
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
@@ -113,12 +117,6 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
     return history;
   };
-  /** One at a time: two would pay for the same Publications and deduplicate at once. */
-  const asTheOnlyBackfill = async <T>(work: () => Promise<T>): Promise<T> => {
-    const run = await runExclusively(db, "backfill", work);
-    if (!run.ran) throw new UsageError("Another backfill is running: wait for it to end, or stop it, before starting this one.");
-    return run.result;
-  };
   const backfillUpTo = (limitUsd: number) => backfillBudget(spend, limitUsd, assessment?.now);
 
   return {
@@ -144,7 +142,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
      * interrupted run left open, since only then is what remains of the budget known.
      */
     backfill: (onRound?: (assessed: number) => void) =>
-      asTheOnlyBackfill(async () => {
+      lock.run(async () => {
         const window = requireHistory();
         const budgetUsd = backfillBudgetUsd();
         await llm.batches?.settleOpen();
@@ -155,7 +153,14 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
         return { ...assessment, geocoding, deduplication: await untilDone(judged) };
       }),
     /** Settles a batch the provider never confirmed, as the operator found it: its id, or `null` when it was never created. */
-    resolveBatch: (batchId: string | null) => asTheOnlyBackfill(async () => llm.batches?.resolve(batchId)),
+    resolveBatch: (batchId: string | null) =>
+      lock.run(async () => {
+        try {
+          await llm.batches?.resolve(batchId);
+        } catch (error) {
+          throw error instanceof UnconfirmedBatch ? new UsageError(error.message, { cause: error }) : error;
+        }
+      }),
     backfillSummary: () => summarizeHistory(assessments, spend, requireHistory())(),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),

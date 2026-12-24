@@ -152,6 +152,84 @@ describe("the historical backfill", () => {
     });
   });
 
+  describe("a Publication seen by both a historical feed and a daily one", () => {
+    const url = "https://www.airedesantafe.com.ar/policiales/nota-n1";
+    const content = "<article><p>Un arrebato.</p></article>";
+    const seenBy = (feed: "historical" | "daily", publishedAt?: string) =>
+      pipeline.storePublication({ url, sourceSlug: "aire", content, historical: feed === "historical", publishedAt });
+    const swept = async () => (await pipeline.assessPending()).assessed.map((a) => a.url);
+    const DATE = "2026-12-20T15:00:00.000Z";
+    const EARLIER = "2025-03-10T15:00:00.000Z";
+    const datesStored = async () => (await pipeline.publications()).map((p) => p.publishedAt);
+
+    it("is dated by the daily one when the historical could not, without a download, and the sweep assesses it", async () => {
+      await seenBy("historical");
+      expect(await swept()).toEqual([]);
+
+      expect(await pipeline.storePublication({ url, sourceSlug: "aire", publishedAt: DATE })).toEqual({ stored: false, url });
+
+      expect(http.requests).toEqual([]);
+      expect(await datesStored()).toEqual([DATE]);
+      expect((await pipeline.backfillSummary()).total.undated).toBe(0);
+      expect(await swept()).toEqual([url]);
+    });
+
+    it("counts as current once a daily feed lists it, though that one has no date either", async () => {
+      await seenBy("historical");
+      await seenBy("daily");
+
+      expect(await datesStored()).toEqual([null]);
+      expect(await swept()).toEqual([url]);
+    });
+
+    it("stays current when the historical one comes second, and undated too", async () => {
+      await seenBy("daily");
+      await seenBy("historical");
+
+      expect(await swept()).toEqual([url]);
+    });
+
+    it("keeps its first date, whichever feed gave it", async () => {
+      await seenBy("daily", DATE);
+      await seenBy("historical", EARLIER);
+      expect(await datesStored()).toEqual([DATE]);
+    });
+
+    it("goes to the backfill when a historical sighting dates it in the history", async () => {
+      await seenBy("historical");
+      await seenBy("historical", EARLIER);
+
+      expect(await datesStored()).toEqual([EARLIER]);
+      expect(await swept()).toEqual([]);
+      expect(await pipeline.backfill()).toMatchObject({ assessed: 1 });
+    });
+
+    it("is found by its key when each feed lists it under another URL", async () => {
+      const canonical = `<link rel="canonical" href="${url}">${content}`;
+      const under = (path: string, rest: object) => pipeline.storePublication({ url: `${url}/${path}`, sourceSlug: "aire", content: canonical, ...rest });
+      await under("a", { historical: true });
+      await under("b", { publishedAt: DATE });
+
+      expect(await datesStored()).toEqual([DATE]);
+      expect(await swept()).toEqual([url]);
+    });
+
+    it("ends the same when they see it at once", async () => {
+      for (let i = 0; i < 15; i++) {
+        const lead = { url: `${url}${i}`, sourceSlug: "aire", content };
+        await Promise.all([
+          pipeline.storePublication({ ...lead, historical: true }),
+          pipeline.storePublication({ ...lead, publishedAt: DATE }),
+          pipeline.storePublication({ ...lead, historical: true }),
+          pipeline.storePublication(lead),
+        ]);
+      }
+
+      expect(new Set(await datesStored())).toEqual(new Set([DATE]));
+      expect(await swept()).toHaveLength(15);
+    });
+  });
+
   it("runs once at a time: a second one is refused, while the summary still works", async () => {
     await publish("viejo", "Una muestra.", "2025-03-10T15:00:00.000Z");
     let second: unknown;

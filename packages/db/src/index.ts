@@ -15,23 +15,44 @@ export function connect(url: string) {
 }
 
 /**
- * Runs `work` unless another process, or this one, is already running some under the same name; `ran` says
- * whether it did. The name is a Postgres advisory lock held by a connection reserved for as long as the work
- * lasts, so the lock goes with its process however that ends.
+ * A lock that one piece of work at a time holds, in this process or any other, for each name. It is a Postgres
+ * advisory lock held by a connection reserved for as long as the work lasts, so it goes with its process
+ * however that ends, and also when that connection drops while the work goes on.
  */
-export async function runExclusively<T>(db: Db, name: string, work: () => Promise<T>): Promise<{ ran: true; result: T } | { ran: false }> {
-  const connection = await db.$client.reserve();
-  try {
-    const [lock] = await connection<{ taken: boolean }[]>`SELECT pg_try_advisory_lock(hashtextextended(${name}, 0)) AS taken`;
-    if (!lock?.taken) return { ran: false };
-    try {
-      return { ran: true, result: await work() };
-    } finally {
-      await connection`SELECT pg_advisory_unlock(hashtextextended(${name}, 0))`;
-    }
-  } finally {
-    connection.release();
-  }
+export function exclusiveLock(db: Db, name: string) {
+  let holder: Awaited<ReturnType<Db["$client"]["reserve"]>> | undefined;
+  return {
+    /** Runs `work` unless some is already running under this name; `ran` says whether it did. */
+    async run<T>(work: () => Promise<T>): Promise<{ ran: true; result: T } | { ran: false }> {
+      const connection = await db.$client.reserve();
+      try {
+        const [lock] = await connection<{ taken: boolean }[]>`SELECT pg_try_advisory_lock(hashtextextended(${name}, 0)) AS taken`;
+        if (!lock?.taken) return { ran: false };
+        holder = connection;
+        try {
+          return { ran: true, result: await work() };
+        } finally {
+          holder = undefined;
+          // It fails only when the connection dropped, and the lock with it: the work's own outcome stands.
+          await connection`SELECT pg_advisory_unlock(hashtextextended(${name}, 0))`.catch(() => {});
+        }
+      } finally {
+        connection.release();
+      }
+    },
+
+    /** Whether the work running here still holds the lock. It never takes a lost one again: others may have run meanwhile. */
+    async isHeld(): Promise<boolean> {
+      if (!holder) return false;
+      try {
+        const [lock] = await holder<{ held: boolean }[]>`
+          SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid()) AS held`;
+        return lock?.held ?? false;
+      } catch {
+        return false;
+      }
+    },
+  };
 }
 
 export async function migrate(db: Db): Promise<void> {

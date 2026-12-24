@@ -87,6 +87,7 @@ export {
 } from "./infrastructure/llm/stage-specs.ts";
 export { anthropicModels, anthropicSentBatches } from "./infrastructure/llm/anthropic.ts";
 export { type BatchJournal, memoryBatchJournal, UnconfirmedBatch } from "./infrastructure/llm/message-batches.ts";
+export { type BeforePaying, checkedBeforePaying } from "./infrastructure/llm/before-paying.ts";
 export { drizzleBatchJournal } from "./infrastructure/llm/drizzle-batch-journal.ts";
 export { googleModels } from "./infrastructure/llm/google.ts";
 export { openAiDecisions } from "./infrastructure/llm/openai-decisions.ts";

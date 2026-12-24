@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
 import { PgBoss } from "pg-boss";
+import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
@@ -29,7 +30,11 @@ if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root)."
 // The budget is read by the commands that use it, so a wrong one stops no other.
 const backfillBudgetUsd = () => backfillBudgetFrom(process.env.BACKFILL_BUDGET_USD);
 const { db, close } = connect(url);
-const llm = llmStagesFromEnv(process.env, stageRunner(), drizzleBatchJournal(db, name === "backfill" ? "backfill" : "monthly"));
+const lock = backfillLock(db);
+const llm = llmStagesFromEnv(process.env, stageRunner(), {
+  journal: drizzleBatchJournal(db, name === "backfill" ? "backfill" : "monthly"),
+  beforePaying: name === "backfill" ? lock.check : undefined,
+});
 const jobs = new PgBoss(url);
 jobs.on("error", (error) => console.error(error));
 const http = fetchHttpClient();
@@ -40,6 +45,7 @@ const pipeline = createPipeline(db, {
   llm,
   history: GRAN_SANTA_FE_HISTORY,
   backfillBudgetUsd,
+  lock,
   // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
   geocoders: [
     georefGeocoder({ http, province: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),

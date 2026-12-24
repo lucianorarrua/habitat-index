@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { expectedErrorMessage, UsageError } from "../src/cli-errors.ts";
-import { IncidentNotFound, IncidentWithoutLocation, InvalidExport } from "../src/incidents/index.ts";
+import { IncidentNotFound, IncidentWithoutLocation, InvalidExport, LlmStageError } from "../src/incidents/index.ts";
 
 describe("the CLI's handling of a failed command", () => {
   it.each([
@@ -11,6 +11,11 @@ describe("the CLI's handling of a failed command", () => {
     ["confirming one with no location", new IncidentWithoutLocation("Incident x has no location.")],
   ])("prints only the message of %s", (_case, error) => {
     expect(expectedErrorMessage(error)).toBe(error.message);
+  });
+
+  it("prints only the message of one that a stage wrapped in its own error", () => {
+    const wrapped = new LlmStageError("lost", [], { cause: new Error("lost", { cause: new UsageError("Run it again.") }) });
+    expect(expectedErrorMessage(wrapped)).toBe("Run it again.");
   });
 
   it.each([

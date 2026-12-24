@@ -13,6 +13,9 @@ const MAX_BATCH_GET_FAILURES = 2880;
 /** How long before our record of a sending the API's clock may say the batch was created. */
 const CLOCK_SKEW_MS = 60_000;
 
+/** The statuses of a batch that does not exist or whose results are no longer kept. */
+const NO_RESULTS = new Set([400, 404, 410]);
+
 export type Message = {
   content: { type: string; text?: string }[];
   stop_reason: string | null;
@@ -58,7 +61,7 @@ export interface BatchJournal {
   find(requests: string[]): Promise<Map<string, string>>;
   /** Writes down that a batch with these requests is about to be sent; returns the intent's id. */
   open(requests: string[], purpose: BatchPurpose): Promise<string>;
-  /** The API created the intent's batch, under this id. */
+  /** The API created the intent's batch, under this id. Throws when the intent is gone, or is another batch's. */
   confirm(intent: string, batchId: string): Promise<void>;
   /** The intent's batch was never created. */
   cancel(intent: string): Promise<void>;
@@ -70,7 +73,8 @@ export interface BatchJournal {
   unbilled(): Promise<{ batchId: string; model: string }[]>;
   /**
    * Records what the batch cost, unless it already did, and forgets its requests other than the `answered`,
-   * so they are sent again: all of it at once. Returns the usage left for the caller to record.
+   * so they are sent again: all of it at once. Returns the usage left for the caller to record. Throws when
+   * the batch is not written down.
    */
   settle(batchId: string, usage: LlmUsage[], answered: string[]): Promise<LlmUsage[]>;
 }
@@ -110,6 +114,8 @@ export function memoryBatchJournal(): BatchJournal {
 
 /** A batch the API may have created, and charged, without our knowing: only the operator can tell. */
 export class UnconfirmedBatch extends LlmStageError {}
+
+const refusal = (reason: string) => new UnconfirmedBatch(reason, []);
 
 const resolveCommand = (answer: string) => `pnpm -F @habitat/pipeline pipeline backfill batch ${answer}`;
 
@@ -176,18 +182,42 @@ export function messageBatches({ transport, headers, journal = memoryBatchJourna
   };
 
   /** The batches the API holds that could be the intent's: created since, with as many requests, and not ours already. */
-  const candidatesFor = async (intent: BatchIntent): Promise<string[]> => {
+  const candidatesFor = async (intent: BatchIntent): Promise<Batch[]> => {
+    const { data } = await callJson<{ data: Batch[] }>(transport, { method: "GET", url: `${BATCHES}?limit=1000`, headers: headers() });
+    const since = intent.sentAt.getTime() - CLOCK_SKEW_MS;
+    const alike = data.filter(({ created_at, request_counts }) => {
+      const size = Object.values(request_counts ?? {}).reduce((total, count) => total + count, 0);
+      return Date.parse(created_at ?? "") >= since && size === intent.requests.length;
+    });
+    const known = await journal.known(alike.map(({ id }) => id));
+    return alike.filter(({ id }) => !known.has(id));
+  };
+
+  /** Whether the batch, once it ends, turns out to carry the intent's requests; `undefined` when its results are not there. */
+  const carries = async (batchId: string, intent: BatchIntent): Promise<boolean | undefined> => {
     try {
-      const { data } = await callJson<{ data: Batch[] }>(transport, { method: "GET", url: `${BATCHES}?limit=100`, headers: headers() });
-      const since = intent.sentAt.getTime() - CLOCK_SKEW_MS;
-      const alike = data.filter(({ created_at, request_counts }) => {
-        const size = Object.values(request_counts ?? {}).reduce((total, count) => total + count, 0);
-        return Date.parse(created_at ?? "") >= since && size === intent.requests.length;
-      });
-      const known = await journal.known(alike.map(({ id }) => id));
-      return alike.map(({ id }) => id).filter((id) => !known.has(id));
-    } catch {
-      return []; // They only help the operator look.
+      const requests = new Set(intent.requests);
+      const ids = [...(await resultsOf(batchId)).keys()];
+      return ids.length > 0 && ids.every((id) => requests.has(id));
+    } catch (error) {
+      if (error instanceof LlmApiError && NO_RESULTS.has(error.status)) return undefined;
+      throw error;
+    }
+  };
+
+  /**
+   * Throws when the intent's batch is, or may be, among those the API holds: taking it for never created would
+   * pay for it twice. One whose results are gone does not count, since nobody could settle it.
+   */
+  const refuseIfCreated = async (intent: BatchIntent) => {
+    const candidates = await candidatesFor(intent).catch((error: unknown) => {
+      throw refusal(`The API could not say which batches it holds, so nothing was settled: try again later. ${error instanceof Error ? error.message : ""}`);
+    });
+    for (const { id, processing_status } of candidates) {
+      if (processing_status !== "ended") {
+        throw refusal(`${id} may be the unconfirmed batch and is still under way. If it is: ${resolveCommand(id)}. If not, try again once it ends.`);
+      }
+      if (await carries(id, intent)) throw refusal(`The batch was created: it is ${id}. Settle it with: ${resolveCommand(id)}`);
     }
   };
 
@@ -195,13 +225,14 @@ export function messageBatches({ transport, headers, journal = memoryBatchJourna
   const refuseUnconfirmed = async () => {
     const intent = await journal.unconfirmed();
     if (!intent) return;
-    const candidates = await candidatesFor(intent);
+    // They only help the operator look.
+    const candidates = await candidatesFor(intent).catch(() => []);
     throw new UnconfirmedBatch(
       [
         `A Message Batch may have been created, and charged, without its id reaching us: ${intent.requests.length} requests of the ` +
           `${intent.stage} stage to ${intent.model}, sent at ${intent.sentAt.toISOString()}. No batch is sent until you settle it.`,
         "Look in the Claude Console, under Batches, for one created at that time with that many requests" +
-          (candidates.length > 0 ? `; these match: ${candidates.join(", ")}.` : "."),
+          (candidates.length > 0 ? `; these match: ${candidates.map(({ id }) => id).join(", ")}.` : "."),
         `- If it is there: ${resolveCommand("<its id>")}`,
         `- If it is not: ${resolveCommand("none")} (its requests will be sent, and paid for, again)`,
       ].join("\n"),
@@ -281,21 +312,18 @@ export function messageBatches({ transport, headers, journal = memoryBatchJourna
       for (const { batchId, model } of await journal.unbilled()) await settle(batchId, model);
     },
 
-    /** Checks the operator's answer against the requests in the batch: a wrong id would lose the right one's cost. */
+    /** Checks the operator's answer against what the API holds: a wrong one would lose a batch's cost, or pay for it twice. */
     async resolve(batchId: string | null) {
-      const refuse = (reason: string) => new UnconfirmedBatch(reason, []);
       const intent = await journal.unconfirmed();
-      if (!intent) throw refuse("Every Message Batch is confirmed: there is nothing to settle.");
-      if (batchId === null) return journal.cancel(intent.id);
-      if ((await journal.known([batchId])).size > 0) throw refuse(`${batchId} is another batch, already written down.`);
-      const results = await resultsOf(batchId).catch((error: unknown) => {
-        if (error instanceof LlmApiError && error.status === 404) throw refuse(`The API has no batch ${batchId}, or no longer keeps its results.`);
-        throw error;
-      });
-      const requests = new Set(intent.requests);
-      if (results.size === 0 || ![...results.keys()].every((id) => requests.has(id))) {
-        throw refuse(`${batchId} does not carry the requests of the unconfirmed batch.`);
+      if (!intent) throw refusal("Every Message Batch is confirmed: there is nothing to settle.");
+      if (batchId === null) {
+        await refuseIfCreated(intent);
+        return journal.cancel(intent.id);
       }
+      if ((await journal.known([batchId])).size > 0) throw refusal(`${batchId} is another batch, already written down.`);
+      const isIt = await carries(batchId, intent);
+      if (isIt === undefined) throw refusal(`The API has no batch ${batchId}, or no longer keeps its results.`);
+      if (!isIt) throw refusal(`${batchId} does not carry the requests of the unconfirmed batch.`);
       await journal.confirm(intent.id, batchId);
     },
   };

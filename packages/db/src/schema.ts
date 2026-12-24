@@ -148,7 +148,7 @@ export const publications = pgTable(
     title: text("title"),
     publishedAt: timestamp("published_at", { withTimezone: true, mode: "string" }),
     content: text("content").notNull(),
-    /** Whether a feed that reaches the history listed it: with no date, it cannot be told from an old one. */
+    /** Whether only feeds that reach the history listed it: with no date, it cannot be told from an old one. */
     fromHistoricalFeed: boolean("from_historical_feed").notNull().default(false),
     fetchedAt: timestamp("fetched_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },

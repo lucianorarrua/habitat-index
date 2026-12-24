@@ -8,6 +8,10 @@ const { llmBatches, llmBatchRequests } = schema;
 /** Anthropic keeps a batch's results for 29 days: a request sent before this is sent again. */
 const KEPT_DAYS = 28;
 
+/** The batch was created, and paid for, but nothing says what for, so its cost would go missing. */
+const unrecorded = (batchId: string) =>
+  new Error(`The Message Batch ${batchId} is not written down any more, so what it costs is not recorded: look it up in the Claude Console.`);
+
 /** Remembers the batches in the database, and records their cost there against `budget`, the one they are sent on. */
 export function drizzleBatchJournal(db: Db, budget: BudgetName): BatchJournal {
   const isIntent = (id: string) => sql`${llmBatches.id} = ${id}`;
@@ -38,7 +42,12 @@ export function drizzleBatchJournal(db: Db, budget: BudgetName): BatchJournal {
       }),
 
     async confirm(intent, batchId) {
-      await db.update(llmBatches).set({ batchId }).where(isIntent(intent));
+      const confirmed = await db
+        .update(llmBatches)
+        .set({ batchId })
+        .where(sql`${isIntent(intent)} AND (${llmBatches.batchId} IS NULL OR ${llmBatches.batchId} = ${batchId})`)
+        .returning({ id: llmBatches.id });
+      if (confirmed.length === 0) throw unrecorded(batchId);
     },
 
     async cancel(intent) {
@@ -80,6 +89,7 @@ export function drizzleBatchJournal(db: Db, budget: BudgetName): BatchJournal {
           .where(sql`${llmBatches.batchId} = ${batchId} AND NOT ${llmBatches.billed}`)
           .returning({ stage: llmBatches.stage, budget: llmBatches.budget });
         if (unbilled) await drizzleSpendLedger(tx).record(unbilled.stage as SpendStage, usage, new Date(), unbilled.budget as BudgetName);
+        else if ((await tx.select({ id: llmBatches.id }).from(llmBatches).where(sql`${llmBatches.batchId} = ${batchId}`)).length === 0) throw unrecorded(batchId);
         const ofBatch = sql`${llmBatchRequests.llmBatchId} IN (SELECT ${llmBatches.id} FROM ${llmBatches} WHERE ${llmBatches.batchId} = ${batchId})`;
         await tx.delete(llmBatchRequests).where(answered.length > 0 ? sql`${ofBatch} AND ${llmBatchRequests.requestHash} NOT IN ${answered}` : ofBatch);
         return [];

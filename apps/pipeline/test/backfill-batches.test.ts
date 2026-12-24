@@ -2,9 +2,11 @@ import { tmpdir } from "node:os";
 import { connect, sql } from "@habitat/db";
 import { PgBoss } from "pg-boss";
 import { beforeEach, describe, expect, it } from "vitest";
-import { UsageError } from "../src/cli-errors.ts";
+import { backfillLock } from "../src/backfill-lock.ts";
+import { expectedErrorMessage, UsageError } from "../src/cli-errors.ts";
 import { createPipeline } from "../src/composition.ts";
-import { anthropicModels, anthropicSentBatches, drizzleBatchJournal, keywordFilter, UnconfirmedBatch } from "../src/incidents/index.ts";
+import { anthropicModels, anthropicSentBatches, checkedBeforePaying, drizzleBatchJournal, keywordFilter, type LlmResponse, UnconfirmedBatch } from "../src/incidents/index.ts";
+import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { testDatabaseUrl } from "./env.ts";
 import { fakeBatchApi } from "./fake-batch-api.ts";
 import { fakeHttp } from "./fake-http.ts";
@@ -15,11 +17,13 @@ const history = { since: "2024-12-01T03:00:00.000Z", until: "2026-12-01T03:00:00
 const api = fakeBatchApi();
 
 /** The backfill as one process runs it: its own connection, with the batches and the journal the others see. */
-function startProcess({ budgetUsd = 10, classifier = "claude-haiku-5-5" } = {}) {
+function startProcess({ budgetUsd = 10, classifier = "claude-haiku-5-5", direct = false, transport = api.transport } = {}) {
   const url = testDatabaseUrl();
   const { db } = connect(url);
-  const options = { transport: api.transport, apiKey: () => "test-key", pollIntervalMs: 0, journal: drizzleBatchJournal(db, "backfill") };
-  const batched = (model: string) => anthropicModels({ ...options, model, batch: true });
+  const lock = backfillLock(db);
+  const checked = checkedBeforePaying(lock.check, { transport, journal: drizzleBatchJournal(db, "backfill") });
+  const options = { ...checked, apiKey: () => "test-key", pollIntervalMs: 0 };
+  const batched = (model: string) => anthropicModels({ ...options, model, batch: !direct, concurrency: 1 });
   const pipeline = createPipeline(db, {
     exportDirectory: tmpdir,
     http: fakeHttp().client,
@@ -34,6 +38,7 @@ function startProcess({ budgetUsd = 10, classifier = "claude-haiku-5-5" } = {}) 
     geocoders: [],
     history,
     backfillBudgetUsd: () => budgetUsd,
+    lock,
   });
   // Its connections drop at once, as when a process dies.
   return Object.assign(pipeline, { kill: () => db.$client.end({ timeout: 0 }) });
@@ -176,6 +181,78 @@ describe("a backfill cut while its batches are under way", () => {
   });
 });
 
+describe("a backfill whose lock is lost, its connection dropped", () => {
+  /** Drops the connection that holds the backfill's lock, as a restart of Postgres does, once the API is asked for `path`. */
+  const loseLockAt = (path: string, answer?: LlmResponse) => {
+    let lost = false;
+    api.intercept(async ({ url }) => {
+      if (lost || !url.endsWith(path)) return undefined as never;
+      lost = true;
+      const { db, close } = connect(testDatabaseUrl());
+      const dropped = await db.execute(sql`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted`);
+      await close();
+      expect(dropped).toHaveLength(1);
+      return answer as never;
+    });
+  };
+
+  it("sends no other batch: it stops, saying to run it again, and leaves nothing to settle", async () => {
+    await publish(3);
+    api.fails((batch, text) => (batch === "b1" && text.includes("n1.") ? { type: "expired" } : undefined));
+    loseLockAt("/b1/results");
+
+    const error = await backfill().catch((error: unknown) => error);
+
+    expect(expectedErrorMessage(error)).toMatch(/lost its lock[\s\S]*run it again/);
+    expect(api.sizes()).toEqual([3]);
+    expect(await backfill()).toMatchObject({ assessed: 3 });
+    expect(api.sizes()).toEqual([3, 1]);
+    expect([api.charged(), await callsRecorded()]).toEqual([3, 3]);
+  });
+
+  it("makes no other direct call either, and records those it made", async () => {
+    await publish(3);
+    const answer = { reportsIncident: false, discardReason: "not_crime", incidents: [] };
+    loseLockAt("/messages");
+    const drop = api.transport;
+    let calls = 0;
+    const run = startProcess({
+      direct: true,
+      transport: async (request) => {
+        if (calls++ === 0) await drop({ ...request, method: "GET" });
+        return { status: 200, body: JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }) };
+      },
+    });
+
+    const error = await run.backfill().catch((error: unknown) => error);
+    await run.kill();
+
+    expect(expectedErrorMessage(error)).toMatch(/lost its lock/);
+    expect([calls, await callsRecorded()]).toEqual([1, 1]);
+  });
+
+  it("ends well when it had nothing left to send, so it still exports and prints its summary", async () => {
+    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await publish(3);
+    loseLockAt("/b1/results");
+    const run = startProcess();
+    try {
+      expect(await run.backfill()).toMatchObject({ assessed: 3, deferred: 0 });
+      expect(await run.exportIncidents(GRAN_SANTA_FE.slug)).toMatchObject({ incidents: [] });
+      expect(await run.backfillSummary()).toMatchObject({ total: { publications: 3, waiting: 0, discarded: 3 } });
+    } finally {
+      await run.kill();
+    }
+  });
+
+  it("fails with its work's own error, not with the lost lock's", async () => {
+    await publish(1);
+    loseLockAt("/b1/results", { status: 401, body: "" });
+
+    await expect(backfill()).rejects.toThrow(/results answered 401/);
+  });
+});
+
 describe("a batch the API may have created without telling us", () => {
   const failing = () => backfill().catch((error: unknown) => error);
   const resolve = async (id: string | null) => {
@@ -222,6 +299,64 @@ describe("a batch the API may have created without telling us", () => {
 
     expect(await backfill()).toMatchObject({ assessed: 3 });
     await expectPaidOnce(3);
+  });
+
+  it("is not taken for never created while the API holds a batch that is, or may be, it", async () => {
+    await publish(3);
+    failCreation(500, true);
+    await failing();
+    // Another of the same size, with other requests: it is no reason to refuse once it can be read.
+    const other = { requests: ["x", "y", "z"].map((custom_id) => ({ custom_id, params: { messages: [] } })) };
+    api.create({ method: "POST", url: "", headers: {}, body: other });
+    api.intercept(() => undefined);
+
+    const refusal = await resolve(null).catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect((refusal as Error).message).toMatch(/b1[\s\S]*backfill batch b1/);
+    expect((refusal as Error).message).not.toContain("b2");
+    await resolve("b1");
+    expect(await backfill()).toMatchObject({ assessed: 3 });
+    expect([api.charged(), await callsRecorded()]).toEqual([3, 3]);
+  });
+
+  it("can be told never created though an unrelated batch of its size exists, once that one has ended", async () => {
+    await publish(1);
+    failCreation(500, false);
+    await failing();
+    api.create({ method: "POST", url: "", headers: {}, body: { requests: [{ custom_id: "other", params: { messages: [] } }] } });
+    api.intercept(({ url }) => {
+      if (!url.includes("?")) return undefined;
+      const data = [{ id: "b1", processing_status: "in_progress", created_at: new Date().toISOString(), request_counts: { processing: 1 } }];
+      return { status: 200, body: JSON.stringify({ data }) };
+    });
+    await expect(resolve(null)).rejects.toThrow(/b1[\s\S]*still/);
+    api.intercept(() => undefined);
+
+    await resolve(null);
+
+    expect(await backfill()).toMatchObject({ assessed: 1 });
+  });
+
+  it("is not taken for never created when the API cannot be asked", async () => {
+    await publish(1);
+    failCreation(500, true);
+    await failing();
+    api.intercept(() => ({ status: 500, body: "" }));
+    await expect(resolve(null)).rejects.toThrow(UsageError);
+    api.intercept(() => undefined);
+
+    await resolve("b1");
+  });
+
+  it("can be told never created when the API no longer keeps the results of the one that matches", async () => {
+    await publish(1);
+    failCreation(500, true);
+    await failing();
+    api.intercept(({ url }) => (url.endsWith("/results") ? { status: 404, body: "" } : undefined));
+
+    await expect(resolve("b1")).rejects.toThrow(/no longer keeps/);
+    await resolve(null);
   });
 
   it("is left written down by a run that dies while sending it", async () => {
@@ -274,6 +409,25 @@ it("a batch's cost and its billed mark are one: neither stands without the other
     expect(await journal.unbilled()).toEqual([]);
     expect(await journal.find(["a", "b"])).toEqual(new Map([["a", "b1"]]));
     expect((await db.execute(sql`SELECT count(*)::int AS n FROM llm_spend`))[0]).toEqual({ n: 1 });
+  } finally {
+    await close();
+  }
+});
+
+it("a batch whose record is gone is an error that names it: its cost could not be recorded", async () => {
+  const { db, close } = connect(testDatabaseUrl());
+  try {
+    const journal = drizzleBatchJournal(db, "backfill");
+    const intent = await journal.open(["a"], { stage: "classify", model: "m" });
+    await journal.cancel(intent);
+
+    await expect(journal.confirm(intent, "b1")).rejects.toThrow(/b1/);
+    await expect(journal.settle("b1", [{ model: "m", inputTokens: 1, outputTokens: 1, costUsd: 1 }], ["a"])).rejects.toThrow(/b1/);
+
+    const other = await journal.open(["a"], { stage: "classify", model: "m" });
+    await journal.confirm(other, "b2");
+    await expect(journal.confirm(other, "b3")).rejects.toThrow(/b3/);
+    expect(await journal.unbilled()).toEqual([{ batchId: "b2", model: "m" }]);
   } finally {
     await close();
   }
