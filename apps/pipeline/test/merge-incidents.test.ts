@@ -56,10 +56,30 @@ describe("merging a later report into an Incident", () => {
     });
   });
 
-  it("learns the stolen vehicle from the later report when it did not know it, and otherwise keeps its own", () => {
-    const later = incident({ id: "incoming", vehicle: "motorcycle" });
+  describe("when only the less precise report names the locality", () => {
+    const vague = incident({ id: "vague", locationText: "barrio Centro", localityHint: "Santo Tomé" });
+    const precise = incident({ id: "precise", locationText: "Sarmiento 1200", localityHint: null, geocodedPrecision: "address" });
 
-    expect(merge(incident({ id: "target" }), later).vehicle).toBe("motorcycle");
-    expect(merge(incident({ id: "target", vehicle: "car" }), later).vehicle).toBe("car");
+    it("keeps that locality with the later report's more precise place", () => {
+      expect(merge(vague, precise)).toMatchObject({ locationText: "Sarmiento 1200", localityHint: "Santo Tomé" });
+    });
+
+    it("adds that locality to its own more precise place", () => {
+      expect(merge(precise, vague)).toMatchObject({ locationText: "Sarmiento 1200", localityHint: "Santo Tomé" });
+    });
+  });
+
+  it("learns the stolen vehicle from the later report when it did not know it, and otherwise keeps its own", () => {
+    const theft = (overrides: Partial<DedupIncident>) => incident({ crimeType: "robo_vehiculo", ...overrides });
+    const later = theft({ id: "incoming", vehicle: "motorcycle" });
+
+    expect(merge(theft({ id: "target" }), later).vehicle).toBe("motorcycle");
+    expect(merge(theft({ id: "target", vehicle: "car" }), later).vehicle).toBe("car");
+  });
+
+  it("takes no vehicle into an Incident that is not a vehicle theft", () => {
+    const theft = incident({ id: "incoming", crimeType: "robo_vehiculo", vehicle: "motorcycle" });
+
+    expect(merge(incident({ id: "target", crimeType: "robo_con_arma" }), theft).vehicle).toBeNull();
   });
 });
