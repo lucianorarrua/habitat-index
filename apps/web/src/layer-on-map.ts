@@ -1,0 +1,80 @@
+import type { SecurityLayerExport } from "@habitat/shared";
+import type * as maplibregl from "maplibre-gl";
+import { useEffect, useMemo } from "react";
+import { GROUND, HATCH } from "./ground.ts";
+import { FIRST_LAYER_OVER_CELLS, NAME_LAYERS, NAME_PAINT, NAME_PAINT_OVER_CELLS } from "./map-style.ts";
+import { cellFeatures, separatorZoom } from "./security-layer.ts";
+
+const CELLS_SOURCE = "security-cells";
+const HATCH_IMAGE = "cell-hatch";
+const SEPARATORS = "cell-separators";
+/** What draws the Cells, from bottom to top. */
+const CELL_LAYERS = ["cell-hatch", "cell-bands", SEPARATORS];
+
+/**
+ * Draws the security Layer (Capa) on the base map, over the parks and under the water, the streets and the names,
+ * which turn darker to be read on it. `map` is given once its style is there.
+ */
+export function useLayerOnMap(map: maplibregl.Map | undefined, layer: SecurityLayerExport | undefined, isOn: boolean) {
+  const features = useMemo(() => layer && cellFeatures(layer), [layer]);
+
+  useEffect(() => {
+    if (map) addCellLayers(map);
+  }, [map]);
+
+  useEffect(() => {
+    if (!map || !layer || !features) return;
+    map.getSource<maplibregl.GeoJSONSource>(CELLS_SOURCE)?.setData(features);
+    map.setLayerZoomRange(SEPARATORS, separatorZoom(layer), 24);
+  }, [map, layer, features]);
+
+  const isDrawn = isOn && layer !== undefined;
+  useEffect(() => {
+    if (!map) return;
+    for (const id of CELL_LAYERS) map.setLayoutProperty(id, "visibility", isDrawn ? "visible" : "none");
+    const paint = isDrawn ? NAME_PAINT_OVER_CELLS : NAME_PAINT;
+    for (const id of NAME_LAYERS) {
+      map.setPaintProperty(id, "text-color", paint["text-color"]);
+      map.setPaintProperty(id, "text-halo-color", paint["text-halo-color"]);
+      map.setPaintProperty(id, "text-halo-width", paint["text-halo-width"]);
+    }
+  }, [map, isDrawn]);
+}
+
+function addCellLayers(map: maplibregl.Map) {
+  map.addImage(HATCH_IMAGE, hatchImage(), { pixelRatio: 2 });
+  // Without simplifying: neighbours that lose different corners would leave gaps between them.
+  map.addSource(CELLS_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, tolerance: 0 });
+  const isBanded: maplibregl.FilterSpecification = ["==", ["get", "status"], "banded"];
+  const source = CELLS_SOURCE;
+  map.addLayer(
+    { id: "cell-hatch", type: "fill", source, filter: ["==", ["get", "status"], "insufficient_data"], paint: { "fill-pattern": HATCH_IMAGE } },
+    FIRST_LAYER_OVER_CELLS,
+  );
+  map.addLayer({ id: "cell-bands", type: "fill", source, filter: isBanded, paint: { "fill-color": ["get", "color"] } }, FIRST_LAYER_OVER_CELLS);
+  map.addLayer({ id: SEPARATORS, type: "line", source, filter: isBanded, paint: { "line-color": GROUND, "line-width": 1 } }, FIRST_LAYER_OVER_CELLS);
+}
+
+/**
+ * A tile of fine diagonals over the ground, at two pixels per CSS pixel; the lines meet at its edges. MapLibre draws a
+ * pattern at up to twice its size between one zoom level and the next, so this one starts a little finer than the
+ * line of 1px it stands for.
+ */
+function hatchImage(): { width: number; height: number; data: Uint8Array } {
+  const side = 12;
+  const lineWidth = 1.5;
+  const [ground, line] = [GROUND, HATCH].map(channels) as [number[], number[]];
+  const data = new Uint8Array(side * side * 4);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const steps = (x + y + 1) % side;
+      const distance = Math.min(steps, side - steps) / Math.SQRT2;
+      const ink = Math.min(1, Math.max(0, lineWidth / 2 + 0.5 - distance));
+      data.set([0, 1, 2].map((i) => Math.round(ground[i]! + (line[i]! - ground[i]!) * ink)).concat(255), (y * side + x) * 4);
+    }
+  }
+  return { width: side, height: side, data };
+}
+
+/** Red, green and blue of a `#rrggbb` colour. */
+const channels = (color: string): number[] => [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16));

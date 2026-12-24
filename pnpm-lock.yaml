@@ -66,6 +66,9 @@ importers:
       '@habitat/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      h3-js:
+        specifier: ^4.5.0
+        version: 4.5.0
       maplibre-gl:
         specifier: ^6.20.0
         version: 6.20.0(@types/react@19.3.3)(react@19.3.1)

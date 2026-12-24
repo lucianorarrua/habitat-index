@@ -1,4 +1,4 @@
-import { type ExportedIncident, type IncidentExport, isPrecise, type UrbanAreaExport } from "@habitat/shared";
+import { type ExportedIncident, isPrecise } from "@habitat/shared";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
 import { groupOf } from "./crime-groups.ts";
@@ -8,16 +8,18 @@ import { CloseIcon } from "./icons.tsx";
 import { IncidentDetail } from "./incident-detail.tsx";
 import { IncidentList } from "./incident-list.tsx";
 import { type BaseMapState, IncidentMap } from "./incident-map.tsx";
+import { LayerBlock } from "./layer-block.tsx";
+import { CompactLegend } from "./layer-legend.tsx";
 import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
 import { placeKey, samePlace } from "./marks.ts";
 import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { BACK_LABEL, type Panel } from "./panels.ts";
+import { LAYER_LOAD_ERROR_MESSAGE, loadSecurityLayer } from "./security-layer.ts";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
-
-type Load = { status: "loading" } | { status: "failed" } | { status: "ready"; data: IncidentExport };
+import { useExport } from "./use-export.ts";
 
 const NONE: ExportedIncident[] = [];
 
@@ -34,9 +36,12 @@ function focusOn(selectors: string[]) {
 }
 
 export function App({ urbanArea }: { urbanArea: string }) {
-  const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  const [area, setArea] = useState<UrbanAreaExport>();
+  const [load, reload] = useExport(loadIncidents, urbanArea);
+  const [layer, reloadLayer] = useExport(loadSecurityLayer, urbanArea);
+  // Without it only the polygon's credit is missing.
+  const [area] = useExport(loadUrbanArea, urbanArea);
+  const [showsLayer, setShowsLayer] = useState(true);
+  const [showsMarks, setShowsMarks] = useState(true);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [panel, setPanel] = useState<Panel>();
   // Each opening mounts a new card, which takes the focus; going to the next Incident of the place does not.
@@ -49,32 +54,6 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const filterDialog = useRef<HTMLDialogElement>(null);
   const listDialog = useRef<HTMLDialogElement>(null);
   const neighborhoodsDialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoad({ status: "loading" });
-    loadIncidents(urbanArea)
-      .then((data) => !cancelled && setLoad({ status: "ready", data }))
-      .catch((error: unknown) => {
-        // The detail is for the console; the visitor only gets the generic message.
-        console.error(error);
-        if (!cancelled) setLoad({ status: "failed" });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [urbanArea, attempt]);
-
-  useEffect(() => {
-    let cancelled = false;
-    // Without it only the polygon's credit is missing.
-    loadUrbanArea(urbanArea)
-      .then((loaded) => !cancelled && setArea(loaded))
-      .catch(console.error);
-    return () => {
-      cancelled = true;
-    };
-  }, [urbanArea]);
 
   const { period, types } = filters;
   const recent = useMemo(() => (load.status === "ready" ? inPeriod(load.data.incidents, load.data.generatedAt, period) : NONE), [load, period]);
@@ -137,17 +116,46 @@ export function App({ urbanArea }: { urbanArea: string }) {
   };
   // These buttons go away when pressed, so the focus moves to the count, which says what came of it.
   const retry = () => {
-    setAttempt((previous) => previous + 1);
+    reload();
     count.current?.focus();
+  };
+  const retryLayer = () => {
+    reloadLayer();
+    // The sheet of a phone covers the count, so there the focus goes to the Layer's own checkbox.
+    const sheet = filterDialog.current;
+    (sheet?.open ? sheet.querySelector<HTMLElement>("[data-layer-block] input") : count.current)?.focus();
   };
   const resetFilters = () => {
     setFilters(DEFAULT_FILTERS);
     count.current?.focus();
   };
+  const openFilters = () => filterDialog.current?.showModal();
+  /** The compact legend that opened the sheet goes away with the Layer: the button of the bar takes the focus then. */
+  const onFiltersClosed = () => {
+    if (document.activeElement === document.body) focusOn(["[data-opens-filters]"]);
+  };
   const openList = () => listDialog.current?.showModal();
   const isReady = load.status === "ready";
   const generatedAt = isReady ? load.data.generatedAt : undefined;
-  const filterPanel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasOther={hasOther} generatedAt={generatedAt} withoutPlace={withoutPlace} onOpenWithoutPlace={openNeighborhoods} />;
+  const incidentsStillShown = isReady && showsMarks ? " Los hechos se siguen viendo." : "";
+  const layerFailure = LAYER_LOAD_ERROR_MESSAGE + incidentsStillShown;
+  const sources = [...(area.status === "ready" ? [area.data.source] : []), ...(layer.status === "ready" ? layer.data.sources : [])];
+  const controls = (
+    <div className="flex min-h-full flex-col gap-4">
+      <LayerBlock layer={layer} isOn={showsLayer} onToggle={setShowsLayer} failure={layerFailure} onRetry={retryLayer} />
+      <FilterPanel
+        showsMarks={showsMarks}
+        onShowsMarksChange={setShowsMarks}
+        filters={filters}
+        onChange={setFilters}
+        incidents={mappable}
+        hasOther={hasOther}
+        generatedAt={generatedAt}
+        withoutPlace={withoutPlace}
+        onOpenWithoutPlace={openNeighborhoods}
+      />
+    </div>
+  );
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
 
   return (
@@ -176,18 +184,28 @@ export function App({ urbanArea }: { urbanArea: string }) {
               Reintentar
             </button>
           )}
-          <div className="mt-6 hidden flex-1 desktop:block">{filterPanel}</div>
+          <div className="mt-6 hidden flex-1 desktop:block">{controls}</div>
         </div>
-        <button type="button" data-opens-filters className="h-11 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={() => filterDialog.current?.showModal()}>
-          Filtros
+        <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={openFilters}>
+          Capa y filtros
         </button>
       </header>
 
       <main className="relative min-h-0 flex-1">
-        <IncidentMap incidents={visible} selected={selectedMark} onSelect={select} onDismiss={closePanel} detail={card} onBaseMapChange={setBaseMap} />
+        <IncidentMap
+          incidents={visible}
+          showsMarks={showsMarks}
+          layer={layer.status === "ready" ? layer.data : undefined}
+          showsLayer={showsLayer}
+          selected={selectedMark}
+          onSelect={select}
+          onDismiss={closePanel}
+          detail={card}
+          onBaseMapChange={setBaseMap}
+        />
 
         <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16" aria-live="polite">
-          {load.status === "ready" && visible.length === 0 && (
+          {load.status === "ready" && showsMarks && visible.length === 0 && (
             load.data.incidents.length === 0 ? (
               <Notice>Todavía no hay hechos para mostrar.</Notice>
             ) : (
@@ -198,13 +216,30 @@ export function App({ urbanArea }: { urbanArea: string }) {
               </Notice>
             )
           )}
-          {baseMap === "tiles-failed" && <Notice>No pudimos cargar una parte del mapa de fondo.{isReady && " Los hechos se siguen viendo."}</Notice>}
+          {baseMap === "tiles-failed" && <Notice>No pudimos cargar una parte del mapa de fondo.{incidentsStillShown}</Notice>}
+          {/* On a desktop, the panel says it. */}
+          {layer.status === "failed" && showsLayer && (
+            <div className="desktop:hidden">
+              <Notice action="Reintentar" onAction={retryLayer}>
+                {layerFailure}
+              </Notice>
+            </div>
+          )}
           {baseMap === "unsupported" && (
             <Notice action="Ver como lista" onAction={openList}>
               Este navegador no puede mostrar el mapa.
             </Notice>
           )}
         </div>
+
+        {layer.status === "ready" && showsLayer && baseMap !== "unsupported" && (
+          <div className="absolute bottom-3 left-3 z-10 desktop:hidden">
+            {/* A sheet from the bottom takes its place; a card at the side does not. */}
+            <div className={isOpen ? "hidden beside:block" : ""}>
+              <CompactLegend parameters={layer.data.parameters} onOpen={openFilters} />
+            </div>
+          </div>
+        )}
 
         {selected && panel?.kind === "incident" && (
           <IncidentDetail
@@ -229,15 +264,15 @@ export function App({ urbanArea }: { urbanArea: string }) {
           />
         )}
         <div className="hidden desktop:block">
-          <Attribution source={area?.source} />
+          <Attribution sources={sources} />
         </div>
       </main>
       <div className="desktop:hidden">
-        <Attribution source={area?.source} />
+        <Attribution sources={sources} />
       </div>
 
-      <Sheet ref={filterDialog} title="Filtros" tone="shell" footer={isReady ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
-        {filterPanel}
+      <Sheet ref={filterDialog} title="Capa y filtros" tone="shell" onClose={onFiltersClosed} footer={isReady && showsMarks ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
+        {controls}
       </Sheet>
       <Sheet ref={listDialog} title="Hechos" tone="surface" footer="Volver al mapa">
         {isReady ? (
@@ -281,13 +316,13 @@ function Notice({ children, action, onAction }: { children: ReactNode; action?: 
   );
 }
 
-type SheetProps = { ref: Ref<HTMLDialogElement>; title: string; tone: "shell" | "surface"; footer: string; children: ReactNode };
+type SheetProps = { ref: Ref<HTMLDialogElement>; title: string; tone: "shell" | "surface"; footer: string; onClose?: () => void; children: ReactNode };
 
 /** A modal sheet: the whole screen on a phone, a column at the left on a desktop. A native dialog keeps the focus inside and closes with Escape. */
-function Sheet({ ref, title, tone, footer, children }: SheetProps) {
+function Sheet({ ref, title, tone, footer, onClose, children }: SheetProps) {
   const isShell = tone === "shell";
   return (
-    <dialog ref={ref} aria-label={title} className={`h-dvh w-full desktop:w-[32rem] ${isShell ? "on-dark bg-shell text-surface" : "bg-surface"}`}>
+    <dialog ref={ref} onClose={onClose} aria-label={title} className={`h-dvh w-full desktop:w-[32rem] ${isShell ? "on-dark bg-shell text-surface" : "bg-surface"}`}>
       <div className="flex h-full flex-col">
         <form method="dialog" className="flex shrink-0 items-center justify-between py-2 pr-2 pl-4">
           <h2 className="text-title font-semibold">{title}</h2>

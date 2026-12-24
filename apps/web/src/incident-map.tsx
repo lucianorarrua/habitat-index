@@ -1,9 +1,10 @@
-import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
+import { CRIME_TYPES, type ExportedIncident, type SecurityLayerExport } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
+import { useLayerOnMap } from "./layer-on-map.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
 import { type Bounds, type Mark, markIndex, placeKey, samePlace } from "./marks.ts";
 import { countIncidents, dateText, placeText } from "./text.ts";
@@ -38,6 +39,11 @@ type ClusterMark = Extract<Mark, { kind: "cluster" }>;
 
 type Props = {
   incidents: ExportedIncident[];
+  /** Whether the Incidents have their marks. Without them, only the one whose detail is open keeps its own. */
+  showsMarks: boolean;
+  /** The security Layer, once it is loaded. */
+  layer: SecurityLayerExport | undefined;
+  showsLayer: boolean;
   /** The Incident whose detail is open. */
   selected: ExportedIncident | undefined;
   onSelect: (incident: ExportedIncident) => void;
@@ -47,7 +53,7 @@ type Props = {
   onBaseMapChange: (state: BaseMapState) => void;
 };
 
-export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
+export function IncidentMap({ incidents, showsMarks, layer, showsLayer, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map>();
   const [hasStyle, setHasStyle] = useState(false);
@@ -126,8 +132,10 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     };
   }, []);
 
+  useLayerOnMap(hasStyle ? map : undefined, layer, showsLayer);
+
   const marksFor = useMemo(() => markIndex(incidents), [incidents]);
-  const marks = useMemo(() => (view ? marksFor(view.bounds, view.zoom) : []), [marksFor, view]);
+  const marks = useMemo(() => (view && showsMarks ? marksFor(view.bounds, view.zoom) : []), [marksFor, view, showsMarks]);
   const selectedKey = selected && placeKey(selected);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
 
@@ -167,7 +175,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       const { width, height } = freeArea();
       const { x, y } = map.project(selected.coordinates);
       const margin = SELECTED_SIZE;
-      return x > margin && x < width - margin && y > margin && y < height - margin;
+      return x > margin && x < width - margin && y > margin && y < height - margin && isSeen(map, selected.coordinates, coversOf(map));
     };
     const bringIn = () => {
       if (!isClear()) map.easeTo({ center: selected.coordinates, offset: freeArea().offset, duration: 400 });

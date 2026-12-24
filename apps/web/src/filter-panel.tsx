@@ -1,5 +1,6 @@
 import { CRIME_TYPES, type CrimeType, dayOf, EXPORT_WINDOW_MONTHS, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
+import { BlockToggle } from "./block-toggle.tsx";
 import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
@@ -8,6 +9,9 @@ import { formatNumber, withoutPlaceText } from "./text.ts";
 import { GroupTile } from "./tile.tsx";
 
 type Props = {
+  /** Whether the Incidents have their marks on the map. The filters stay without them: the list and the neighborhoods follow them too. */
+  showsMarks: boolean;
+  onShowsMarksChange: (showsMarks: boolean) => void;
   filters: Filters;
   onChange: (filters: Filters) => void;
   /** The mappable Incidents of the chosen period, whatever their type: what each group's count is taken from. */
@@ -22,8 +26,8 @@ type Props = {
   onOpenWithoutPlace: () => void;
 };
 
-/** Period, crime types and the reading keys of the map. Every change applies at once. */
-export function FilterPanel({ filters, onChange, incidents, hasOther, generatedAt, withoutPlace, onOpenWithoutPlace }: Props) {
+/** The second block of the panel: the marks, their filters (period and crime types) and how to read them. Every change applies at once. */
+export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange, incidents, hasOther, generatedAt, withoutPlace, onOpenWithoutPlace }: Props) {
   const hasData = generatedAt !== undefined;
   const periodName = useId();
   const counts = useMemo(() => {
@@ -34,7 +38,10 @@ export function FilterPanel({ filters, onChange, incidents, hasOther, generatedA
   const countOf = (types: readonly CrimeType[]) => types.reduce((total, type) => total + (counts.get(type) ?? 0), 0);
 
   return (
-    <div className="flex min-h-full flex-col gap-6">
+    <section aria-label="Hechos en el mapa" className="flex flex-1 flex-col gap-6 border-t border-shell-muted/30 pt-4">
+      <div className="-mb-3">
+        <BlockToggle label="Hechos en el mapa" checked={showsMarks} onChange={onShowsMarksChange} />
+      </div>
       <fieldset>
         <legend className="mb-2 text-label font-semibold">Período</legend>
         <div className="flex rounded-control bg-shell-deep p-[3px]">
@@ -94,7 +101,7 @@ export function FilterPanel({ filters, onChange, incidents, hasOther, generatedA
           </button>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
