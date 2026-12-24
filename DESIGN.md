@@ -144,6 +144,7 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 
 - **Escritorio (desde 1024px):** panel de filtros fijo a la izquierda (348px), mapa en el resto, detalle flotante arriba a la derecha (372px, a 24px de los bordes). El detalle no tapa el panel ni bloquea el mapa.
 - **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, la cantidad de Hechos con su período y el botón «Filtros», que abre una hoja. El detalle sube desde abajo, ocupa como mucho el 60% del alto y deja a la vista el marcador elegido.
+- **Al girar el celular o cambiar el tamaño de la ventana,** el marcador elegido sigue en la parte libre del mapa, salvo que la persona lo haya dejado afuera al mover el mapa.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
 
 ## Elevation & Depth
@@ -169,7 +170,7 @@ La misma figura en los tres lugares.
 | Autos, motos y bicis | Auto | `robo_vehiculo`, `robo_bicicleta` |
 | Daños y usurpaciones | Vidrio roto | `danos`, `usurpacion` |
 | Venta de drogas | Cápsula | `venta_estupefacientes` |
-| Otros | Lisa | `otro`; el grupo aparece solo si hay alguno |
+| Otros | Lisa | `otro`; el grupo aparece solo si la exportación trae alguno, aunque no esté en el período ni en el mapa |
 
 Los nombres son de uso común, no de código penal. Un grupo reúne solo tipos que su figura puede representar.
 
@@ -216,7 +217,7 @@ Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios
 Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre y la fuente del polígono del núcleo.
 
 ### Estados
-Foco visible de 3px en todo control. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo. Si el navegador no puede mostrar mapas, se ofrece la lista.
+Foco visible de 3px en todo control. Con el teclado se recorren solo las marcas a la vista. Si un botón desaparece al usarlo, el foco pasa a la cantidad de Hechos o, en la lista, al primer Hecho agregado. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo, y el aviso lo dice solo si se cargaron. Si el navegador no puede mostrar mapas, se ofrece la lista.
 
 ### Movimiento
 Solo para mostrar de dónde sale algo: el detalle entra en 180ms y la baldosa elegida crece en 120ms. Con `prefers-reduced-motion`, sin animación.

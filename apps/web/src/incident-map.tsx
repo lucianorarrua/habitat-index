@@ -31,7 +31,11 @@ const MAX_ZOOM = 18;
 
 export type BaseMapState = "ok" | "tiles-failed" | "unsupported";
 
-type View = { bounds: Bounds; zoom: number };
+/** `drawn` goes past `bounds`, what the visitor sees, by a margin. */
+type View = { bounds: Bounds; drawn: Bounds; zoom: number };
+
+const contains = ([west, south, east, north]: Bounds, [longitude, latitude]: [number, number]) =>
+  longitude >= west && longitude <= east && latitude >= south && latitude <= north;
 
 type ClusterMark = Extract<Mark, { kind: "cluster" }>;
 
@@ -86,10 +90,12 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
 
     const updateView = () => {
       const bounds = created.getBounds();
-      const [width, height] = [bounds.getEast() - bounds.getWest(), bounds.getNorth() - bounds.getSouth()];
+      const [west, south, east, north] = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+      const [width, height] = [east - west, north - south];
       // A margin around the view, so that a short drag finds its marks already there.
       setView({
-        bounds: [bounds.getWest() - width / 4, bounds.getSouth() - height / 4, bounds.getEast() + width / 4, bounds.getNorth() + height / 4],
+        bounds: [west, south, east, north],
+        drawn: [west - width / 4, south - height / 4, east + width / 4, north + height / 4],
         zoom: created.getZoom(),
       });
     };
@@ -125,8 +131,9 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
   }, []);
 
   const marksFor = useMemo(() => markIndex(incidents), [incidents]);
-  const marks = useMemo(() => (view ? marksFor(view.bounds, view.zoom) : []), [marksFor, view]);
+  const marks = useMemo(() => (view ? marksFor(view.drawn, view.zoom) : []), [marksFor, view]);
   const selectedKey = selected && placeKey(selected);
+  const inView = (coordinates: [number, number]) => view !== undefined && contains(view.bounds, coordinates);
 
   // Tells the map which room the marks take, so that its names stay clear of them.
   useEffect(() => {
@@ -138,21 +145,43 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     map.getSource<maplibregl.GeoJSONSource>(MARK_ROOM_SOURCE)?.setData({ type: "FeatureCollection", features });
   }, [map, hasStyle, marks, selected, selectedKey]);
 
-  // Brings the chosen Incident into the part of the map that its detail leaves free.
+  // Keeps the chosen Incident in the part of the map that its detail leaves free: when it is chosen, and when the
+  // map changes size, as on turning a phone, unless the visitor had moved the map away from it.
   useEffect(() => {
     if (!map || !selected) return;
-    const area = map.getContainer().getBoundingClientRect();
-    const cover = detail.current?.getBoundingClientRect();
-    const isSheet = cover !== undefined && cover.width > area.width * 0.9;
-    const free = {
-      width: cover && !isSheet ? cover.left - area.left : area.width,
-      height: cover && isSheet ? area.height - cover.height : area.height,
+    const freeArea = () => {
+      const area = map.getContainer().getBoundingClientRect();
+      const cover = detail.current?.getBoundingClientRect();
+      const isSheet = cover !== undefined && cover.width > area.width * 0.9;
+      const width = cover && !isSheet ? cover.left - area.left : area.width;
+      const height = cover && isSheet ? area.height - cover.height : area.height;
+      return { width, height, offset: [(width - area.width) / 2, (height - area.height) / 2] as [number, number] };
     };
-    const { x, y } = map.project(selected.coordinates);
-    const margin = SELECTED_SIZE;
-    if (x > margin && x < free.width - margin && y > margin && y < free.height - margin) return;
-    map.easeTo({ center: selected.coordinates, offset: [(free.width - area.width) / 2, (free.height - area.height) / 2], duration: 400 });
-    // Only when another Incident is chosen: afterwards the visitor moves the map freely.
+    const isClear = () => {
+      const { width, height } = freeArea();
+      const { x, y } = map.project(selected.coordinates);
+      const margin = SELECTED_SIZE;
+      return x > margin && x < width - margin && y > margin && y < height - margin;
+    };
+    const bringIn = () => {
+      if (!isClear()) map.easeTo({ center: selected.coordinates, offset: freeArea().offset, duration: 400 });
+    };
+    let leftBehind = false;
+    const onMove = (event: { originalEvent?: unknown }) => {
+      // Only the visitor's own moves carry the event that caused them.
+      if (event.originalEvent) leftBehind = !isClear();
+    };
+    const onResize = () => {
+      if (!leftBehind) bringIn();
+    };
+    bringIn();
+    map.on("move", onMove);
+    map.on("resize", onResize);
+    return () => {
+      map.off("move", onMove);
+      map.off("resize", onResize);
+    };
+    // Only when another Incident is chosen: a new copy of the same one is no reason to move the map.
   }, [map, selected?.id]);
 
   const zoomTo = (mark: ClusterMark) => {
@@ -172,7 +201,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
           .filter((mark) => mark.key !== selectedKey)
           .map((mark) =>
             mark.kind === "cluster" ? (
-              <MapMark key={mark.key} map={map} coordinates={mark.coordinates} order={0} label={`${clusterLabel(mark)} Acercar.`} onClick={() => zoomTo(mark)}>
+              <MapMark key={mark.key} map={map} coordinates={mark.coordinates} order={0} reachable={inView(mark.coordinates)} label={`${clusterLabel(mark)} Acercar.`} onClick={() => zoomTo(mark)}>
                 <ClusterTile count={mark.count} bands={mark.bands} />
               </MapMark>
             ) : (
@@ -181,6 +210,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
                 map={map}
                 coordinates={mark.coordinates}
                 order={1 + severityOf(mark.incidents[0]!.crimeType)}
+                reachable={inView(mark.coordinates)}
                 label={placeLabel(mark.incidents)}
                 place={mark.key}
                 onClick={() => onSelect(mark.incidents[0]!)}
@@ -196,6 +226,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
           map={map}
           coordinates={selected.coordinates}
           order={20}
+          reachable={inView(selected.coordinates)}
           label={`Elegido: ${placeLabel([selected])}`}
           place={selectedKey}
           onClick={() => onSelect(selected)}
@@ -230,6 +261,8 @@ type MapMarkProps = {
   coordinates: [number, number];
   /** Higher ones are drawn on top. */
   order: number;
+  /** Whether it is in view, and so in the tab order: those in the margin would take the focus unseen. */
+  reachable: boolean;
   label: string;
   /** The exact point it stands for, so that focus can come back to it. */
   place?: string | undefined;
@@ -240,7 +273,7 @@ type MapMarkProps = {
 };
 
 /** A React button held on the map by a MapLibre marker. */
-function MapMark({ map, coordinates, order, label, place, chosen = false, onClick, children }: MapMarkProps) {
+function MapMark({ map, coordinates, order, reachable, label, place, chosen = false, onClick, children }: MapMarkProps) {
   const [element] = useState(() => document.createElement("div"));
   const [longitude, latitude] = coordinates;
   const marker = useRef<maplibregl.Marker>(null);
@@ -267,6 +300,7 @@ function MapMark({ map, coordinates, order, label, place, chosen = false, onClic
     <button
       type="button"
       className={`mark grid min-h-7 min-w-7 place-items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${chosen ? "mark-chosen" : ""}`}
+      tabIndex={reachable ? 0 : -1}
       aria-label={label}
       data-place={place}
       onClick={(event) => {

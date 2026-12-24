@@ -12,6 +12,8 @@ type Props = {
   onChange: (filters: Filters) => void;
   /** The mappable Incidents of the chosen period, whatever their type: what each group's count is taken from. */
   incidents: ExportedIncident[];
+  /** Whether the export has any Incident of the group "Otros", in the period or not, on the map or not: it filters them all. */
+  hasOther: boolean;
   /** When the data was exported. Without data there are no counts: a 0 would say that nothing happened. */
   generatedAt: string | undefined;
   /** How many Incidents pass the filters but have no precise place, so the map cannot show them. */
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** Period, crime types and the reading keys of the map. Every change applies at once. */
-export function FilterPanel({ filters, onChange, incidents, generatedAt, withoutPlace }: Props) {
+export function FilterPanel({ filters, onChange, incidents, hasOther, generatedAt, withoutPlace }: Props) {
   const hasData = generatedAt !== undefined;
   const periodName = useId();
   const counts = useMemo(() => {
@@ -60,7 +62,7 @@ export function FilterPanel({ filters, onChange, incidents, generatedAt, without
       <fieldset>
         <legend className="mb-1 text-label font-semibold">Tipo de delito</legend>
         <ul>
-          {CRIME_GROUPS.filter(({ id, types }) => id !== "other" || countOf(types) > 0).map((group) => (
+          {CRIME_GROUPS.filter(({ id }) => id !== "other" || hasOther).map((group) => (
             <GroupFilter key={group.id} group={group} filters={filters} onChange={onChange} countOf={countOf} hasData={hasData} />
           ))}
         </ul>

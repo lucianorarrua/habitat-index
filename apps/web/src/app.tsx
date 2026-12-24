@@ -1,6 +1,7 @@
 import { type ExportedIncident, type IncidentExport, isPrecise, type UrbanAreaExport } from "@habitat/shared";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
+import { groupOf } from "./crime-groups.ts";
 import { FilterPanel } from "./filter-panel.tsx";
 import { areDefault, DEFAULT_FILTERS, inPeriod, leavesTypesOut, periodText } from "./filters.ts";
 import { CloseIcon } from "./icons.tsx";
@@ -26,6 +27,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const [opening, setOpening] = useState(0);
   const [baseMap, setBaseMap] = useState<BaseMapState>("ok");
   const detail = useRef<HTMLElement>(null);
+  const count = useRef<HTMLParagraphElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
   const listDialog = useRef<HTMLDialogElement>(null);
 
@@ -68,6 +70,8 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const selected = visible.find((incident) => incident.id === selectedId);
   const siblings = useMemo(() => (selected ? samePlace(visible, selected) : NONE), [visible, selected]);
 
+  const hasOther = useMemo(() => load.status === "ready" && load.data.incidents.some((incident) => groupOf(incident.crimeType) === "other"), [load]);
+
   // An Incident that the filters leave out loses its detail for good: it must not open again with them.
   useEffect(() => {
     if (selectedId && !selected) setSelectedId(undefined);
@@ -79,8 +83,8 @@ export function App({ urbanArea }: { urbanArea: string }) {
     setSelectedId(undefined);
     if (!key || !hadFocus) return;
     requestAnimationFrame(() => {
-      // Its mark may be inside a cluster: then the map itself takes the focus.
-      const back = document.querySelector<HTMLElement>(`[data-place="${key}"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
+      // Its mark may be inside a cluster or out of view: then the map itself takes the focus.
+      const back = document.querySelector<HTMLElement>(`[data-place="${key}"][tabindex="0"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
       back?.focus({ preventScroll: true });
     });
   }, [selected]);
@@ -98,10 +102,19 @@ export function App({ urbanArea }: { urbanArea: string }) {
     setSelectedId(incident.id);
     setOpening((count) => count + 1);
   }, []);
+  // These buttons go away when pressed, so the focus moves to the count, which says what came of it.
+  const retry = () => {
+    setAttempt((previous) => previous + 1);
+    count.current?.focus();
+  };
+  const resetFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    count.current?.focus();
+  };
   const openList = () => listDialog.current?.showModal();
   const isReady = load.status === "ready";
   const generatedAt = isReady ? load.data.generatedAt : undefined;
-  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} generatedAt={generatedAt} withoutPlace={withoutPlace} />;
+  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasOther={hasOther} generatedAt={generatedAt} withoutPlace={withoutPlace} />;
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
 
   return (
@@ -117,7 +130,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
       <header className="on-dark flex shrink-0 items-center justify-between gap-3 bg-shell py-2 pr-2 pl-4 text-surface desktop:scroll-slim desktop:block desktop:h-full desktop:w-[348px] desktop:overflow-y-auto desktop:p-6">
         <div className="flex flex-col desktop:min-h-full">
           <h1 className="text-[1.25rem] leading-tight font-bold desktop:text-brand">Habitat Index</h1>
-          <p className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
+          <p ref={count} tabIndex={-1} className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
             {summary}
             {isReady && (
               <>
@@ -126,7 +139,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
             )}
           </p>
           {load.status === "failed" && (
-            <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={() => setAttempt(attempt + 1)}>
+            <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={retry}>
               Reintentar
             </button>
           )}
@@ -145,14 +158,14 @@ export function App({ urbanArea }: { urbanArea: string }) {
             load.data.incidents.length === 0 ? (
               <Notice>Todavía no hay hechos para mostrar.</Notice>
             ) : (
-              <Notice action={areDefault(filters) ? undefined : "Restablecer filtros"} onAction={() => setFilters(DEFAULT_FILTERS)}>
+              <Notice action={areDefault(filters) ? undefined : "Restablecer filtros"} onAction={resetFilters}>
                 {withoutPlace > 0
                   ? `Hay ${countIncidents(withoutPlace)} con estos filtros, pero ${withoutPlace === 1 ? "no tiene" : "ninguno tiene"} una ubicación precisa.`
                   : "Ningún hecho coincide con estos filtros."}
               </Notice>
             )
           )}
-          {baseMap === "tiles-failed" && <Notice>No pudimos cargar una parte del mapa de fondo. Los hechos se siguen viendo.</Notice>}
+          {baseMap === "tiles-failed" && <Notice>No pudimos cargar una parte del mapa de fondo.{isReady && " Los hechos se siguen viendo."}</Notice>}
           {baseMap === "unsupported" && (
             <Notice action="Ver como lista" onAction={openList}>
               Este navegador no puede mostrar el mapa.
