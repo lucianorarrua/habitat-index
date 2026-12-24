@@ -17,7 +17,7 @@ const layer = (cells: SecurityLayerExport["cells"], bands = 5): SecurityLayerExp
   version: 1,
   urbanArea: "gran-santa-fe",
   generatedAt: "2026-12-24T16:18:24.347Z",
-  parameters: { h3Resolution: 8, neighborRingWeights: [0.5], minWeightedData: 2, halfLifeMonths: 12, cutoffMonths: 24, bandScale: { kind: "quantiles", count: bands } },
+  parameters: { h3Resolution: 8, neighborRingWeights: [0.5], minWeightedData: 2, minDwellingsPerKm2: 10, halfLifeMonths: 12, cutoffMonths: 24, bandScale: { kind: "quantiles", count: bands } },
   sources: [],
   cells,
 });
