@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayBeSameCrime, merge } from "../src/incidents/domain/placement.ts";
+import { mayBeSameCrime, merge, mergeByReviewer } from "../src/incidents/domain/placement.ts";
 import type { DedupIncident } from "../src/incidents/index.ts";
 
 const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
@@ -83,6 +83,15 @@ describe("merging a later report into an Incident", () => {
     expect(merge(incident({ id: "target", crimeType: "robo_con_arma" }), theft).vehicle).toBeNull();
   });
 
+  it("follows the type it ends with: a more severe vehicle theft brings its vehicle, and a more severe other type drops it", () => {
+    const theft = incident({ crimeType: "robo_vehiculo", vehicle: "motorcycle" });
+    const minor = incident({ crimeType: "hurto" });
+    const armed = incident({ crimeType: "robo_con_arma" });
+
+    expect(merge(minor, theft)).toMatchObject({ crimeType: "robo_vehiculo", vehicle: "motorcycle" });
+    expect(merge(theft, armed)).toMatchObject({ crimeType: "robo_con_arma", vehicle: null });
+  });
+
   it("takes the more severe type with its title, but not from a death whose cause is not confirmed", () => {
     const target = incident({ id: "target", crimeType: "herido_arma_fuego", title: "Baleado" });
     const death = incident({ id: "incoming", crimeType: "homicidio", title: "Homicidio" });
@@ -91,6 +100,39 @@ describe("merging a later report into an Incident", () => {
     expect(merge(target, { ...death, status: "pending_review", reviewReason: "unconfirmed_cause" })).toMatchObject({
       crimeType: "herido_arma_fuego",
       title: "Baleado",
+    });
+  });
+});
+
+describe("a reviewer merging into a death whose cause is not confirmed", () => {
+  const death = incident({ id: "target", crimeType: "homicidio", title: "Hallazgo", status: "pending_review", reviewReason: "unconfirmed_cause" });
+  const wounded = incident({ id: "incoming", crimeType: "herido_arma_fuego", title: "Baleado" });
+
+  it("confirms it with the type and title of the confirmed Incident, though less severe", () => {
+    expect(mergeByReviewer(death, wounded)).toMatchObject({ status: "confirmed", reviewReason: null, crimeType: "herido_arma_fuego", title: "Baleado" });
+  });
+
+  it("follows the confirmed type in the vehicle too", () => {
+    const theft = incident({ id: "incoming", crimeType: "robo_vehiculo", vehicle: "car" });
+    const guessedTheft = { ...death, crimeType: "robo_vehiculo" as const, vehicle: "car" as const };
+
+    expect(mergeByReviewer(death, theft)).toMatchObject({ crimeType: "robo_vehiculo", vehicle: "car" });
+    expect(mergeByReviewer(guessedTheft, wounded)).toMatchObject({ crimeType: "herido_arma_fuego", vehicle: null });
+  });
+
+  it("keeps its own type and title when the other's cause is not confirmed either", () => {
+    const other = { ...death, id: "incoming", crimeType: "lesiones" as const, title: "Otro" };
+
+    expect(mergeByReviewer(death, other)).toMatchObject({ status: "confirmed", crimeType: "homicidio", title: "Hallazgo" });
+  });
+
+  it("takes the confirmed type but stays pending while neither has a place", () => {
+    const noPlace = { location: null, geocodedPrecision: null };
+
+    expect(mergeByReviewer({ ...death, ...noPlace }, { ...wounded, ...noPlace })).toMatchObject({
+      status: "pending_review",
+      reviewReason: "unresolved_location",
+      crimeType: "herido_arma_fuego",
     });
   });
 });

@@ -9,7 +9,7 @@ Si un **Hecho** no coincide con ninguno por tipo y distancia, se lo compara con 
 - **Tipos que pueden ser el mismo caso**, a menos de **X**, aunque las notas nombren localidades distintas: un herido de bala que después muere, o un robo del que solo una nota menciona el arma. Los grupos están en `SAME_CRIME_TYPES`.
 - **Ubicado solo en la calle**: el punto puede caer en cualquier parte de la calle, a kilómetros, así que la distancia no dice nada. Se comparan si las notas nombran una calle o un barrio en común, y no localidades distintas.
 
-Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** más grave, con el título que lo cuenta. Si el modelo duda, falla o no queda presupuesto, los dos quedan pendientes como posible duplicado, igual que con los del mismo tipo. La excepción es cuando alguno está ubicado solo en la calle: sin una distancia que respalde la duda, los dos siguen confirmados.
+Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** más grave, con el título que lo cuenta. Si el modelo duda, falla o no queda presupuesto, los dos quedan pendientes como posible duplicado, igual que con los del mismo tipo. La excepción es cuando alguno está ubicado solo en la calle: sin una distancia que respalde la duda, los dos siguen confirmados. Vale solo para esta comparación: dos del mismo tipo a menos de **X** ya se compararon antes, por tipo y distancia, y ahí la duda los deja pendientes aunque alguno esté ubicado solo en la calle.
 
 ### Muestra con el modelo real
 

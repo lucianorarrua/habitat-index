@@ -241,6 +241,10 @@ export type Merged = Standing & {
   geocoder: string | null;
 };
 
+/** The vehicle a merged Incident of type `crimeType` stores: only a vehicle theft has one, whichever report tells it. */
+const mergedVehicle = (crimeType: CrimeType, target: DedupIncident, incoming: DedupIncident) =>
+  crimeType === "robo_vehiculo" ? (target.vehicle ?? incoming.vehicle) : null;
+
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place,
  * with the other's locality when its own report names none, an exact date over an approximate one, and the more
@@ -279,12 +283,26 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     locationText: place.locationText,
     neighborhood: place.neighborhood,
     localityHint: place.localityHint ?? target.localityHint ?? incoming.localityHint,
-    vehicle: crime.crimeType === "robo_vehiculo" ? (target.vehicle ?? incoming.vehicle) : null,
+    vehicle: mergedVehicle(crime.crimeType, target, incoming),
     location: place.location,
     geocodedPrecision: place.geocodedPrecision,
     urbanArea: place.urbanArea,
     geocoder: place.geocoder,
   };
+}
+
+/**
+ * The Incident `target` after a reviewer joins `incoming` into it: merged as a later report would be (see
+ * `merge`), and confirmed, since the reviewer settled its doubts, unless it was dismissed or still has no place.
+ * A death whose cause is not confirmed only guesses its crime: a confirmed `incoming` says which one it was.
+ */
+export function mergeByReviewer(target: DedupIncident, incoming: DedupIncident): Merged {
+  const merged = merge(target, incoming);
+  if (merged.status === "dismissed") return merged;
+  const isGuess = target.status === "pending_review" && target.reviewReason === "unconfirmed_cause";
+  const { crimeType, title } = isGuess && incoming.status === "confirmed" ? incoming : merged;
+  const standing: Standing = merged.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
+  return { ...merged, ...standing, crimeType, title, vehicle: mergedVehicle(crimeType, target, incoming) };
 }
 
 /**

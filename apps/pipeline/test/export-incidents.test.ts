@@ -156,6 +156,42 @@ describe("export an urban area's Incidents", () => {
     expect(exportedIncidentSchema.safeParse(without).success).toBe(false);
   });
 
+  it("leaves out an Incident still waiting to be compared, as when the model that decides is down, until it is", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "Arrebato", locationText: "Moreno 3600" }] });
+    llm.script("cartera", { incidents: [{ crimeType: "robo", title: "Cartera", locationText: "Moreno 3100" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Moreno 3100", [-60.7, -31.6276]);
+    llm.judgeSays(() => {
+      throw new Error("provider outage");
+    });
+    const urls = [await publish("arrebato", "Un arrebato."), await publish("cartera", "Una cartera.", "2026-12-02")];
+    await expect(settle(urls)).rejects.toThrow("provider outage");
+    const titles = async () => (await pipeline.exportIncidents("gran-santa-fe")).incidents.map((i) => i.title);
+    expect(await titles()).toEqual(["Arrebato"]);
+
+    llm.judgeSays("different");
+    await pipeline.placeIncidents();
+
+    expect(await titles()).toEqual(["Arrebato", "Cartera"]);
+  });
+
+  it("one a reviewer confirms or places before it was compared is exported once the next run compares it", async () => {
+    llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio", title: "Estafa", locationText: "Moreno 3600" }] });
+    llm.script("descampado", { incidents: [{ crimeType: "robo", title: "Descampado", locationText: "un descampado" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await pipeline.assessPublications([await publish("estafa", "Una estafa."), await publish("descampado", "Robo en un descampado.")]);
+    await pipeline.geocodeIncidents();
+    const idOf = Object.fromEntries((await pipeline.extractedIncidents()).map((i) => [i.title, i.id]));
+    await pipeline.resolveIncident(idOf.Estafa!, { action: "confirm" });
+    await pipeline.resolveIncident(idOf.Descampado!, { action: "locate", point: { longitude: -60.71, latitude: -31.64 } });
+    const titles = async () => (await pipeline.exportIncidents("gran-santa-fe")).incidents.map((i) => i.title).sort();
+    expect(await titles()).toEqual([]);
+
+    await pipeline.placeIncidents();
+
+    expect(await titles()).toEqual(["Descampado", "Estafa"]);
+  });
+
   it("an Incident the extractor gave no title is titled with its crime type, rather than failing the whole export", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "", locationText: "Moreno 3600" }] });
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
