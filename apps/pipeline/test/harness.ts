@@ -38,7 +38,7 @@ export function usePipeline({
     await pipeline.startWorkers();
   });
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE incident, distinct_incident, duplicate_verdict, incident_publication, publication_assessment, llm_spend, llm_batch, llm_batch_request, urban_area, publication, feed, source`);
+    await db.execute(sql`TRUNCATE incident, distinct_incident, duplicate_verdict, incident_publication, publication_assessment, llm_spend, llm_batch, llm_batch_request, census_tract, census_source, urban_area, publication, feed, source`);
     await jobs.deleteAllJobs();
   });
   afterAll(async () => {

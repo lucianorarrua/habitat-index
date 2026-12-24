@@ -61,10 +61,13 @@ import {
   sitemapReader,
 } from "./sources/index.ts";
 import {
+  drizzleCensusRepository,
   drizzleUrbanAreaRepository,
   exportUrbanArea,
   fileUrbanAreaExportTarget,
+  findCensus,
   isWithinUrbanArea,
+  loadCensus,
   loadUrbanArea,
 } from "./urban-areas/index.ts";
 
@@ -106,6 +109,7 @@ export type BackfillRun = {
 /** The only place where adapters are injected into the use cases. */
 export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, cities, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
+  const census = drizzleCensusRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
   const publications = drizzlePublicationRepository(db);
@@ -141,6 +145,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
 
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
+    loadCensus: loadCensus(census),
+    findCensus: findCensus(census),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
     exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory), assessment?.now),
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
