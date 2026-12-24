@@ -2,21 +2,21 @@
 name: Habitat Index
 description: Mapa de Hechos de Gran Santa Fe, con el lenguaje de los pisos de mosaico calcáreo
 colors:
-  verde-zaguan: "#1f463d"
-  verde-zaguan-hondo: "#16352e"
-  cemento: "#e3e6e2"
-  cemento-claro: "#f8f9f7"
-  junta: "#d8ddd8"
-  tinta: "#1d2623"
-  tinta-media: "#5b6863"
-  verde-palido: "#bdd0c7"
-  gravedad-baja: "#eccb7c"
-  gravedad-baja-dibujo: "#5a3c08"
-  gravedad-media: "#a9501c"
-  gravedad-alta: "#5e1712"
-  dibujo-claro: "#fbf3e6"
-  agua: "#b9ccd0"
-  parque: "#d3dccf"
+  shell: "#1f463d"
+  shell-deep: "#16352e"
+  ground: "#e3e6e2"
+  surface: "#f8f9f7"
+  joint: "#d8ddd8"
+  ink: "#1d2623"
+  ink-soft: "#5b6863"
+  shell-muted: "#bdd0c7"
+  severity-low: "#eccb7c"
+  severity-low-figure: "#5a3c08"
+  severity-mid: "#a9501c"
+  severity-high: "#5e1712"
+  figure-light: "#fbf3e6"
+  water: "#b9ccd0"
+  park: "#d3dccf"
 typography:
   title:
     fontFamily: "Asap Variable, system-ui, sans-serif"
@@ -28,6 +28,11 @@ typography:
     fontSize: "1.5rem"
     fontWeight: 700
     lineHeight: 1.2
+  brand-compact:
+    fontFamily: "Asap Variable, system-ui, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 700
+    lineHeight: 1.25
   body:
     fontFamily: "Asap Variable, system-ui, sans-serif"
     fontSize: "0.9375rem"
@@ -45,6 +50,8 @@ typography:
     lineHeight: 1.4
 rounded:
   tile: "0px"
+  checkbox: "3px"
+  segment: "4px"
   control: "6px"
   panel: "8px"
 spacing:
@@ -54,21 +61,21 @@ spacing:
   lg: "24px"
 components:
   filter-rail:
-    backgroundColor: "{colors.verde-zaguan}"
-    textColor: "{colors.cemento-claro}"
+    backgroundColor: "{colors.shell}"
+    textColor: "{colors.surface}"
     padding: "24px"
     width: "348px"
   period-option:
-    backgroundColor: "{colors.verde-zaguan-hondo}"
-    textColor: "{colors.verde-palido}"
+    backgroundColor: "{colors.shell-deep}"
+    textColor: "{colors.shell-muted}"
     rounded: "{rounded.control}"
     height: "44px"
   period-option-selected:
-    backgroundColor: "{colors.cemento-claro}"
-    textColor: "{colors.verde-zaguan}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.shell}"
   incident-detail:
-    backgroundColor: "{colors.cemento-claro}"
-    textColor: "{colors.tinta}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.panel}"
     width: "372px"
 ---
@@ -125,7 +132,7 @@ Un solo recorrido de óxidos, de claro a oscuro. Más oscuro es más grave, tamb
 
 **Fuente única:** Asap (Omnibus-Type, fundición argentina; licencia OFL), servida desde la propia web. Tiene ancho parejo, se lee bien en tamaños chicos y sus esquinas apenas suaves acompañan a la baldosa sin imitarla.
 
-- **Brand** (700, 1.5rem): el nombre del producto.
+- **Brand** (700, 1.5rem; 1.25rem en la barra del celular): el nombre del producto.
 - **Title** (600, 1.375rem, 1.22): el título neutro del Hecho.
 - **Body** (400, 0.9375rem, 1.45): todo lo demás.
 - **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas.
@@ -208,7 +215,7 @@ Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios
 Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre y la fuente del polígono del núcleo.
 
 ### Estados
-Foco visible de 3px en todo control. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar.
+Foco visible de 3px en todo control. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo. Si el navegador no puede mostrar mapas, se ofrece la lista.
 
 ### Movimiento
 Solo para mostrar de dónde sale algo: el detalle entra en 180ms y la baldosa elegida crece en 120ms. Con `prefers-reduced-motion`, sin animación.
@@ -239,7 +246,7 @@ Es gratis, sin clave, sin registro y sin límite de pedidos, y permite uso comer
 - **Riesgo asumido:** OpenFreeMap no garantiza disponibilidad y puede cerrar sin aviso. Usa el esquema OpenMapTiles sin cambios, así que el estilo sirve con cualquier otro proveedor de ese esquema. Pasar a Protomaps obligaría a reescribir las capas.
 
 ### Componentes: HTML nativo y Tailwind, sin librería
-Esta UI necesita casillas, opciones, un desplegable, una hoja y un panel. El navegador los resuelve con `input`, `details` y `dialog`, accesibles y sin dependencias.
+Esta UI necesita casillas, opciones, un desplegable, una hoja y un panel. El navegador los resuelve con `input`, `button` y `dialog`, accesibles y sin dependencias.
 
 - **shadcn, descartado:** trae su propia estética y habría que deshacerla para llegar a la baldosa.
 - **Radix Primitives, reservado:** se suma cuando aparezca algo que el HTML nativo no resuelva bien, como un buscador de barrios con autocompletado.

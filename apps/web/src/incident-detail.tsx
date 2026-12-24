@@ -1,0 +1,107 @@
+import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
+import { type Ref, useEffect, useId, useRef } from "react";
+import { type SeverityBand, severityBand } from "./crime-groups.ts";
+import { formatDay } from "./dates.ts";
+import { ChevronIcon, CloseIcon } from "./icons.tsx";
+import { dateText, placeText } from "./text.ts";
+import { IncidentTile } from "./tile.tsx";
+
+const HEADER_STYLE: Record<SeverityBand | "none", string> = {
+  low: "bg-severity-low text-ink",
+  mid: "on-shell bg-severity-mid text-figure-light",
+  high: "on-shell bg-severity-high text-figure-light",
+  none: "bg-joint text-ink",
+};
+
+type Props = {
+  ref: Ref<HTMLElement>;
+  /** The Incidents of one exact point; the detail goes from one to the next. */
+  incidents: ExportedIncident[];
+  index: number;
+  onIndexChange: (index: number) => void;
+  onClose: () => void;
+};
+
+/** An Incident's detail: a card beside the map, or a sheet from the bottom on a phone. It never blocks the map. */
+export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }: Props) {
+  const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const incident = incidents[index]!;
+  const { label, severity } = CRIME_TYPES[incident.crimeType];
+  const place = placeText(incident);
+
+  // Whoever uses a keyboard or a screen reader lands on what they opened.
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+    body.current?.scrollTo(0, 0);
+  }, [incident.id]);
+
+  return (
+    <section
+      ref={ref}
+      aria-labelledby={titleId}
+      className="detail-in absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-hidden rounded-t-panel bg-surface shadow-float desktop:inset-x-auto desktop:top-6 desktop:right-6 desktop:bottom-auto desktop:max-h-[calc(100%-5rem)] desktop:w-[372px] desktop:rounded-panel"
+    >
+      <div className={`flex items-center gap-3 py-3 pr-2 pl-4 ${HEADER_STYLE[severityBand(incident.crimeType) ?? "none"]}`}>
+        <IncidentTile type={incident.crimeType} size={44} />
+        <p className="flex-1">
+          <span className="block font-semibold">{label}</span>
+          {severity === null ? "Sin gravedad asignada" : `Gravedad ${severity} de 10`}
+        </p>
+        <button type="button" className="grid size-11 shrink-0 place-items-center rounded-control hover:bg-ink/15" aria-label="Cerrar el detalle" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
+
+      <div ref={body} className="scroll-slim overflow-y-auto p-4 desktop:p-5">
+        <h2 ref={title} id={titleId} tabIndex={-1} className="mb-3 text-title font-semibold text-balance outline-none">
+          {incident.title}
+        </h2>
+        <dl className="mb-6 grid grid-cols-[4.5rem_1fr] gap-y-1.5">
+          <dt className="text-ink-soft">Fecha</dt>
+          <dd className="tabular-nums">{dateText(incident)}</dd>
+          {place && (
+            <>
+              <dt className="text-ink-soft">Lugar</dt>
+              <dd>{place}</dd>
+            </>
+          )}
+        </dl>
+        <h3 className="mb-1 text-label font-semibold">{incident.publications.length === 1 ? "Publicación que lo cuenta" : "Publicaciones que lo cuentan"}</h3>
+        <ul>
+          {incident.publications.map((publication) => (
+            <li key={publication.url} className="border-t border-joint">
+              <a
+                className="flex min-h-11 items-center justify-between gap-3 underline decoration-ink-soft hover:decoration-2"
+                href={publication.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>
+                  {publication.source}
+                  <span className="sr-only"> (se abre en otra pestaña)</span>
+                </span>
+                <span className="tabular-nums">{formatDay(publication.publishedOn)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {incidents.length > 1 && (
+        <nav className="flex items-center justify-between border-t border-joint px-1" aria-label="Hechos en este lugar">
+          <button type="button" className="grid size-11 place-items-center rounded-control hover:bg-joint disabled:opacity-35" aria-label="Hecho anterior" disabled={index === 0} onClick={() => onIndexChange(index - 1)}>
+            <ChevronIcon className="rotate-90" />
+          </button>
+          <p className="tabular-nums" aria-live="polite">
+            {index + 1} de {incidents.length} hechos en este lugar
+          </p>
+          <button type="button" className="grid size-11 place-items-center rounded-control hover:bg-joint disabled:opacity-35" aria-label="Hecho siguiente" disabled={index === incidents.length - 1} onClick={() => onIndexChange(index + 1)}>
+            <ChevronIcon className="-rotate-90" />
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}

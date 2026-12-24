@@ -1,96 +1,246 @@
-import { CRIME_TYPES, type ExportedIncident, isPrecise } from "@habitat/shared";
+import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { useEffect, useRef, useState } from "react";
-import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
-import { loadUrbanArea } from "./urban-area.ts";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { severityOf } from "./crime-groups.ts";
+import { BASE_MAP_SOURCE, MAP_STYLE } from "./map-style.ts";
+import { type Bounds, countBands, type Mark, markIndex, placeKey } from "./marks.ts";
+import { countIncidents, dateText, placeText } from "./text.ts";
+import { ClusterTile, IncidentTile } from "./tile.tsx";
 
 // MapLibre looks for its worker next to its own module, where Vite neither serves nor bundles it; without
 // it no tile of the base map is drawn.
 maplibregl.setWorkerUrl(workerUrl);
 
-/** MapLibre's own credit, as its default attribution control shows it; kept because this map replaces that control. */
-const MAPLIBRE_CREDIT = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>';
+/** Santa Fe and Santo Tomé, the built-up part of the urban area. */
+const HOME: [number, number, number, number] = [-60.775, -31.69, -60.655, -31.565];
 
-const ATTRIBUTION =
-  'Ubicaciones: <a href="https://datosgobar.github.io/georef-ar-api/">Georef</a> (CC-BY 4.0) y ' +
-  '<a href="https://www.openstreetmap.org/copyright">© colaboradores de OpenStreetMap</a> (ODbL)';
-
-/** "2026-12-01" as "1/12/2026", the way dates read in Argentina. */
-const formatDate = (day: string) => {
-  const [year, month, date] = day.split("-").map(Number);
-  return `${date}/${month}/${year}`;
+const LOCALE = {
+  "Map.Title": "Mapa de hechos",
+  "Marker.Title": "Marcador",
+  "NavigationControl.ZoomIn": "Acercar",
+  "NavigationControl.ZoomOut": "Alejar",
 };
 
-/** The popup of an Incident: its neutral title, type, severity, date, place and the Publications that report it. */
-function detail(incident: ExportedIncident): HTMLElement {
-  const { label, severity } = CRIME_TYPES[incident.crimeType];
-  const root = document.createElement("div");
-  const add = (tag: string, text: string, parent: HTMLElement = root) => {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    parent.append(element);
-    return element;
-  };
-  add("strong", incident.title);
-  add("p", `${label}${severity === null ? "" : ` · gravedad ${severity}`}`);
-  add("p", `${formatDate(incident.occurredOn)}${incident.occurredOnApproximate ? " (fecha aproximada)" : ""}`);
-  const place = [incident.locationText, incident.neighborhood && `barrio ${incident.neighborhood}`].filter(Boolean).join(", ");
-  if (place) add("p", place);
-  const list = add("ul", "");
-  for (const publication of incident.publications) {
-    const link = add("a", `${publication.source}, ${formatDate(publication.publishedOn)}`, add("li", "", list));
-    Object.assign(link, { href: publication.url, target: "_blank", rel: "noopener noreferrer" });
-  }
-  return root;
-}
+const SELECTED_SIZE = 46;
+const TILE_SIZE = 27; // 24px of tile plus its light joint.
 
-/** Minimal map: MapLibre's default style and one marker per precisely placed Incident. The real UI comes with the design ticket. */
-export function IncidentMap({ urbanArea }: { urbanArea: string }) {
+type View = { bounds: Bounds; zoom: number };
+
+type Props = {
+  incidents: ExportedIncident[];
+  /** The Incident whose detail is open. */
+  selected: ExportedIncident | undefined;
+  onSelect: (incident: ExportedIncident) => void;
+  onDismiss: () => void;
+  /** The open detail, which covers part of the map: the chosen mark is kept clear of it. */
+  detail: RefObject<HTMLElement | null>;
+  onBaseMapChange: (state: "ok" | "tiles-failed" | "unsupported") => void;
+};
+
+export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<string>();
+  const [map, setMap] = useState<maplibregl.Map>();
+  const [view, setView] = useState<View>();
+
+  // The map is created once, so its listeners read the latest callbacks from here.
+  const callbacks = useRef({ onDismiss, onBaseMapChange });
+  useEffect(() => {
+    callbacks.current = { onDismiss, onBaseMapChange };
+  });
 
   useEffect(() => {
-    const map = new maplibregl.Map({
-      container: container.current!,
-      style: "https://demotiles.maplibre.org/style.json",
-      center: [-60.7, -31.63],
-      zoom: 11,
-      // Added once the urban area's export says whom to credit for its polygon.
-      attributionControl: false,
-    });
-    let cancelled = false;
-    // Credits the geocoders, and the polygon's source with the attribution its licence requires and the data's
-    // version; if that export cannot be read, the map keeps MapLibre's, the geocoders' and its style's credits.
-    loadUrbanArea(urbanArea)
-      .then(({ source }) => [MAPLIBRE_CREDIT, ATTRIBUTION, `${source.attribution} (${source.version})`])
-      .catch(() => [MAPLIBRE_CREDIT, ATTRIBUTION])
-      .then((customAttribution) => {
-        if (!cancelled) map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution }));
+    let created: maplibregl.Map;
+    try {
+      created = new maplibregl.Map({
+        container: container.current!,
+        style: MAP_STYLE,
+        bounds: HOME,
+        minZoom: 9,
+        maxZoom: 18,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        locale: LOCALE,
+        // The page shows its own credits, always in full.
+        attributionControl: false,
       });
-    loadIncidents(urbanArea)
-      .then(({ incidents }) => {
-        if (cancelled) return;
-        for (const incident of incidents.filter((i) => isPrecise(i.geocodedPrecision))) {
-          const popup = new maplibregl.Popup({ maxWidth: "280px" }).setDOMContent(detail(incident));
-          new maplibregl.Marker().setLngLat(incident.coordinates).setPopup(popup).addTo(map);
-        }
-      })
-      // The detail is for the console; the visitor only gets the generic message.
-      .catch((e: unknown) => {
-        console.error(e);
-        if (!cancelled) setError(LOAD_ERROR_MESSAGE);
+    } catch (error) {
+      // No WebGL: the list still works.
+      console.error(error);
+      callbacks.current.onBaseMapChange("unsupported");
+      return;
+    }
+    created.touchZoomRotate.disableRotation();
+    created.keyboard.disableRotation();
+    created.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+
+    const updateView = () => {
+      const bounds = created.getBounds();
+      const [width, height] = [bounds.getEast() - bounds.getWest(), bounds.getNorth() - bounds.getSouth()];
+      // A margin around the view, so that a short drag finds its marks already there.
+      setView({
+        bounds: [bounds.getWest() - width / 4, bounds.getSouth() - height / 4, bounds.getEast() + width / 4, bounds.getNorth() + height / 4],
+        zoom: created.getZoom(),
       });
-    return () => {
-      cancelled = true;
-      map.remove();
     };
-  }, [urbanArea]);
+    let level = Math.floor(created.getZoom());
+    created.on("moveend", updateView);
+    created.on("zoom", () => {
+      const next = Math.floor(created.getZoom());
+      if (next === level) return;
+      level = next;
+      updateView();
+    });
+    created.on("click", () => callbacks.current.onDismiss());
+    created.on("error", ({ error }) => {
+      console.error(error);
+      callbacks.current.onBaseMapChange("tiles-failed");
+    });
+    created.on("sourcedata", (event) => {
+      if (event.sourceId === BASE_MAP_SOURCE && event.isSourceLoaded) callbacks.current.onBaseMapChange("ok");
+    });
+    updateView();
+    setMap(created);
+    return () => {
+      setMap(undefined);
+      created.remove();
+    };
+  }, []);
+
+  const marksFor = useMemo(() => markIndex(incidents), [incidents]);
+  const marks = useMemo(() => (view ? marksFor(view.bounds, view.zoom) : []), [marksFor, view]);
+  const selectedKey = selected && placeKey(selected);
+
+  // Brings the chosen Incident into the part of the map that its detail leaves free.
+  useEffect(() => {
+    if (!map || !selected) return;
+    const area = map.getContainer().getBoundingClientRect();
+    const cover = detail.current?.getBoundingClientRect();
+    const isSheet = cover !== undefined && cover.width > area.width * 0.9;
+    const free = {
+      width: cover && !isSheet ? cover.left - area.left : area.width,
+      height: cover && isSheet ? area.height - cover.height : area.height,
+    };
+    const { x, y } = map.project(selected.coordinates);
+    const margin = SELECTED_SIZE;
+    if (x > margin && x < free.width - margin && y > margin && y < free.height - margin) return;
+    map.easeTo({ center: selected.coordinates, offset: [(free.width - area.width) / 2, (free.height - area.height) / 2], duration: 400 });
+    // Only when another Incident is chosen: afterwards the visitor moves the map freely.
+  }, [map, selected?.id]);
+
+  const zoomTo = (mark: Extract<Mark, { kind: "cluster" }>) => map?.easeTo({ center: mark.coordinates, zoom: Math.min(mark.expansionZoom, 18), duration: 500 });
 
   return (
     <>
-      <div ref={container} style={{ height: "100%" }} data-testid="incident-map" />
-      {error && <p role="alert" style={{ position: "absolute", top: 0, margin: 8 }}>{error}</p>}
+      {/* MapLibre sets the position of its own container, so the size comes from a wrapper. */}
+      <div className="absolute inset-0">
+        <div ref={container} className="size-full" data-testid="incident-map" />
+      </div>
+      {map &&
+        marks
+          .filter((mark) => mark.key !== selectedKey)
+          .map((mark) =>
+            mark.kind === "cluster" ? (
+              <MapMark key={mark.key} map={map} coordinates={mark.coordinates} order={0} label={`${clusterLabel(mark)} Acercar.`} onClick={() => zoomTo(mark)}>
+                <ClusterTile count={mark.count} bands={mark.bands} />
+              </MapMark>
+            ) : (
+              <MapMark
+                key={mark.key}
+                map={map}
+                coordinates={mark.coordinates}
+                order={1 + severityOf(mark.incidents[0]!.crimeType)}
+                label={placeLabel(mark.incidents)}
+                place={mark.key}
+                onClick={() => onSelect(mark.incidents[0]!)}
+              >
+                <PlaceFigure incidents={mark.incidents} />
+              </MapMark>
+            ),
+          )}
+      {map && selected && (
+        <MapMark
+          key="selected"
+          map={map}
+          coordinates={selected.coordinates}
+          order={20}
+          label={`Elegido: ${placeLabel([selected])}`}
+          place={selectedKey}
+          onClick={() => onSelect(selected)}
+        >
+          <IncidentTile type={selected.crimeType} size={SELECTED_SIZE} />
+        </MapMark>
+      )}
     </>
+  );
+}
+
+/** One Incident is its tile; several at one address are a count, like any other cluster. */
+const PlaceFigure = ({ incidents }: { incidents: ExportedIncident[] }) =>
+  incidents.length === 1 ? <IncidentTile type={incidents[0]!.crimeType} size={TILE_SIZE} /> : <ClusterTile count={incidents.length} bands={countBands(incidents)} />;
+
+function placeLabel(incidents: ExportedIncident[]): string {
+  const [incident] = incidents;
+  if (incidents.length > 1) return `${countIncidents(incidents.length)} en ${placeText(incident!) || "este lugar"}. Ver detalle.`;
+  return [CRIME_TYPES[incident!.crimeType].label, incident!.title, dateText(incident!)].join(". ");
+}
+
+function clusterLabel({ count, bands }: Extract<Mark, { kind: "cluster" }>): string {
+  return `${countIncidents(count)}: ${bands.low} de gravedad 1 a 3, ${bands.mid} de 4 a 6, ${bands.high} de 7 a 10.`;
+}
+
+type MapMarkProps = {
+  map: maplibregl.Map;
+  coordinates: [number, number];
+  /** Higher ones are drawn on top. */
+  order: number;
+  label: string;
+  /** The exact point it stands for, so that focus can come back to it. */
+  place?: string | undefined;
+  onClick: () => void;
+  children: ReactNode;
+};
+
+/** A React button held on the map by a MapLibre marker. */
+function MapMark({ map, coordinates, order, label, place, onClick, children }: MapMarkProps) {
+  const [element] = useState(() => document.createElement("div"));
+  const [longitude, latitude] = coordinates;
+  const marker = useRef<maplibregl.Marker>(null);
+
+  useEffect(() => {
+    const created = new maplibregl.Marker({ element }).setLngLat([longitude, latitude]).addTo(map);
+    // The button inside is the control; the wrapper has nothing to announce.
+    for (const attribute of ["aria-label", "role", "tabindex"]) element.removeAttribute(attribute);
+    marker.current = created;
+    return () => {
+      created.remove();
+    };
+  }, [map, element]);
+
+  useEffect(() => {
+    marker.current?.setLngLat([longitude, latitude]);
+  }, [longitude, latitude]);
+
+  useEffect(() => {
+    element.style.zIndex = String(order);
+  }, [element, order]);
+
+  return createPortal(
+    <button
+      type="button"
+      className="mark grid min-h-7 min-w-7 place-items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      aria-label={label}
+      data-place={place}
+      onClick={(event) => {
+        // The map closes the detail on a click of its own.
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      <span className="mark-figure">{children}</span>
+    </button>,
+    element,
   );
 }

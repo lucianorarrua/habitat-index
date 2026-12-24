@@ -1,0 +1,41 @@
+import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
+import { useMemo, useState } from "react";
+import { countIncidents, dateText, placeText } from "./text.ts";
+import { IncidentTile } from "./tile.tsx";
+
+const PAGE = 50;
+
+/** The filtered Incidents without the map, latest first: the way in for whoever cannot use a map. */
+export function IncidentList({ incidents, onSelect }: { incidents: ExportedIncident[]; onSelect: (incident: ExportedIncident) => void }) {
+  const [shown, setShown] = useState(PAGE);
+  const sorted = useMemo(() => [...incidents].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn)), [incidents]);
+
+  return (
+    <>
+      <p className="mb-2 text-ink-soft">{countIncidents(incidents.length)} con los filtros elegidos, del más reciente al más antiguo.</p>
+      <ul>
+        {sorted.slice(0, shown).map((incident) => {
+          const { label, severity } = CRIME_TYPES[incident.crimeType];
+          return (
+            <li key={incident.id} className="border-t border-joint">
+              <button type="button" className="flex w-full items-start gap-3 py-3 text-left hover:bg-joint/50" onClick={() => onSelect(incident)}>
+                <IncidentTile type={incident.crimeType} size={34} />
+                <span>
+                  <span className="block font-semibold">{incident.title}</span>
+                  <span className="text-ink-soft">
+                    {[`${label}${severity === null ? "" : `, gravedad ${severity}`}`, dateText(incident), placeText(incident)].filter(Boolean).join(". ")}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {shown < sorted.length && (
+        <button type="button" className="mt-3 h-11 w-full rounded-control bg-shell font-semibold text-surface hover:bg-shell-deep" onClick={() => setShown(shown + PAGE)}>
+          Mostrar más hechos
+        </button>
+      )}
+    </>
+  );
+}
