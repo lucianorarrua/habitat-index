@@ -25,8 +25,9 @@ function publishedAt(html: string): string | undefined {
 
 const sectionInPage = (html: string) => /class=['"]categorie-post['"][^>]*>\s*<a[^>]*href=['"]\/seccion\/([^'"/?#]+)/i.exec(html)?.[1];
 
+/** The title may hold the other kind of quote: content='Un "abuelo" entró a robar'. */
 const titleOf = (html: string) => {
-  const title = /<meta[^>]*property=['"]og:title['"][^>]*content=['"]([^'"]*)['"]/i.exec(html)?.[1];
+  const title = /<meta[^>]*property=['"]og:title['"][^>]*content=(['"])(.*?)\1/i.exec(html)?.[2];
   return title ? decode(title) : undefined;
 };
 

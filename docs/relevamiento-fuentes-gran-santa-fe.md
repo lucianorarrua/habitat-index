@@ -62,9 +62,9 @@ Propuesta para el MVP (5–10 Fuentes con backfill): Aire, El Litoral, LT10, Uno
 - **Sitemap**: `/sitemap.xml` (no está en robots.txt) trae ≈90 URLs del día. No sirve para backfill.
 - **Paginación de sección**: `/seccion/policiales?pagina=N` (≈14 notas por página) funciona, pero **se corta cerca de la página 100–150, alrededor de abril de 2026**. Las páginas siguientes repiten la última. No alcanza para 24 meses.
 - **Backfill por ID**: las notas son `/noticia/{id}--{slug}` con ID secuencial, y el slug puede ser cualquier cosa (`/noticia/515320--x` devuelve la nota). El ID 451000 es del 26/11/2024 y el 515321 del 01/12/2026: son ≈64 000 IDs en 24 meses (≈88 por día, de todas las secciones). La página trae la fecha ("Martes 01 de Diciembre de 2026 - 19:27 hs") y la sección. Los IDs que no existen devuelven 200 con el título "Página no encontrada".
-- **Volumen**: ≈3–5 notas de policiales por día. Hay también una sección `judiciales`.
+- **Volumen**: ≈3–5 notas de policiales por día. Hay también una sección `judiciales`. **Las secciones cambiaron alrededor de abril de 2026**: antes, los policiales estaban en `sucesos` y las notas locales en `interes-general`.
 - **Bloqueos**: ninguno. No hace falta headless. Robots solo prohíbe `/admin/`.
-- **Adaptador**: rss con polling frecuente para lo diario y html-custom (enumerar IDs y filtrar por sección policiales/judiciales/locales) para el backfill. Si hiciera falta, el sitemap del día sirve de red de seguridad.
+- **Adaptador**: rss con polling frecuente para lo diario y html-custom (enumerar IDs y filtrar por sección policiales/judiciales/locales, más sucesos/interes-general para lo anterior a abril de 2026) para el backfill. Si hiciera falta, el sitemap del día sirve de red de seguridad.
 
 ### Uno Santa Fe — https://www.unosantafe.com.ar
 - **Tipo**: diario (mismo CMS que Aire y La Capital).

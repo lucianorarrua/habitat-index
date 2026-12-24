@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Lt10IdWalkFeed, lt10IdWalkReader } from "../../src/sources/index.ts";
+import { GRAN_SANTA_FE_SOURCES, type Lt10IdWalkFeed, lt10IdWalkReader } from "../../src/sources/index.ts";
 import { fakeHttp } from "../fake-http.ts";
 import { recorded } from "./fixtures.ts";
 
@@ -54,6 +54,15 @@ describe("LT10 ID walk reader contract (recorded responses)", () => {
 
     expect(discovered).toEqual([]);
     expect(scannedUntil).toBe("515320");
+  });
+
+  it("keeps, as configured, the crime notes from before LT10 renamed its sections in 2026", async () => {
+    const configured = GRAN_SANTA_FE_SOURCES.flatMap((source) => source.feeds).find((f) => f.kind === "lt10-id-walk")!;
+    http.serve(note(462064), recorded("lt10-note-462064.html"));
+
+    const { discovered } = await reader.read({ ...configured, startId: 462064, batchSize: 1 }, null);
+
+    expect(discovered).toMatchObject([{ url: note(462064), title: 'El ladrón menos pensado: un "abuelo" entró a robar armado a una dietética', publishedAt: expect.stringMatching(/^2025-04-/) }]);
   });
 
   it("walks at most `batchSize` IDs per scan", async () => {

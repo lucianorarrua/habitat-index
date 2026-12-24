@@ -73,7 +73,8 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
         startId: 451_000,
         batchSize: 300,
         maxMisses: 50,
-        sections: ["policiales", "judiciales", "locales"],
+        // Until about April 2026 the crime notes were in `sucesos` and the local ones in `interes-general`.
+        sections: ["policiales", "judiciales", "locales", "sucesos", "interes-general"],
       },
     ],
   },
