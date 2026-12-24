@@ -1,6 +1,6 @@
 import type { Point } from "@habitat/shared";
 import type { LocationPrecision } from "../domain/extraction.ts";
-import { CONFIRMED, hasUnknownDate, merge, placementOf } from "../domain/placement.ts";
+import { CONFIRMED, dismissed, hasUnknownDate, merge, placementOf } from "../domain/placement.ts";
 import type { PlacementRepository, ReviewRepository } from "../domain/ports.ts";
 
 /** What a reviewer decides about a pending Incident. */
@@ -53,16 +53,16 @@ export const resolveIncident =
     };
     switch (resolution.action) {
       case "confirm": {
-        if (!incident.location) {
-          throw new IncidentWithoutLocation(
-            `Incident ${id} has no location, so confirming it would leave it off the map and out of the pending list. ` +
-              "Place it with: resolve <id> locate <longitude> <latitude> [precision], or rule it out with: resolve <id> dismiss",
-          );
-        }
         if (hasUnknownDate(incident)) {
           throw new IncidentWithoutDate(
             `Incident ${id} has no known date, so confirming it would put it on the map on the day of its Publication. ` +
               "Merge it into the Incident it recalls with: resolve <id> merge <into-id>, or rule it out with: resolve <id> dismiss",
+          );
+        }
+        if (!incident.location) {
+          throw new IncidentWithoutLocation(
+            `Incident ${id} has no location, so confirming it would leave it off the map and out of the pending list. ` +
+              "Place it with: resolve <id> locate <longitude> <latitude> [precision], or rule it out with: resolve <id> dismiss",
           );
         }
         const partner = await pairedWith();
@@ -73,7 +73,7 @@ export const resolveIncident =
       }
       case "dismiss": {
         const partner = await pairedWith();
-        await repo.settle(id, { status: "dismissed", reviewReason: null, dismissalReason: "ruled_out" });
+        await repo.settle(id, dismissed(incident, "ruled_out"));
         if (partner) await repo.forgetPossibleDuplicate(partner.id);
         return;
       }

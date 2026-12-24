@@ -55,7 +55,7 @@ export function placementOf(incident: Standing, place: GeocodedPlace | null, urb
   const geocodedPrecision = place?.precision ?? null;
   if (incident.status === "dismissed") return { ...incident, location, geocodedPrecision, urbanArea };
   if (outside) {
-    return { location, geocodedPrecision, urbanArea, status: "dismissed", reviewReason: null, dismissalReason: "outside_urban_area" };
+    return { location, geocodedPrecision, urbanArea, ...dismissed(incident, "outside_urban_area") };
   }
   if (!resolved) {
     // A pending Incident keeps the doubt it already had; the location is one more thing to review.
@@ -94,6 +94,13 @@ export const CONFIRMED: Standing = { status: "confirmed", reviewReason: null, di
  */
 const doubtsDuplicate = (incident: Pick<DedupIncident, "reviewReason" | "possibleDuplicateOf">) =>
   incident.reviewReason === "possible_duplicate" || incident.possibleDuplicateOf !== null;
+
+/** The standing of `incident` once dismissed: it keeps nothing of its doubts but an unknown date. */
+export const dismissed = (incident: Pick<Standing, "reviewReason">, dismissalReason: DismissalReason): Standing => ({
+  status: "dismissed",
+  reviewReason: hasUnknownDate(incident) ? "unknown_date" : null,
+  dismissalReason,
+});
 
 /** Whether its date is only a placeholder, the day of the Publication that recalls it. */
 export const hasUnknownDate = (incident: Pick<DedupIncident, "reviewReason">) => incident.reviewReason === "unknown_date";
@@ -183,10 +190,16 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     if (confirms) {
       standing = place.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
     }
-    if (incoming.status === "dismissed") standing = { status: "dismissed", reviewReason: null, dismissalReason: "ruled_out" };
+    // The date it was waiting for comes with whatever doubt that report still has.
+    else if (hasUnknownDate(target) && datedByIncoming) standing = incoming;
+    // A report that gives no date still gives the place that a dated one was waiting for.
+    else if (hasUnknownDate(incoming) && target.reviewReason === "unresolved_location" && place.location) standing = CONFIRMED;
+    if (incoming.status === "dismissed") standing = dismissed(datedByIncoming ? incoming : target, "ruled_out");
   }
   return {
-    ...standing,
+    status: standing.status,
+    reviewReason: standing.reviewReason,
+    dismissalReason: standing.dismissalReason,
     occurredOn: date.occurredOn,
     occurredOnApproximate: date.occurredOnApproximate,
     locationText: place.locationText,

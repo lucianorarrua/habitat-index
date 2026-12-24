@@ -15,7 +15,10 @@ export type PublicationText = {
 /** A dismissed Incident stays stored but never reaches the map: see `DismissalReason`. */
 export type IncidentStatus = "confirmed" | "pending_review" | "dismissed";
 
-/** Why an Incident is pending review (Hecho pendiente de revisión). */
+/**
+ * Why an Incident is pending review (Hecho pendiente de revisión). `unknown_date` stays on one that is later
+ * dismissed: its stored date is still a placeholder, so nobody may confirm it as it is.
+ */
 export type ReviewReason = "other_type" | "unconfirmed_cause" | "possible_duplicate" | "unresolved_location" | "unknown_date";
 
 /**
@@ -101,7 +104,8 @@ function daysBefore(day: string, days: number): string {
 /**
  * The Incident's date: the absolute one the text gives, else the relative one resolved against the
  * Publication's day, else the Publication's day marked approximate. An Incident cannot happen after it
- * is reported, so a later date falls back to the Publication's day, approximate. `unknown` says that day is
+ * is reported, so a later date falls back to the Publication's day, approximate. One recalled as past
+ * trusts only an absolute date. `unknown` says that day is
  * only a placeholder: the text recalls the Incident as past and does not date it.
  */
 function resolveDate(draft: IncidentDraft, publishedOn: string): { occurredOn: string; approximate: boolean; unknown?: boolean } {
@@ -128,10 +132,11 @@ export function neutralTitle(title: string): string {
 /**
  * Applies taxonomy v1's rules to what an extractor reported for one Publication: the type is closed to
  * the taxonomy (anything else is `otro`), a bullet wound is `herido_arma_fuego` unless someone died, a drug sale
- * point is `venta_estupefacientes` unless someone was killed, domestic lesions, threats and abuse are dropped, `otro` or a
- * death with an unconfirmed cause stay pending review, and so does a past Incident with no date, before any other
- * doubt, since no other review would notice that its date is a placeholder; and one the text rules out is dismissed: kept only so that
- * deduplication can dismiss the pending Incident it follows up.
+ * point is `venta_estupefacientes` unless someone was killed, and domestic lesions, threats and abuse are dropped.
+ *
+ * A past Incident with no date stays pending review, before any other doubt, since no other review would notice
+ * that its date is a placeholder; so do `otro` and a death with an unconfirmed cause. One the text rules out is
+ * dismissed: kept only so that deduplication can dismiss the pending Incident it follows up.
  */
 export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string): ExtractedIncident[] {
   return drafts.flatMap((draft): ExtractedIncident[] => {
@@ -143,10 +148,10 @@ export function applyTaxonomyRules(drafts: IncidentDraft[], publishedOn: string)
     if (draft.domestic && DOMESTIC_EXCLUDED.has(crimeType)) return [];
 
     const { occurredOn, approximate, unknown } = resolveDate(draft, publishedOn);
-    const reviewReason: ReviewReason | null = draft.ruledOut
-      ? null
-      : unknown
-        ? "unknown_date"
+    const reviewReason: ReviewReason | null = unknown
+      ? "unknown_date"
+      : draft.ruledOut
+        ? null
         : crimeType === "otro"
           ? "other_type"
           : draft.unconfirmedCause

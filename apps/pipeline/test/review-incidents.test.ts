@@ -60,6 +60,22 @@ describe("review the pending Incidents by hand", () => {
     expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 3] });
   });
 
+  it.each(["dismissed by a reviewer", "outside the urban area"])("an Incident with no known date is not confirmed after being %s either", async (how) => {
+    const outside = how === "outside the urban area";
+    georef.knows("Lejos 100", PLACES.parana);
+    llm.script("recuerdan", {
+      incidents: [{ crimeType: "robo", title: "Pasado", locationText: outside ? "Lejos 100" : "Moreno 3600", daysBeforePublication: null, undatedPast: true }],
+    });
+    const [past] = await settle([await publish("a", "Recuerdan un robo.")]);
+
+    if (!outside) await pipeline.resolveIncident(past!.id, { action: "dismiss" });
+    expect(await standing()).toEqual({ Pasado: ["dismissed", "unknown_date", 1] });
+    const [longitude, latitude] = PLACES.downtownSantaFe;
+    await pipeline.resolveIncident(past!.id, { action: "locate", point: { longitude, latitude } });
+
+    await expect(pipeline.resolveIncident(past!.id, { action: "confirm" })).rejects.toThrow(IncidentWithoutDate);
+  });
+
   it("confirming one of two possible duplicates says they are distinct: both are confirmed", async () => {
     const [first] = await possibleDuplicates();
 

@@ -281,6 +281,24 @@ describe("an Incident whose date is unknown", () => {
     expect(incidents[0]!.publicationUrls).toHaveLength(2);
   });
 
+  it("keeps the doubt of the Publication that dates it", async () => {
+    llm.script("hallaron", { incidents: [{ crimeType: "robo", title: "Dudoso", unconfirmedCause: true, locationText: "Moreno 3600", daysBeforePublication: 1 }] });
+    llm.judgeSays("same");
+
+    const incidents = await settle([await publish("una", "Recuerdan un robo."), await publish("otra", "Hallaron algo.")]);
+
+    expect(incidents).toMatchObject([{ status: "pending_review", reviewReason: "unconfirmed_cause", occurredOn: "2026-11-30", occurredOnApproximate: false }]);
+  });
+
+  it("gives its place to a dated Incident that was pending only for that, and confirms it", async () => {
+    llm.script("sin lugar", { incidents: [{ crimeType: "robo", title: "Sin lugar", locationText: "un comercio", daysBeforePublication: 1 }] });
+    llm.judgeSays("same");
+
+    const incidents = await settle([await publish("una", "Un robo sin lugar."), await publish("otra", "Recuerdan un robo.")]);
+
+    expect(incidents).toMatchObject([{ status: "confirmed", reviewReason: null, occurredOn: "2026-11-30", locationText: "Moreno 3600" }]);
+  });
+
   it.each(["first", "last"])("never takes a confirmed Incident off the map over a doubt, when it comes %s", async (order) => {
     llm.judgeSays("unsure");
     const notes = ["Recuerdan un robo.", "Asaltaron a una mujer."];
