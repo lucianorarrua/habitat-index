@@ -12,23 +12,23 @@ export const Figure = ({ label, value, note }: { label: string; value: string; n
   </div>
 );
 
+/** Which way a weighted sum goes, contrary to the number of the Band, and the range of the urban area. */
+export function weightedSumNote(layer: SecurityLayerExport): string {
+  const range = weightedSumRange(layer);
+  return `Más alta es más hechos cerca, o más graves.${range ? ` En Gran Santa Fe va de ${sumRangeText(...range)}.` : ""}`;
+}
+
 type WeightedSumProps = { layer: SecurityLayerExport; value: string; children?: ReactNode };
 
-/**
- * A weighted sum (Suma ponderada), always with which way it goes, contrary to the number of the Band, and with the
- * range of the urban area. `children` go on in the same note.
- */
-export function WeightedSum({ layer, value, children }: WeightedSumProps) {
-  const range = weightedSumRange(layer);
-  return (
-    <Figure
-      label="Suma ponderada"
-      value={value}
-      note={
-        <>
-          Más alta es más hechos cerca, o más graves.{range && ` En Gran Santa Fe va de ${sumRangeText(...range)}.`} {children}
-        </>
-      }
-    />
-  );
-}
+/** A weighted sum (Suma ponderada), always with `weightedSumNote`. `children` go on in the same note. */
+export const WeightedSum = ({ layer, value, children }: WeightedSumProps) => (
+  <Figure
+    label="Suma ponderada"
+    value={value}
+    note={
+      <>
+        {weightedSumNote(layer)} {children}
+      </>
+    }
+  />
+);

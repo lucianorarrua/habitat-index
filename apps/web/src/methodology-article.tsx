@@ -22,6 +22,8 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
   const parameters = data?.parameters;
   const missing = missingText(layer);
   const cuts = parameters?.bandScale.kind === "cuts" ? parameters.bandScale.cuts : undefined;
+  // While the values are missing, the page explains the usual case.
+  const countsNeighbors = parameters?.neighborRingWeights.length !== 0;
   const census = data?.sources.find(({ id }) => id === CENSUS_SOURCE.id);
   const otherSources = data?.sources.filter((source) => source !== census) ?? [];
   const areaSource = area.status === "ready" ? area.data.source : undefined;
@@ -81,8 +83,8 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
       <Section title="La cuenta, paso a paso">
         <p>
           El mapa se divide en hexágonos iguales. Cada uno es una <strong>Celda</strong>: mide unos {values?.cellArea ?? missing}, más o menos{" "}
-          {values?.cellWidth ?? missing} de lado a lado. En cada hexágono se suma lo que aportan los Hechos que pasaron adentro y en los
-          hexágonos vecinos. Cada Hecho aporta:
+          {values?.cellWidth ?? missing} de lado a lado. En cada hexágono se suma lo que aportan los Hechos que pasaron adentro
+          {countsNeighbors && " y en los hexágonos vecinos"}. Cada Hecho aporta:
         </p>
         <p className="border-y border-joint py-3 text-center font-semibold">Gravedad × Peso por antigüedad × cercanía</p>
         <ul className="flex list-disc flex-col gap-2 pl-5">
@@ -91,11 +93,14 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
           </li>
           <li>
             <strong>Peso por antigüedad:</strong> lo reciente pesa más. Un Hecho de hoy pesa 1, y su peso baja a la mitad cada vez que pasa la vida
-            media ({values?.halfLife ?? missing}). Después del corte ({values?.cutoff ?? missing}) deja de contar.
+            media ({values?.halfLife ?? missing}). Después del corte ({values?.cutoff ?? missing}) deja de contar. Si la fecha es aproximada, se
+            cuenta desde esa fecha.
           </li>
           <li>
-            <strong>Cercanía:</strong> en el hexágono donde pasó, un Hecho pesa 1. En los de alrededor pesa menos ({values?.neighbors ?? missing}
-            ), porque lo que pasa a unas cuadras también importa, aunque caiga del otro lado de una línea.
+            <strong>Cercanía:</strong> en el hexágono donde pasó, un Hecho pesa 1.{" "}
+            {countsNeighbors
+              ? `En los de alrededor pesa menos (${values?.neighbors ?? missing}), porque lo que pasa a unas cuadras también importa, aunque caiga del otro lado de una línea.`
+              : "En los de alrededor no cuenta."}
           </li>
         </ul>
         <p>
@@ -115,7 +120,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
         <Table caption="Gravedad por Tipo de delito" head={["Tipo de delito", "Gravedad"]}>
           {SEVERITIES.map(({ severity, types }) => (
             <tr key={severity}>
-              <Cell>{types.map((type) => CRIME_TYPES[type].label).join(" · ")}</Cell>
+              <TableCell>{types.map((type) => CRIME_TYPES[type].label).join(" · ")}</TableCell>
               <td className="py-2 text-right align-top">
                 <span className={`inline-block w-9 py-0.5 text-center font-semibold ${SEVERITY_STYLE[severityBand(types[0]!)!]}`}>{severity}</span>
               </td>
@@ -164,8 +169,8 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
         <Unbanded title="Celda no residencial">
           Casi no hay viviendas, como en las islas, los bañados y el campo. El censo cuenta las viviendas por <strong>Radio censal</strong>, una
           división chica del territorio. Las de cada radio se reparten en forma pareja sobre su superficie, y si el hexágono queda por debajo del
-          mínimo de viviendas ({values?.minDwellings ?? missing}) no entra en la comparación. En el mapa va sin marca, y sus Hechos cuentan igual
-          para los hexágonos vecinos.
+          mínimo de viviendas ({values?.minDwellings ?? missing}) en la parte que está dentro de Gran Santa Fe, no entra en la comparación. En el
+          mapa va sin marca{countsNeighbors && ", y sus Hechos cuentan igual para los hexágonos vecinos"}.
         </Unbanded>
       </Section>
 
@@ -181,7 +186,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
           Un hexágono donde vive o circula mucha gente, como en el centro, puede juntar más Hechos que uno con pocas casas, aunque a cada persona
           le pase lo mismo.
         </Limit>
-        {parameters?.neighborRingWeights.length !== 0 && (
+        {countsNeighbors && (
           <Limit title="En el borde, la suma puede quedar algo baja.">
             Los hexágonos del borde de Gran Santa Fe tienen menos vecinos, y lo que pasa del otro lado del límite no se cuenta.
           </Limit>
@@ -311,34 +316,35 @@ const Table = ({ caption, head, foot, children }: { caption: string; head: strin
   </table>
 );
 
-const Cell = ({ children }: { children: ReactNode }) => <td className="py-2 pr-4 align-top">{children}</td>;
+const TableCell = ({ children }: { children: ReactNode }) => <td className="py-2 pr-4 align-top">{children}</td>;
 
 const Parameter = ({ name, value, children }: { name: string; value: string; children: ReactNode }) => (
   <tr>
-    <Cell>
+    <TableCell>
       <span className="font-semibold">{name}</span> <span className="block text-label text-ink-soft">{children}</span>
-    </Cell>
+    </TableCell>
     <td className="w-2/5 py-2 text-right align-top">{value}</td>
   </tr>
 );
 
 const Source = ({ name, licence, children }: { name: string; licence: ReactNode; children: ReactNode }) => (
   <tr>
-    <Cell>
+    <TableCell>
       <span className="font-semibold">{name}</span> <span className="block text-label text-ink-soft">{children}</span>
-    </Cell>
+    </TableCell>
     <td className="w-1/3 py-2 text-right align-top">{licence}</td>
   </tr>
 );
 
-/** Three made-up Incidents, weighted with the parameters in use. */
+/** Three made-up Incidents, weighted with the parameters in use. The one in a neighboring Cell is left out when neighbors do not count. */
 function Example({ parameters, missing }: { parameters: SecurityLayerExport["parameters"] | undefined; missing: string }) {
   const weights = parameters && exampleWeights(parameters);
-  const rows = [
+  const incidents = [
     { type: "robo_con_arma", when: "hoy", where: "en el hexágono", ageWeight: 1, ringWeight: 1 },
     { type: "hurto", when: weights?.old.ageText ?? "hace un tiempo", where: "en el hexágono", ageWeight: weights?.old.ageWeight, ringWeight: 1 },
     { type: "herido_arma_fuego", when: "hoy", where: "en un hexágono vecino", ageWeight: 1, ringWeight: weights?.neighbor.ringWeight },
   ] as const;
+  const rows = incidents.filter(({ ringWeight }) => ringWeight !== 0);
   const product = ({ type, ageWeight, ringWeight }: (typeof rows)[number]) =>
     ageWeight === undefined || ringWeight === undefined ? undefined : CRIME_TYPES[type].severity * ageWeight * ringWeight;
   const sum = rows.reduce<number | undefined>((total, row) => {
@@ -364,15 +370,15 @@ function Example({ parameters, missing }: { parameters: SecurityLayerExport["par
       >
         {rows.map((row) => (
           <tr key={row.type}>
-            <Cell>
+            <TableCell>
               {CRIME_TYPES[row.type].label}{" "}
               <span className="block text-label text-ink-soft">
                 {row.when}, {row.where}
               </span>
-            </Cell>
-            <Cell>
+            </TableCell>
+            <TableCell>
               {CRIME_TYPES[row.type].severity} × {text(row.ageWeight)} × {text(row.ringWeight)}
-            </Cell>
+            </TableCell>
             <td className="py-2 text-right align-top">{text(product(row))}</td>
           </tr>
         ))}

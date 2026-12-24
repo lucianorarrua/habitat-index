@@ -76,8 +76,20 @@ describe("the values of the methodology page", () => {
     const text = read(ready(layer({ neighborRingWeights: [] })));
 
     expect(text).toMatch(/Vecinos [^|]*\| 0 \|/);
-    expect(text).toMatch(/en un hexágono vecino \| 8 × 1 × 0 \| 0 \|/);
+    expect(text).toContain("los Hechos que pasaron adentro. Cada Hecho aporta:");
+    expect(text).toContain("un Hecho pesa 1. En los de alrededor no cuenta.");
+    expect(text).toContain("En el mapa va sin marca. |");
+    expect(text).not.toContain("en un hexágono vecino");
+    expect(text).toMatch(/Suma ponderada \| 7 \|/);
     expect(text).not.toContain("En el borde, la suma puede quedar algo baja");
+  });
+
+  it("say what the neighbors add when they count", () => {
+    const text = read(ready(layer()));
+
+    expect(text).toContain("los Hechos que pasaron adentro y en los hexágonos vecinos. Cada Hecho aporta:");
+    expect(text).toContain("un Hecho pesa 1. En los de alrededor pesa menos (0,5), porque");
+    expect(text).toContain("En el mapa va sin marca, y sus Hechos cuentan igual para los hexágonos vecinos.");
   });
 
   it("can be read from a Layer with no Cells", () => {
@@ -100,6 +112,8 @@ const TEXT = [
   "Los pendientes de revisión.",
   "Celda con datos insuficientes",
   "Celda no residencial",
+  "en la parte que está dentro de Gran Santa Fe",
+  "Si la fecha es aproximada, se cuenta desde esa fecha.",
   "INDEC, Censo 2022",
   "provisorios",
 ];

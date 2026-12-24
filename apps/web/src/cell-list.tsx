@@ -2,6 +2,7 @@ import type { SecurityCell, SecurityLayerExport } from "@habitat/shared";
 import { type ReactNode, useMemo } from "react";
 import { bandColor, bandPhrase } from "./bands.ts";
 import { listCells } from "./cells.ts";
+import { weightedSumNote } from "./figure.tsx";
 import { countCells, countIncidents, formatNumber, formatSum } from "./text.ts";
 
 type Props = {
@@ -26,9 +27,10 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
 
   return (
     <>
-      <p className="mb-6 text-ink-soft">
+      <p className="mb-6 text-ink-soft tabular-nums">
         Hexágonos de Gran Santa Fe, de los que tienen más hechos cerca, o más graves, a los que tienen menos. Cuentan todos los tipos de delito
-        de los últimos {layer.parameters.cutoffMonths} meses: los filtros no cambian esta lista.
+        de los últimos {layer.parameters.cutoffMonths} meses: los filtros no cambian esta lista. Los que tienen franja dicen su suma
+        ponderada. {weightedSumNote(layer)}
       </p>
       {incidentsStatus && <p className="mb-6">{incidentsStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.</p>}
       {bands.map(({ band, cells }) => (

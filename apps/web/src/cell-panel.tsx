@@ -27,6 +27,8 @@ type Props = {
   onClose: () => void;
 };
 
+const countsNeighbors = ({ neighborRingWeights }: SecurityIndexParameters): boolean => neighborRingWeights.length > 0;
+
 /** Why a Cell has its colour, or why it has none. */
 export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, returningTo, onSelect, onClose }: Props) {
   const titleId = useId();
@@ -82,10 +84,12 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
       ) : (
         <>
           <p>
-            Hay menos de {formatNumber(parameters.minDwellingsPerKm2)} viviendas por km², según el censo. Por eso este hexágono no entra en la
-            comparación, que es entre lugares donde vive gente.
+            Hay menos de {formatNumber(parameters.minDwellingsPerKm2)} viviendas por km² en la parte que está dentro de Gran Santa Fe, según el
+            censo. Por eso este hexágono no entra en la comparación, que es entre lugares donde vive gente.
           </p>
-          {cell.incidentCount > 0 && <p className="mt-3">Los hechos publicados acá o cerca cuentan igual para los hexágonos vecinos.</p>}
+          {countsNeighbors(parameters) && cell.incidentCount > 0 && (
+            <p className="mt-3">Los hechos publicados acá o cerca cuentan igual para los hexágonos vecinos.</p>
+          )}
         </>
       )}
       <p className="mt-5">
@@ -125,7 +129,7 @@ function Insufficient({ cell, parameters, children }: { cell: SecurityCell; para
         <>
           <h3 className="text-label font-semibold">Hechos cercanos</h3>
           <p className="mb-2 text-ink-soft tabular-nums">
-            {countIncidents(incidentCount)}, de este hexágono o de los que lo rodean.
+            {countIncidents(incidentCount)}, de este hexágono{countsNeighbors(parameters) && " o de los que lo rodean"}.
             {incidentCount > topIncidents.length && ` Estos son los ${topIncidents.length} que más pesan, por graves o por recientes.`}
           </p>
           {children}
