@@ -1,5 +1,5 @@
 import { type CrimeType, isPrecise, type Point, precisionRank } from "@habitat/shared";
-import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason } from "./extraction.ts";
+import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "./extraction.ts";
 
 /**
  * Deduplication thresholds, calibrated on the golden set's duplicate groups (see
@@ -74,6 +74,7 @@ export type DedupIncident = Standing & {
   locationText: string | null;
   neighborhood: string | null;
   localityHint: string | null;
+  vehicle: Vehicle | null;
   title: string | null;
   location: Point | null;
   geocodedPrecision: LocationPrecision | null;
@@ -148,6 +149,8 @@ export type Merged = Standing & {
   occurredOnApproximate: boolean;
   locationText: string | null;
   neighborhood: string | null;
+  localityHint: string | null;
+  vehicle: Vehicle | null;
   location: Point | null;
   geocodedPrecision: LocationPrecision | null;
   urbanArea: string | null;
@@ -155,11 +158,12 @@ export type Merged = Standing & {
 };
 
 /**
- * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place
- * and an exact date over an approximate one, and a pending Incident is recalculated from the new report,
- * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for
- * that alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a
- * reviewer does.
+ * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place,
+ * with the other's locality when its own report names none, and an exact date over an approximate one. A
+ * vehicle theft also takes the vehicle that either tells; any other type has none. A pending Incident is
+ * recalculated from the new report, which confirms or dismisses it. A confirmation leaves it pending
+ * while it still has no place, now for that alone; a dismissal needs no place. A doubt about duplicates
+ * is not settled by a report: only a reviewer does.
  */
 export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
@@ -180,6 +184,8 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     occurredOnApproximate: date.occurredOnApproximate,
     locationText: place.locationText,
     neighborhood: place.neighborhood,
+    localityHint: place.localityHint ?? target.localityHint ?? incoming.localityHint,
+    vehicle: target.crimeType === "robo_vehiculo" ? (target.vehicle ?? incoming.vehicle) : null,
     location: place.location,
     geocodedPrecision: place.geocodedPrecision,
     urbanArea: place.urbanArea,

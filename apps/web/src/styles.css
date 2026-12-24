@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+/* Tokens of DESIGN.md. The three severity colours are data: never use them for controls, notices or ornament. */
+@theme {
+  --font-sans: "Asap Variable", system-ui, sans-serif;
+  --breakpoint-*: initial;
+  --breakpoint-desktop: 64rem;
+
+  --color-shell: #1f463d;
+  --color-shell-deep: #16352e;
+  --color-shell-muted: #bdd0c7;
+  --color-ground: #e3e6e2;
+  --color-surface: #f8f9f7;
+  --color-joint: #d8ddd8;
+  --color-ink: #1d2623;
+  --color-ink-soft: #5b6863;
+
+  --color-severity-low: #eccb7c;
+  --color-severity-low-figure: #5a3c08;
+  --color-severity-mid: #a9501c;
+  --color-severity-high: #5e1712;
+  --color-figure-light: #fbf3e6;
+
+  --text-credit: 0.75rem;
+  --text-credit--line-height: 1.4;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.4;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.45;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.22;
+  --text-brand: 1.5rem;
+  --text-brand--line-height: 1.2;
+
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --shadow-float: 0 6px 24px rgb(29 38 35 / 0.15);
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Where the detail is a card beside the map: a desktop, or a phone lying down, too low for a sheet from the bottom. */
+@custom-variant beside {
+  @media (min-width: 64rem), (min-width: 40rem) and (max-height: 30rem) {
+    @slot;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply overflow-hidden bg-ground font-sans text-body text-ink;
+  }
+
+  ::selection {
+    @apply bg-shell text-surface;
+  }
+
+  button,
+  label,
+  summary {
+    cursor: pointer;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  .on-dark :focus-visible,
+  .on-dark:focus-visible {
+    outline-color: var(--color-surface);
+  }
+
+  dialog {
+    @apply m-0 max-h-none max-w-none text-ink;
+  }
+
+  dialog::backdrop {
+    background: rgb(29 38 35 / 0.45);
+  }
+
+  /* Drawn by hand: the native box looks the same empty and half chosen on the shell's green. */
+  input[type="checkbox"] {
+    appearance: none;
+    border: 2px solid var(--color-shell-muted);
+    border-radius: 3px;
+    background: center / 100% no-repeat;
+    cursor: pointer;
+  }
+
+  input[type="checkbox"]:is(:checked, :indeterminate) {
+    border-color: var(--color-surface);
+    background-color: var(--color-surface);
+  }
+
+  input[type="checkbox"]:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.5L5.5 10.5L11.5 3.5' fill='none' stroke='%231f463d' stroke-width='2.2'/%3E%3C/svg%3E");
+  }
+
+  input[type="checkbox"]:indeterminate {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7H11.5' stroke='%231f463d' stroke-width='2.4'/%3E%3C/svg%3E");
+  }
+
+  @media (forced-colors: active) {
+    input[type="checkbox"] {
+      appearance: auto;
+    }
+  }
+}
+
+@utility scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent;
+}
+
+/* MapLibre's own controls, in the app's palette. */
+.maplibregl-map {
+  font: inherit;
+}
+
+/* Over every mark, the chosen one included (20): a mark must not take the clicks of the zoom buttons. */
+.maplibregl-map .maplibregl-ctrl-top-left {
+  z-index: 21;
+}
+
+.maplibregl-ctrl-group:not(:empty) {
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+}
+
+.maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+
+/* MapLibre removes the outline and draws a blue glow of its own. */
+.maplibregl-ctrl-group:not(:empty) button:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+.maplibregl-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+/* A tile grows from where it stands when it is chosen, and the detail comes in from its edge. */
+.mark-figure {
+  transition: scale 120ms var(--ease-settle);
+}
+
+@media (hover: hover) {
+  .mark:hover .mark-figure {
+    scale: 1.12;
+  }
+}
+
+@keyframes detail-in {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+@keyframes chosen-in {
+  from {
+    scale: 0.6;
+  }
+}
+
+.mark-chosen .mark-figure {
+  animation: chosen-in 120ms var(--ease-settle);
+}
+
+.detail-in {
+  animation: detail-in 180ms var(--ease-settle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark-figure,
+  .mark-chosen .mark-figure,
+  .detail-in {
+    animation: none;
+    transition: none;
+  }
+}

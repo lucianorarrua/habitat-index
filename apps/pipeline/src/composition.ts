@@ -76,7 +76,7 @@ export type PipelineOptions = {
   llm: LlmStages;
   /** The geocoders, tried in order until one resolves a place: Georef first, then the fallback. */
   geocoders: Geocoder[];
-  /** Monthly model budget and clock, overridable for tests. */
+  /** Monthly model budget, and the clock that every budget and the export read, overridable for tests. */
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
   history?: HistoryWindow;
@@ -136,7 +136,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
-    exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory)),
+    exportIncidents: exportIncidents(incidents, fileExportTarget(exportDirectory), assessment?.now),
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),
     feeds,

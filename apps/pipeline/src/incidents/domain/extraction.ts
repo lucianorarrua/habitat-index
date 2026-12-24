@@ -1,7 +1,7 @@
-import { CRIME_TYPE_CODES, type CrimeType, LOCATION_PRECISIONS, type LocationPrecision } from "@habitat/shared";
+import { CRIME_TYPE_CODES, type CrimeType, LOCATION_PRECISIONS, type LocationPrecision, type Vehicle, VEHICLES } from "@habitat/shared";
 
-export type { LocationPrecision, Provenance } from "@habitat/shared";
-export { LOCATION_PRECISIONS } from "@habitat/shared";
+export type { LocationPrecision, Provenance, Vehicle } from "@habitat/shared";
+export { LOCATION_PRECISIONS, VEHICLES } from "@habitat/shared";
 
 /** A stored Publication as the LLM stages read it: plain text, already stripped of its HTML. */
 export type PublicationText = {
@@ -11,9 +11,6 @@ export type PublicationText = {
   /** Day the Publication came out, in Santa Fe's time (YYYY-MM-DD): relative dates resolve against it. */
   publishedOn: string;
 };
-
-export const VEHICLES = ["car", "motorcycle"] as const;
-export type Vehicle = (typeof VEHICLES)[number];
 
 /** A dismissed Incident stays stored but never reaches the map: see `DismissalReason`. */
 export type IncidentStatus = "confirmed" | "pending_review" | "dismissed";

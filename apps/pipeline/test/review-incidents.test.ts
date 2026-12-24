@@ -112,6 +112,19 @@ describe("review the pending Incidents by hand", () => {
     expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 2] });
   });
 
+  it("merging a vehicle theft into another type of crime stores no vehicle, and keeps the locality only the theft named", async () => {
+    llm.script("moto", {
+      incidents: [{ crimeType: "robo_vehiculo", title: "Moto", locationText: "Moreno 3600", localityHint: "Santa Fe", vehicle: "motorcycle" }],
+    });
+    llm.script("asalto", { incidents: [{ crimeType: "robo_con_arma", title: "Asalto", locationText: "Moreno 3600", localityHint: null }] });
+    const extracted = await settle([await publish("moto", "Robaron una moto."), await publish("asalto", "Un asalto.")]);
+    const idOf = (title: string) => extracted.find((i) => i.title === title)!.id;
+
+    await pipeline.resolveIncident(idOf("Moto"), { action: "merge", into: idOf("Asalto") });
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ title: "Asalto", crimeType: "robo_con_arma", localityHint: "Santa Fe", vehicle: null }]);
+  });
+
   it("dismissing one keeps it out of the map, its Publication stored", async () => {
     llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio", title: "Estafa", locationText: "Moreno 3600" }] });
     const [pending] = await settle([await publish("estafa", "Una estafa.")]);

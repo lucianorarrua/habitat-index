@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CrimeType, exportedPublicationSchema, incidentExportSchema } from "@habitat/shared";
+import { type CrimeType, EXPORT_WINDOW_MONTHS, exportedIncidentSchema, exportedPublicationSchema, incidentExportSchema, isWithinMonths } from "@habitat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type ExportableIncident,
@@ -17,10 +17,13 @@ import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
 import { AIRE, scenario } from "./scenario.ts";
 
+/** When every export of these tests runs, so that the window it covers does not move with the clock. */
+const NOW = new Date("2026-12-24T15:00:00.000Z");
+
 let target: string;
 const llm = fakeLlm();
 const georef = fakeGeocoder();
-const pipeline = usePipeline({ exportDirectory: () => target, llm: llm.stages, geocoders: [georef.geocoder] });
+const pipeline = usePipeline({ exportDirectory: () => target, llm: llm.stages, geocoders: [georef.geocoder], now: () => NOW });
 const { publish, settle } = scenario(pipeline);
 
 beforeEach(async () => {
@@ -71,6 +74,8 @@ describe("export an urban area's Incidents", () => {
         title: "Asalto a un kiosco",
         locationText: "Bv. Gálvez y Rivadavia",
         neighborhood: "Candioti",
+        locality: "Santa Fe",
+        vehicle: null,
         geocodedPrecision: "intersection",
         coordinates: [...PLACES.downtownSantaFe],
         publications: [
@@ -94,6 +99,63 @@ describe("export an urban area's Incidents", () => {
     expect((await readExport("gran-santa-fe")).incidents).toEqual([]);
   });
 
+  it("says the locality and the stolen vehicle as the Publications tell them, and null when none does", async () => {
+    const moto = { crimeType: "robo_vehiculo", locationText: "Sarmiento 1200", localityHint: "Santo Tomé", vehicle: "motorcycle" };
+    const unknown = { crimeType: "robo_vehiculo", locationText: "Moreno 3600", localityHint: null, vehicle: null };
+    llm.script("moto", { incidents: [moto] });
+    llm.script("vehiculo", { incidents: [unknown] });
+    georef.knows("Sarmiento 1200", PLACES.santoTome);
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await settle([await publish("moto", "Robaron una moto."), await publish("vehiculo", "Robaron un vehiculo.")]);
+
+    await pipeline.exportIncidents("gran-santa-fe");
+
+    const { incidents } = await readExport("gran-santa-fe");
+    expect(Object.fromEntries(incidents.map((i) => [i.locationText, [i.locality, i.vehicle]]))).toEqual({
+      "Sarmiento 1200": ["Santo Tomé", "motorcycle"],
+      "Moreno 3600": [null, null],
+    });
+  });
+
+  it("two reports merged into one say the locality of the place that was kept, and the vehicle that only one tells", async () => {
+    llm.script("primera", {
+      incidents: [{ crimeType: "robo_vehiculo", locationText: "barrio Centro", localityHint: null, locationPrecision: "neighborhood", vehicle: null }],
+    });
+    llm.script("segunda", { incidents: [{ crimeType: "robo_vehiculo", locationText: "Sarmiento 1200", localityHint: "Santo Tomé", vehicle: "motorcycle" }] });
+    georef.knows("barrio Centro", PLACES.santoTome, "neighborhood");
+    georef.knows("Sarmiento 1200", PLACES.santoTome);
+    llm.judgeSays("same");
+    await settle([await publish("primera", "Primera nota.")]);
+    await settle([await publish("segunda", "Segunda nota.")]);
+
+    await pipeline.exportIncidents("gran-santa-fe");
+
+    expect((await readExport("gran-santa-fe")).incidents).toMatchObject([
+      { locationText: "Sarmiento 1200", locality: "Santo Tomé", vehicle: "motorcycle", publications: [{}, {}] },
+    ]);
+  });
+
+  it.each(["locality", "vehicle"])("rejects an Incident with no %s field: an unknown one is null, never left out", (field) => {
+    const incident = {
+      id: "1",
+      crimeType: "robo_vehiculo",
+      occurredOn: "2026-12-01",
+      occurredOnApproximate: false,
+      title: "Robo",
+      locationText: null,
+      neighborhood: null,
+      locality: null,
+      vehicle: null,
+      geocodedPrecision: "address",
+      coordinates: [-60.7, -31.633],
+      publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2026-12-01" }],
+    };
+    const without = Object.fromEntries(Object.entries(incident).filter(([key]) => key !== field));
+
+    expect(exportedIncidentSchema.safeParse(incident).success).toBe(true);
+    expect(exportedIncidentSchema.safeParse(without).success).toBe(false);
+  });
+
   it("an Incident the extractor gave no title is titled with its crime type, rather than failing the whole export", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "", locationText: "Moreno 3600" }] });
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
@@ -102,6 +164,53 @@ describe("export an urban area's Incidents", () => {
     await pipeline.exportIncidents("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents).toMatchObject([{ title: "Robo sin arma" }]);
+  });
+
+  it("leaves out an Incident older than the window, saying how many, and keeps it stored", async () => {
+    llm.script("viejo", { incidents: [{ crimeType: "robo", title: "Viejo", locationText: "Moreno 3600" }] });
+    llm.script("nuevo", { incidents: [{ crimeType: "robo", title: "Nuevo", locationText: "Moreno 3600" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await settle([await publish("viejo", "Un robo viejo.", "2024-11-01"), await publish("nuevo", "Un robo nuevo.")]);
+
+    const { olderThanWindow } = await pipeline.exportIncidents("gran-santa-fe");
+
+    expect(olderThanWindow).toBe(1);
+    expect((await readExport("gran-santa-fe")).incidents.map((i) => i.title)).toEqual(["Nuevo"]);
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ title: "Viejo", status: "confirmed" }, { title: "Nuevo" }]);
+  });
+
+  it.each([
+    ["the same day 24 months before is in", "2026-12-24T15:00:00.000Z", "2024-12-23", "2024-12-24"],
+    ["the day is Santa Fe's, not UTC's", "2026-12-24T02:59:59.000Z", "2024-12-22", "2024-12-23"],
+    ["a day the month lacks becomes its last one", "2028-02-29T15:00:00.000Z", "2026-02-27", "2026-02-28"],
+    ["a leap day right before it is out", "2026-03-01T15:00:00.000Z", "2024-02-29", "2024-03-01"],
+  ])("covers 24 months back from the export: %s", async (_rule, generatedAt, lastOut, firstIn) => {
+    const on = (occurredOn: string, occurredOnApproximate: boolean): ExportableIncident => ({
+      id: `${occurredOn} ${occurredOnApproximate ? "approximate" : "exact"}`,
+      crimeType: "robo",
+      occurredOn,
+      occurredOnApproximate,
+      title: "Robo",
+      locationText: null,
+      neighborhood: null,
+      locality: null,
+      vehicle: null,
+      geocodedPrecision: "address",
+      coordinates: { longitude: -60.7, latitude: -31.633 },
+      publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: occurredOn }],
+    });
+    const repo: IncidentRepository = {
+      extracted: () => Promise.resolve([]),
+      exportable: () => Promise.resolve([on(lastOut, false), on(lastOut, true), on(firstIn, false), on(firstIn, true)]),
+    };
+
+    const { incidents, olderThanWindow } = await exportIncidents(repo, fileExportTarget(() => target), () => new Date(generatedAt))("gran-santa-fe");
+
+    // An approximate date counts as the day it is stored with.
+    expect(incidents.map((i) => i.id)).toEqual([`${firstIn} exact`, `${firstIn} approximate`]);
+    expect(olderThanWindow).toBe(2);
+    // The web's longest period is the same rule, so it hides none of them.
+    expect(incidents.every((i) => isWithinMonths(i.occurredOn, generatedAt, EXPORT_WINDOW_MONTHS))).toBe(true);
   });
 
   it("fails and writes nothing when the urban area is not loaded", async () => {
@@ -120,6 +229,8 @@ describe("export an urban area's Incidents", () => {
       title: "Robo",
       locationText: null,
       neighborhood: null,
+      locality: null,
+      vehicle: null,
       geocodedPrecision: "address",
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2025-09-23" }],
@@ -128,7 +239,7 @@ describe("export an urban area's Incidents", () => {
       extracted: () => Promise.resolve([]),
       exportable: () => Promise.resolve([invalid]),
     };
-    const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target));
+    const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target), () => NOW);
 
     await expect(exportWithInvalidData("gran-santa-fe")).rejects.toThrow(InvalidExport);
     expect(await readdir(target)).toEqual([]);
@@ -143,6 +254,8 @@ describe("export an urban area's Incidents", () => {
       title: "Robo",
       locationText: null,
       neighborhood: null,
+      locality: null,
+      vehicle: null,
       geocodedPrecision: "address",
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: urls.map((url) => ({ url, source: "Aire", publishedOn: "2026-12-01" })),
@@ -155,7 +268,7 @@ describe("export an urban area's Incidents", () => {
     };
     const warnings: string[] = [];
 
-    await exportIncidents(repo, fileExportTarget(() => target), undefined, (message) => warnings.push(message))("gran-santa-fe");
+    await exportIncidents(repo, fileExportTarget(() => target), () => NOW, (message) => warnings.push(message))("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents.map((i) => [i.id, i.publications.map((p) => p.url)])).toEqual([
       ["mixed", ["https://www.airedesantafe.com.ar/a"]],

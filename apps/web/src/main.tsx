@@ -1,10 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/asap";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { IncidentMap } from "./incident-map.tsx";
+import "./styles.css";
+import { App } from "./app.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <IncidentMap urbanArea="gran-santa-fe" />
+    <App urbanArea="gran-santa-fe" />
   </StrictMode>,
 );
