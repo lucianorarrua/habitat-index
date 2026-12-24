@@ -13,6 +13,7 @@ import {
 import { cellAt, type LayerGrid } from "../domain/grid.ts";
 import type { LayerAreaRepository, LayerExportTarget } from "../domain/ports.ts";
 import { type ComputedCell, computeSecurityIndex, type WeightedIncident } from "../domain/security-index.ts";
+import { zonesOf } from "../domain/zones.ts";
 import { loadLayerGrid } from "./layer-grid.ts";
 
 /** The urban area configures its security index with values it cannot be computed with. */
@@ -89,6 +90,7 @@ export const exportSecurityLayer =
       parameters,
       sources: [census],
       cells: cells.map(({ contributions, ...cell }) => ({ ...cell, incidentCount: contributions.length, topIncidents: contributions.slice(0, TOP_INCIDENTS) })),
+      zones: zonesOf(cells),
     } satisfies SecurityLayerExport);
     if (!result.success) throw new InvalidLayerExport(`The security Layer of ${urbanArea} does not match the schema: ${result.error.message}`);
     await target.writeSecurityLayer(urbanArea, result.data);

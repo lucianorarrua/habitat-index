@@ -15,8 +15,9 @@ _Avoid_: Hexágono, cuadrante, zona
 _Code_: Cell
 
 **Zona**:
-Grupo de **Celdas** contiguas que caen en la misma franja de un **Índice**; se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
+Grupo de **Celdas** contiguas, que comparten un lado, y que caen en la misma **Franja** de un **Índice**; una Celda sola también es una zona, y las Celdas sin Franja no pertenecen a ninguna. Se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
 _Avoid_: Barrio, cluster, región
+_Code_: Zone
 
 **Barrio**:
 División territorial oficial o popular del **Núcleo urbano**; es referencia visual y nivel posible de **Precisión de ubicación**, nunca unidad de cálculo.

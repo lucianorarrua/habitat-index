@@ -85,6 +85,30 @@ export const securityCellSchema = z.discriminatedUnion("status", [
 export type SecurityCell = z.infer<typeof securityCellSchema>;
 export type CellStatus = SecurityCell["status"];
 
+/** A closed [longitude, latitude] ring, whose last point repeats the first, as in GeoJSON. */
+const ringSchema = z
+  .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
+  .min(4)
+  .refine((ring) => ring[0]?.[0] === ring.at(-1)?.[0] && ring[0]?.[1] === ring.at(-1)?.[1], "an outline has to be closed");
+
+/** Neighboring Cells of one Band (Zona), all those that can be reached from one another through shared sides. */
+export const securityZoneSchema = z.object({
+  band: z.int().positive(),
+  /** The H3 indexes of its Cells. */
+  cells: z.array(cellFields.h3).min(1),
+  /** The rings of a GeoJSON Polygon: its outer edge first, and then one for each hole. */
+  outline: z.array(ringSchema).min(1),
+});
+
+export type SecurityZone = z.infer<typeof securityZoneSchema>;
+
+/** Whether every Cell with a Band is in exactly one Zone, of that same Band, and no other Cell is in any. */
+function zonesCover(cells: SecurityCell[], zones: SecurityZone[]): boolean {
+  const pending = new Map(cells.flatMap(({ h3, band }) => (band === null ? [] : [[h3, band] as const])));
+  // Each Cell leaves on being found, so that a second Zone does not find it.
+  return zones.every((zone) => zone.cells.every((h3) => pending.get(h3) === zone.band && pending.delete(h3))) && pending.size === 0;
+}
+
 export const securityLayerExportSchema = z
   .object({
     version: z.literal(SECURITY_LAYER_SCHEMA_VERSION),
@@ -95,7 +119,9 @@ export const securityLayerExportSchema = z
     /** Sources to credit on the map, besides those of the Incidents and the polygon. */
     sources: z.array(layerSourceSchema),
     cells: z.array(securityCellSchema),
+    zones: z.array(securityZoneSchema),
   })
-  .refine(({ parameters, cells }) => cells.every(({ band }) => band === null || band <= bandCount(parameters.bandScale)), "a Cell's Band is not on the scale");
+  .refine(({ parameters, cells }) => cells.every(({ band }) => band === null || band <= bandCount(parameters.bandScale)), "a Cell's Band is not on the scale")
+  .refine(({ cells, zones }) => zonesCover(cells, zones), "every Cell with a Band has to be in exactly one Zone, of its same Band, and no other Cell in any");
 
 export type SecurityLayerExport = z.infer<typeof securityLayerExportSchema>;

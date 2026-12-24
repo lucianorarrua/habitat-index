@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, sql } from "@habitat/db";
 import { type CrimeType, incidentExportSchema, type SecurityIndexParameters, securityLayerExportSchema } from "@habitat/shared";
-import { cellToLatLng, getResolution, gridDisk, gridRing, latLngToCell } from "h3-js";
+import { cellToBoundary, cellToLatLng, getResolution, gridDistance, gridDisk, gridRing, latLngToCell } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { LocationPrecision } from "../src/incidents/index.ts";
 import { CensusNotLoaded, InvalidSecurityIndexParameters } from "../src/layers/index.ts";
@@ -332,6 +332,101 @@ describe("export the security Layer", () => {
       parameters.bandScale = { kind: "cuts", cuts: [2, 6] };
 
       expect(await bandsWith(["homicidio", "danos", "robo", "hurto", "robo_con_arma"])).toEqual([[10, 1], [1, 3], [4, 2], [2, 2], [6, 1]]);
+    });
+  });
+
+  describe("Zones", () => {
+    /** Exports with two Bands: 1, the least safe, in the Cells of `worst`; 2 in those of `best`. Any other has no data. */
+    async function zonesWith({ worst = [], best = [] }: { worst?: string[]; best?: string[] }) {
+      parameters.neighborRingWeights = [];
+      parameters.minWeightedData = 1;
+      parameters.bandScale = { kind: "cuts", cuts: [3] };
+      await given([...worst.map((at) => ({ at, type: "homicidio" as const })), ...best.map((at) => ({ at, type: "danos" as const }))]);
+      const { layer } = await exportLayer();
+      return { zones: layer.zones, groups: layer.zones.map(({ band, cells }) => ({ band, cells: [...cells].sort() })) };
+    }
+    const RING = gridRing(DOWNTOWN, 1);
+    /** Two Cells away from each other, with none in common around them. */
+    const APART = [gridRing(DOWNTOWN, 3)[0]!, gridRing(DOWNTOWN, 3)[9]!] as const;
+    const pairAt = (cell: string) => [cell, gridRing(cell, 1)[0]!].sort();
+
+    it("are the groups of Cells of a Band that share a side: two that do not touch are two Zones", async () => {
+      const [one, other] = [pairAt(APART[0]), pairAt(APART[1])];
+
+      const { groups } = await zonesWith({ worst: [...one, ...other] });
+
+      expect(groups).toHaveLength(2);
+      expect(groups).toEqual(expect.arrayContaining([{ band: 1, cells: one }, { band: 1, cells: other }]));
+    });
+
+    it("neighbors of different Bands are in different Zones", async () => {
+      const { groups } = await zonesWith({ worst: [DOWNTOWN], best: [NEIGHBOR] });
+
+      expect(groups).toHaveLength(2);
+      expect(groups).toEqual(expect.arrayContaining([{ band: 1, cells: [DOWNTOWN] }, { band: 2, cells: [NEIGHBOR] }]));
+    });
+
+    it("a Cell alone is a Zone, whose outline is its own hexagon", async () => {
+      const { zones } = await zonesWith({ worst: [DOWNTOWN] });
+
+      expect(zones).toHaveLength(1);
+      const [ring, ...holes] = zones[0]!.outline;
+      expect(holes).toEqual([]);
+      expect(ring).toHaveLength(7);
+      expect(ring![0]).toEqual(ring![6]);
+      const corners = (points: number[][]) => points.map(([longitude, latitude]) => `${longitude!.toFixed(6)},${latitude!.toFixed(6)}`).sort();
+      expect(corners(ring!.slice(1))).toEqual(corners(cellToBoundary(DOWNTOWN, true).slice(1)));
+    });
+
+    it("a Zone around another Band has a hole, and the Zone that fills it is its own", async () => {
+      const { zones, groups } = await zonesWith({ worst: RING, best: [DOWNTOWN] });
+
+      expect(groups).toHaveLength(2);
+      expect(groups).toEqual(expect.arrayContaining([{ band: 1, cells: [...RING].sort() }, { band: 2, cells: [DOWNTOWN] }]));
+      // Six hexagons in a ring have 18 sides outside and 6 inside, and each ring repeats its first point.
+      expect(zones.find((zone) => zone.band === 1)!.outline.map((ring) => ring.length)).toEqual([19, 7]);
+      expect(zones.find((zone) => zone.band === 2)!.outline.map((ring) => ring.length)).toEqual([7]);
+    });
+
+    it("a Zone may go around Cells with no Band, which are in no Zone", async () => {
+      const { zones, groups } = await zonesWith({ worst: RING });
+
+      expect(groups).toEqual([{ band: 1, cells: [...RING].sort() }]);
+      expect(zones[0]!.outline).toHaveLength(2);
+    });
+
+    it.each(["insufficient_data", "non_residential"] as const)("Cells with no Band (%s) set apart the ones at each side", async (status) => {
+      // Two neighbors of DOWNTOWN that do not touch, with it in the middle.
+      const left = RING[0]!;
+      const right = RING.find((h3) => gridDistance(left, h3) === 2)!;
+      const isLivedIn = status === "insufficient_data";
+      if (!isLivedIn) await pipeline.loadCensus("gran-santa-fe", livedInOnly(left, right));
+
+      const { groups } = await zonesWith({ worst: isLivedIn ? [left, right] : [left, DOWNTOWN, right] });
+
+      expect((await exportLayer()).cell(DOWNTOWN).status).toBe(status);
+      expect(groups).toHaveLength(2);
+      expect(groups).toEqual(expect.arrayContaining([{ band: 1, cells: [left] }, { band: 1, cells: [right] }]));
+    });
+
+    it("every Cell with a Band is in exactly one Zone, and no other Cell is in any", async () => {
+      await given([
+        ...times(3, { at: DOWNTOWN, type: "homicidio" as const }),
+        ...times(2, { at: gridRing(DOWNTOWN, 2)[0]!, type: "robo" as const }),
+        ...times(4, { at: gridRing(DOWNTOWN, 4)[0]!, type: "hurto" as const }),
+      ]);
+      parameters.minWeightedData = 1;
+
+      const { layer, cell } = await exportLayer();
+
+      const inZones = layer.zones.flatMap((zone) => zone.cells);
+      expect(inZones.length).toBeGreaterThan(14);
+      expect([...inZones].sort()).toEqual(layer.cells.filter((c) => c.status === "banded").map((c) => c.h3).sort());
+      for (const zone of layer.zones) expect(new Set(zone.cells.map((h3) => cell(h3).band))).toEqual(new Set([zone.band]));
+    });
+
+    it("with no Band anywhere there are none", async () => {
+      expect((await exportLayer()).layer.zones).toEqual([]);
     });
   });
 
