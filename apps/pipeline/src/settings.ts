@@ -10,3 +10,37 @@ export function backfillBudgetFrom(setting: string | undefined): number {
   }
   return usd;
 }
+
+/** What the operator asked of `backfill`: a run, over all the history or part of it, or one of its other actions. */
+export type BackfillRequest =
+  | { action: "run"; since?: string; limit?: number }
+  | { action: "summary" }
+  | { action: "batch"; batchId: string | null };
+
+const BACKFILL_USAGE = "Usage: backfill [<from YYYY-MM-DD>] [max <Publications>] | summary | batch <id | none>";
+
+/** Midnight of the day in Santa Fe, which is always at UTC-3, or `undefined` when there is no such day. */
+function startOfDay(day: string): string | undefined {
+  const utc = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(utc.getTime()) || utc.toISOString().slice(0, 10) !== day) return undefined;
+  return new Date(`${day}T00:00:00-03:00`).toISOString();
+}
+
+/** Reads the arguments of `backfill`, whose history ends at `until`. Anything unclear is refused, since a run spends. */
+export function backfillRequestFrom(args: string[], until: string): BackfillRequest {
+  const [first, second] = args;
+  if (first === "summary" && args.length === 1) return { action: "summary" };
+  if (first === "batch" && second && args.length === 2) return { action: "batch", batchId: second === "none" ? null : second };
+
+  const rest = [...args];
+  const request: BackfillRequest = { action: "run" };
+  if (rest[0] && /^\d{4}-\d{2}-\d{2}$/.test(rest[0])) {
+    const since = startOfDay(rest.shift()!);
+    if (!since) throw new UsageError(`There is no day ${first}. ${BACKFILL_USAGE}`);
+    if (Date.parse(since) >= Date.parse(until)) throw new UsageError(`From ${first} on, Publications are current: process them with assess.`);
+    request.since = since;
+  }
+  if (rest[0] === "max" && /^[1-9]\d*$/.test(rest[1] ?? "")) request.limit = Number(rest.splice(0, 2)[1]);
+  if (rest.length > 0) throw new UsageError(BACKFILL_USAGE);
+  return request;
+}

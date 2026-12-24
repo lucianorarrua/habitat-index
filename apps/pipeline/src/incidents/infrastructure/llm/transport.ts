@@ -37,6 +37,16 @@ export class LlmUnusableAnswer extends Error {
   }
 }
 
+/** Something that would stop every other call too (a usage limit, the wrong model), so none is made after it. `usage` is what the call used. */
+export class LlmHalt extends Error {
+  readonly usage: LlmUsage | undefined;
+
+  constructor(message: string, usage?: LlmUsage, options?: ErrorOptions) {
+    super(message, options);
+    this.usage = usage;
+  }
+}
+
 /** Sends the request and parses the JSON answer; an error status throws, so the job fails and is retried. */
 export async function callJson<T>(transport: LlmTransport, request: LlmRequest): Promise<T> {
   const response = await transport(request);
@@ -100,45 +110,56 @@ async function mapConcurrently<T, R>(items: T[], limit: number, task: (item: T) 
   return results;
 }
 
-type Settled<A> = { answer: A | CallFailure; usage?: LlmUsage } | { error: unknown };
+type Settled<A> = ({ answer: A | CallFailure } | { error: unknown }) & { usage?: LlmUsage };
 
 /**
  * Makes one call per item, at most `concurrency` at a time, and gathers a stage's result. An unusable
  * answer, or a request the API rejects for its content (400, 413, 422), becomes that item's failure, so
  * the calls already paid for are kept; any other error (the provider is down, the key is wrong) waits
  * for the other calls and then throws an `LlmStageError` carrying what they cost. With `record`, each call's cost
- * is handed to it as soon as the call answers instead of gathered; if one cannot be recorded, no other call is made.
+ * is handed to it as soon as the call answers instead of gathered. After an `LlmHalt`, or a cost that cannot be
+ * recorded, no other call is made. With `firstAlone`, the others wait to see whether the first one halts.
  */
 export async function callEach<T, A>(
   items: T[],
-  { concurrency, record }: { concurrency: number; record?: RecordSpend },
+  { concurrency, record, firstAlone = false }: { concurrency: number; record?: RecordSpend; firstAlone?: boolean },
   call: (item: T) => Promise<{ answer: A; usage: LlmUsage }>,
 ): Promise<StageResult<A>> {
-  let unrecorded: { error: Error } | undefined;
+  let stopped: { error: Error } | undefined;
   const settle = async (item: T): Promise<Settled<A>> => {
     try {
       return await call(item);
     } catch (error) {
       if (error instanceof LlmUnusableAnswer) return { answer: callFailure(error.message), usage: error.usage };
       if (error instanceof LlmApiError && REJECTS_REQUEST.has(error.status)) return { answer: callFailure(error.message) };
+      if (error instanceof LlmHalt) {
+        stopped ??= { error };
+        return { error, usage: error.usage };
+      }
       return { error };
     }
   };
-  const settled = await mapConcurrently(items, concurrency, async (item): Promise<Settled<A>> => {
-    if (unrecorded) return unrecorded;
+  const settleAndRecord = async (item: T): Promise<Settled<A>> => {
+    if (stopped) return stopped;
     const outcome = await settle(item);
-    if (!record || !("answer" in outcome) || !outcome.usage) return outcome;
-    const { model, costUsd } = outcome.usage;
+    const { usage, ...rest } = outcome;
+    if (!record || !usage) return outcome;
+    const { model, costUsd } = usage;
     try {
-      await record(outcome.usage);
+      await record(usage);
     } catch (cause) {
-      unrecorded ??= { error: new Error(`A call to ${model} cost ${costUsd} USD, which could not be recorded, so no more were made.`, { cause }) };
-      return unrecorded;
+      stopped = { error: new Error(`A call to ${model} cost ${costUsd} USD, which could not be recorded, so no more were made.`, { cause }) };
+      return stopped;
     }
-    return { answer: outcome.answer };
-  });
+    return rest;
+  };
+  const alone = firstAlone ? 1 : 0;
+  const settled = [
+    ...(await mapConcurrently(items.slice(0, alone), 1, settleAndRecord)),
+    ...(await mapConcurrently(items.slice(alone), concurrency, settleAndRecord)),
+  ];
   const usage = settled.flatMap((s) => ("usage" in s && s.usage ? [s.usage] : []));
-  const broken = unrecorded ?? settled.find((s): s is { error: unknown } => "error" in s);
+  const broken = stopped ?? settled.find((s): s is { error: unknown } => "error" in s);
   if (broken) {
     const message = broken.error instanceof Error ? broken.error.message : String(broken.error);
     throw new LlmStageError(message, usage, { cause: broken.error });

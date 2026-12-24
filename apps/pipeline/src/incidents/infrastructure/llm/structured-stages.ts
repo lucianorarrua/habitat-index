@@ -40,6 +40,9 @@ export const TASKS = {
   deduplicate: { stage: "deduplicate", system: JUDGE_SYSTEM, schema: JUDGE_SCHEMA },
 } as const satisfies Record<string, StructuredTask>;
 
+/** How much thought each stage asks of Claude: the yes/no stages need little, extraction some. */
+export const EFFORT = { filter: "low", classify: "low", extract: "medium", deduplicate: "low" } as const;
+
 /** One question for a model: its user turn, and a key that names it in errors (a Publication's URL). */
 export type ModelRequest = { key: string; prompt: string };
 

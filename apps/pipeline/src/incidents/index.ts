@@ -49,7 +49,7 @@ export {
   type AssessmentSummary,
   type LlmStages,
 } from "./application/assess-publications.ts";
-export { assessHistory, type HistoryAssessment, type HistorySummary, summarizeHistory } from "./application/backfill.ts";
+export { assessHistory, backfillSpendBetween, type HistoryAssessment, type HistorySummary, summarizeHistory } from "./application/backfill.ts";
 export {
   BACKFILL_BUDGET_USD,
   backfillBudget,
@@ -87,11 +87,12 @@ export {
   type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";
 export { anthropicModels, anthropicSentBatches } from "./infrastructure/llm/anthropic.ts";
+export { type ClaudeAnswer, type ClaudeCall, claudeCodeModels, type ClaudeRunner, spawnClaude } from "./infrastructure/llm/claude-code.ts";
 export { type BatchJournal, memoryBatchJournal, UnconfirmedBatch } from "./infrastructure/llm/message-batches.ts";
-export { type BeforePaying, checkedBeforePaying } from "./infrastructure/llm/before-paying.ts";
+export { type BeforePaying, checkedBeforePaying, claudeCheckedBeforePaying } from "./infrastructure/llm/before-paying.ts";
 export { drizzleBatchJournal } from "./infrastructure/llm/drizzle-batch-journal.ts";
 export { googleModels } from "./infrastructure/llm/google.ts";
 export { openAiDecisions } from "./infrastructure/llm/openai-decisions.ts";
 export { typeSafeJev } from "./infrastructure/llm/typesafe-jev.ts";
-export { fetchLlmTransport, type LlmRequest, type LlmResponse, type LlmTransport } from "./infrastructure/llm/transport.ts";
+export { fetchLlmTransport, LlmHalt, type LlmRequest, type LlmResponse, type LlmTransport } from "./infrastructure/llm/transport.ts";
 export { PROMPT_VERSION } from "./infrastructure/llm/prompts.ts";

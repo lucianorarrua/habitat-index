@@ -1,7 +1,7 @@
 import { type CallFailure, callFailure, type LlmUsage, type SentBatches } from "../../domain/ports.ts";
 import { maxCallCost, parseJson, type Price, priceOf, usageCost } from "./answers.ts";
 import { type BatchJournal, type Message, messageBatches } from "./message-batches.ts";
-import { type AlreadySent, type ModelRequest, type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
+import { type AlreadySent, EFFORT, type ModelRequest, type StructuredCall, type StructuredTask, structuredStages } from "./structured-stages.ts";
 import { callEach, callJson, type LlmTransport, LlmUnusableAnswer } from "./transport.ts";
 
 const API = "https://api.anthropic.com/v1";
@@ -20,8 +20,6 @@ const BATCH_DISCOUNT = 0.5;
 /** What a token written to the prompt cache costs, against a plain input token. */
 const CACHE_WRITE_PRICE = 1.25;
 
-/** Effort per stage: the yes/no stages need little thought, extraction some. */
-const EFFORT = { filter: "low", classify: "low", extract: "medium", deduplicate: "low" } as const;
 const MAX_TOKENS = { filter: 2048, classify: 2048, extract: 16_000, deduplicate: 2048 } as const;
 
 const headersWith = (apiKey: () => string) => () => ({ "x-api-key": apiKey(), "anthropic-version": API_VERSION });

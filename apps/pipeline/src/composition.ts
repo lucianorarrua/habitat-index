@@ -9,6 +9,7 @@ import {
   assessPublications,
   BACKFILL_BUDGET_USD,
   backfillBudget,
+  backfillSpendBetween,
   deduplicateIncidents,
   drizzleAssessmentRepository,
   drizzleIncidentRepository,
@@ -26,6 +27,7 @@ import {
   pendingIncidents,
   resolveIncident,
   settledNone,
+  type StageSpend,
   summarizeHistory,
   UnconfirmedBatch,
 } from "./incidents/index.ts";
@@ -84,6 +86,18 @@ export type PipelineOptions = {
   lock?: BackfillLock;
 };
 
+/** One run of the backfill, over the whole history unless told otherwise. */
+export type BackfillRun = {
+  /** Only what was published from this ISO 8601 time on; the rest keeps waiting. */
+  since?: string;
+  /** The most Publications to assess. */
+  limit?: number;
+  /** Hears how many are assessed so far. */
+  onRound?: (assessed: number) => void;
+  /** Hears what this run's calls used, also when something stops it. */
+  onUsed?: (stages: StageSpend[]) => void;
+};
+
 /** The only place where adapters are injected into the use cases. */
 export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
@@ -139,18 +153,29 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
      * Assesses the history's Publications, then geocodes and deduplicates every Incident waiting, all on the
      * backfill's own budget. Placing them after the last round compares them in the order they were
      * reported, though the rounds go from the newest to the oldest. First it settles the batches an
-     * interrupted run left open, since only then is what remains of the budget known.
+     * interrupted run left open, since only then is what remains of the budget known; what they cost is not
+     * this run's.
      */
-    backfill: (onRound?: (assessed: number) => void) =>
+    backfill: ({ since, limit, onRound, onUsed = () => {} }: BackfillRun = {}) =>
       lock.run(async () => {
-        const window = requireHistory();
+        const history = requireHistory();
+        const window = since && Date.parse(since) > Date.parse(history.since) ? { ...history, since } : history;
         const budgetUsd = backfillBudgetUsd();
         await llm.batches?.settleOpen();
-        const assess = assessPublications(assessments, backfillUpTo(budgetUsd - judgeReserve(budgetUsd)), llm);
-        const assessment = await assessHistory(assessments, assess, window)(onRound);
-        const geocoding = await geocodeAll();
-        const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(budgetUsd));
-        return { ...assessment, geocoding, deduplication: await untilDone(judged) };
+        const before = await spend.byStage();
+        const tellUsed = async () => onUsed(backfillSpendBetween(before, await spend.byStage()));
+        try {
+          const assess = assessPublications(assessments, backfillUpTo(budgetUsd - judgeReserve(budgetUsd)), llm);
+          const assessment = await assessHistory(assessments, assess, window)(onRound, limit);
+          const geocoding = await geocodeAll();
+          const deduplication = await untilDone(deduplicateIncidents(placements, llm.judge, backfillUpTo(budgetUsd)));
+          await tellUsed();
+          return { ...assessment, geocoding, deduplication };
+        } catch (error) {
+          // What stopped the run matters more than not being able to tell what it used.
+          await tellUsed().catch(() => {});
+          throw error;
+        }
       }),
     /** Settles a batch the provider never confirmed, as the operator found it: its id, or `null` when it was never created. */
     resolveBatch: (batchId: string | null) =>
