@@ -5,7 +5,7 @@ import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useM
 import { createPortal } from "react-dom";
 import { chosenCell, type Outline, useChosenOnMap } from "./chosen-on-map.ts";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
-import { coversOf, freeAreaOf, isSeen, useKeptInView } from "./free-area.ts";
+import { coversOf, freeAreaOf, isSeen, SELECTED_SIZE, useKeptInView } from "./free-area.ts";
 import { CrossIcon } from "./icons.tsx";
 import { useLayerOnMap } from "./layer-on-map.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
@@ -28,7 +28,6 @@ const LOCALE = {
   "NavigationControl.ZoomOut": "Alejar",
 };
 
-const SELECTED_SIZE = 46;
 const TILE_SIZE = 27; // 24px of tile plus its light joint.
 const SHARED_SIZE = 34;
 

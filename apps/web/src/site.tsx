@@ -1,5 +1,6 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { App, focusOn } from "./app.tsx";
+import { App } from "./app.tsx";
+import { focusOn } from "./focus.ts";
 import { METHODOLOGY_PATH } from "./methodology-link.tsx";
 import { MethodologyPage } from "./methodology-page.tsx";
 

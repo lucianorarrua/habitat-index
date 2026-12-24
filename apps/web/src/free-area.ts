@@ -52,8 +52,9 @@ const isInside = (shape: Point[], { x, y }: Point): boolean =>
     2 ===
   1;
 
-/** Around a point, the room of a chosen mark; around a shape, that of its border. */
-const MARK_ROOM = 46;
+/** The size of the mark of the chosen Incident, which is also the room kept around it. */
+export const SELECTED_SIZE = 46;
+/** The room kept around a chosen shape, for its border. */
 const BORDER_ROOM = 8;
 
 /**
@@ -66,7 +67,7 @@ export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | 
     const { center, corners } = chosen;
     const boxOf = (): Box => {
       const points = (corners ?? [center]).map((point) => map.project(point));
-      const room = corners ? BORDER_ROOM : MARK_ROOM;
+      const room = corners ? BORDER_ROOM : SELECTED_SIZE;
       const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
       return { left: Math.min(...xs) - room, top: Math.min(...ys) - room, right: Math.max(...xs) + room, bottom: Math.max(...ys) + room };
     };
@@ -78,7 +79,7 @@ export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | 
       return left > 0 && right < width && top > 0 && bottom < height && isSeen(map, center, coversOf(map));
     };
     const isInSight = () => {
-      if (!corners) return isSeen(map, center, coversOf(map), MARK_ROOM / 2);
+      if (!corners) return isSeen(map, center, coversOf(map), SELECTED_SIZE / 2);
       const { width, height } = freeAreaOf(map, card.current);
       const { left, top, right, bottom } = boxOf();
       return left < width && right > 0 && top < height && bottom > 0;

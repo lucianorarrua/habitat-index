@@ -1,11 +1,12 @@
 import { CRIME_TYPES, type ExportedIncident, isPrecise } from "@habitat/shared";
-import { type Ref, useEffect, useId, useRef } from "react";
-import { BAND_STYLE, severityBand } from "./crime-groups.ts";
+import { type Ref, useId } from "react";
+import { SEVERITY_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
-import { FloatingCard } from "./floating-card.tsx";
+import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { ChevronIcon } from "./icons.tsx";
 import { dateText, localityText, placeParts, vehicleText } from "./text.ts";
 import { IncidentTile } from "./tile.tsx";
+import { usePanelFocus } from "./use-panel-focus.ts";
 
 type Props = {
   ref: Ref<HTMLElement>;
@@ -23,22 +24,19 @@ type Props = {
 /** An Incident's detail, whether it has a mark on the map or not. */
 export function IncidentDetail({ ref, incidents, index, isFilteredOut, onIndexChange, onClose, onOpenNeighborhood, back }: Props) {
   const titleId = useId();
-  const title = useRef<HTMLHeadingElement>(null);
+  // Going to the next Incident keeps the focus on its button, and the title is announced instead.
+  const { title } = usePanelFocus();
   const incident = incidents[index]!;
   const { label, severity } = CRIME_TYPES[incident.crimeType];
   const band = severityBand(incident.crimeType);
   const place = placeParts(incident);
   const vehicle = vehicleText(incident);
 
-  // Whoever uses a keyboard or a screen reader lands on what they opened. Going to the next Incident keeps
-  // the focus on its button, and the title is announced instead.
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
-
   return (
     <FloatingCard
       ref={ref}
       titleId={titleId}
-      tone={band ? BAND_STYLE[band] : "bg-joint text-ink"}
+      tone={band ? SEVERITY_STYLE[band] : "bg-joint text-ink"}
       closeLabel="Cerrar el detalle"
       onClose={onClose}
       back={back}
@@ -64,9 +62,9 @@ export function IncidentDetail({ ref, incidents, index, isFilteredOut, onIndexCh
         )
       }
     >
-      <h2 ref={title} id={titleId} tabIndex={-1} aria-live="polite" className="mb-3 text-title font-semibold text-balance outline-none">
+      <CardTitle ref={title} id={titleId} aria-live="polite">
         {incident.title}
-      </h2>
+      </CardTitle>
       <dl className="mb-6 grid grid-cols-[5rem_1fr] gap-y-1.5">
         <dt className="text-ink-soft">Fecha</dt>
         <dd className="tabular-nums">{dateText(incident)}</dd>

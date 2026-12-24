@@ -1,4 +1,5 @@
 import { MAX_BANDS } from "@habitat/shared";
+import type { CSSProperties } from "react";
 import { INK, SURFACE } from "./ground.ts";
 
 /** The two colours of text that go on the ones below. */
@@ -27,8 +28,11 @@ export const bandColor = (band: number, count: number): string => stepOf(band, c
 /** The colour that reads on a Band's own. */
 export const bandTextColor = (band: number, count: number): string => stepOf(band, count).text;
 
-/** Whether a Band's own colour asks for light text, and a light focus. */
-export const isDarkBand = (band: number, count: number): boolean => stepOf(band, count).text === LIGHT;
+/** The header of a card in the colour of a Band, with a light focus where the text is light. */
+export const bandTone = (band: number, count: number): { tone: string; toneStyle: CSSProperties } => {
+  const { color, text } = stepOf(band, count);
+  return { tone: text === LIGHT ? "on-dark" : "", toneStyle: { backgroundColor: color, color: text } };
+};
 
 /** What a Band means, as the interface always puts it: it describes Incidents and never judges a place. */
 export function bandPhrase(band: number, count: number): string {

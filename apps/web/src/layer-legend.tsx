@@ -1,5 +1,5 @@
 import { bandCount, type SecurityIndexParameters } from "@habitat/shared";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { bandColor, bandPhrase, bandTextColor } from "./bands.ts";
 import { GROUND, HATCHED_SAMPLE } from "./ground.ts";
 import { MethodologyLink } from "./methodology-link.tsx";
@@ -53,9 +53,12 @@ export function LayerLegend({ parameters }: { parameters: SecurityIndexParameter
   );
 }
 
-const Sample = ({ style, children }: { style: React.CSSProperties; children: ReactNode }) => (
+/** How the map paints a kind of Cell, next to what it means. */
+export const Swatch = ({ style }: { style: CSSProperties }) => <span className="h-5 w-8 shrink-0 forced-color-adjust-none" style={style} aria-hidden />;
+
+const Sample = ({ style, children }: { style: CSSProperties; children: ReactNode }) => (
   <li className="flex items-center gap-3">
-    <span className="h-5 w-8 shrink-0 forced-color-adjust-none" style={style} aria-hidden />
+    <Swatch style={style} />
     {children}
   </li>
 );

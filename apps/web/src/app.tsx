@@ -1,5 +1,5 @@
 import { type ExportedIncident, isPrecise, type SecurityCell } from "@habitat/shared";
-import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
 import { CellList } from "./cell-list.tsx";
 import { CellPanel } from "./cell-panel.tsx";
@@ -8,7 +8,7 @@ import { cellOutline } from "./chosen-on-map.ts";
 import { groupOf } from "./crime-groups.ts";
 import { FilterPanel } from "./filter-panel.tsx";
 import { areDefault, DEFAULT_FILTERS, inPeriod, leavesTypesOut, periodText } from "./filters.ts";
-import { CloseIcon } from "./icons.tsx";
+import { focusOn } from "./focus.ts";
 import { IncidentDetail } from "./incident-detail.tsx";
 import { IncidentList } from "./incident-list.tsx";
 import { type BaseMapState, IncidentMap } from "./incident-map.tsx";
@@ -19,9 +19,11 @@ import { placeKey, samePlace } from "./marks.ts";
 import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
+import { Notice } from "./notice.tsx";
 import { BACK_LABEL, type Panel } from "./panels.ts";
 import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, type LayerView, loadSecurityLayer } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
+import { Sheet } from "./sheet.tsx";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { useExport } from "./use-export.ts";
@@ -42,12 +44,6 @@ const markOf = (incident: ExportedIncident) => `[data-place="${placeKey(incident
 
 /** The buttons that lead to the list of neighborhoods: its own on a desktop, the one of the filters on a phone. */
 const NEIGHBORHOODS_BUTTONS = ["[data-opens-neighborhoods]", "[data-opens-filters]"];
-
-/** Puts the focus on the first of these that can be seen or, with none, on the map. */
-export function focusOn(selectors: string[]) {
-  const back = [...selectors, ".maplibregl-canvas"].flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]).find((element) => element.checkVisibility());
-  back?.focus({ preventScroll: true });
-}
 
 export function App({ urbanArea }: { urbanArea: string }) {
   const [load, reload] = useExport(loadIncidents, urbanArea);
@@ -396,41 +392,5 @@ export function App({ urbanArea }: { urbanArea: string }) {
         />
       </Sheet>
     </div>
-  );
-}
-
-function Notice({ children, action, onAction }: { children: ReactNode; action?: string | undefined; onAction?: () => void }) {
-  return (
-    <div data-covers-map className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 rounded-panel bg-surface px-4 py-2 text-center shadow-float">
-      <p className="py-1.5">{children}</p>
-      {action && (
-        <button type="button" className="h-11 rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onAction}>
-          {action}
-        </button>
-      )}
-    </div>
-  );
-}
-
-type SheetProps = { ref: Ref<HTMLDialogElement>; title: string; tone: "shell" | "surface"; footer: string; onClose?: () => void; children: ReactNode };
-
-/** A modal sheet: the whole screen on a phone, a column at the left on a desktop. A native dialog keeps the focus inside and closes with Escape. */
-function Sheet({ ref, title, tone, footer, onClose, children }: SheetProps) {
-  const isShell = tone === "shell";
-  return (
-    <dialog ref={ref} onClose={onClose} aria-label={title} className={`h-dvh w-full desktop:w-[32rem] ${isShell ? "on-dark bg-shell text-surface" : "bg-surface"}`}>
-      <div className="flex h-full flex-col">
-        <form method="dialog" className="flex shrink-0 items-center justify-between py-2 pr-2 pl-4">
-          <h2 className="text-title font-semibold">{title}</h2>
-          <button className="grid size-11 place-items-center rounded-control" aria-label="Cerrar">
-            <CloseIcon />
-          </button>
-        </form>
-        <div className="scroll-slim flex-1 overflow-y-auto px-4 pt-2 pb-6">{children}</div>
-        <form method="dialog" className={`shrink-0 p-3 ${isShell ? "bg-shell-deep" : "border-t border-joint"}`}>
-          <button className={`h-12 w-full rounded-control font-semibold ${isShell ? "bg-surface text-shell" : "bg-shell text-surface"}`}>{footer}</button>
-        </form>
-      </div>
-    </dialog>
   );
 }

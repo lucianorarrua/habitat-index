@@ -1,9 +1,10 @@
 import { CENSUS_SOURCE, CRIME_TYPE_CODES, CRIME_TYPES, type SecurityLayerExport, TAXONOMY_VERSION, type UrbanAreaExport } from "@habitat/shared";
 import type { CSSProperties, ReactNode } from "react";
-import { BAND_STYLE, severityBand } from "./crime-groups.ts";
+import { SEVERITY_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
+import { ExternalLink } from "./external-link.tsx";
 import { HATCHED_SAMPLE } from "./ground.ts";
-import { BandScale } from "./layer-legend.tsx";
+import { BandScale, Swatch } from "./layer-legend.tsx";
 import { cutsText, exampleWeights, formatWeight, layerValues } from "./methodology.ts";
 import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
 import { SeverityScale } from "./severity-scale.tsx";
@@ -116,7 +117,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
             <tr key={severity}>
               <Cell>{types.map((type) => CRIME_TYPES[type].label).join(" · ")}</Cell>
               <td className="py-2 text-right align-top">
-                <span className={`inline-block w-9 py-0.5 text-center font-semibold ${BAND_STYLE[severityBand(types[0]!)!]}`}>{severity}</span>
+                <span className={`inline-block w-9 py-0.5 text-center font-semibold ${SEVERITY_STYLE[severityBand(types[0]!)!]}`}>{severity}</span>
               </td>
             </tr>
           ))}
@@ -230,12 +231,12 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
             name={census?.name ?? CENSUS_SOURCE.name}
             licence={
               <>
-                <External href="https://creativecommons.org/licenses/by/4.0/deed.es">CC-BY 4.0</External>, según la descripción de los datos
+                <ExternalLink href="https://creativecommons.org/licenses/by/4.0/deed.es">CC-BY 4.0</ExternalLink>, según la descripción de los datos
               </>
             }
           >
             Las viviendas por Radio censal del censo 2022. {census?.attribution ?? CENSUS_SOURCE.attribution},{" "}
-            <External href="https://source.coop/nlebovits/censo-argentino">censo-argentino</External>, versión {census?.version ?? missing}. Cambios:
+            <ExternalLink href="https://source.coop/nlebovits/censo-argentino">censo-argentino</ExternalLink>, versión {census?.version ?? missing}. Cambios:
             elegimos los radios que tocan Gran Santa Fe, dejamos solo el código, las viviendas y la forma de cada uno, y redondeamos las
             coordenadas.
           </Source>
@@ -246,15 +247,15 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
           ))}
           <Source
             name={areaSource?.name ?? "IGN"}
-            licence={<External href="https://www.ign.gob.ar/descargas/tyc1.html">Términos de uso del IGN</External>}
+            licence={<ExternalLink href="https://www.ign.gob.ar/descargas/tyc1.html">Términos de uso del IGN</ExternalLink>}
           >
             El límite de Gran Santa Fe. {areaSource?.attribution ?? "Instituto Geográfico Nacional de la República Argentina"}. Datos del{" "}
             {areaSource ? formatDay(areaSource.version) : missingText(area)}. Unimos los municipios de Santa Fe y Santo Tomé.
           </Source>
-          <Source name="Georef" licence={<External href="https://creativecommons.org/licenses/by/4.0/deed.es">CC-BY 4.0</External>}>
-            La ubicación de las direcciones. <External href="https://datosgobar.github.io/georef-ar-api/">API del Estado argentino</External>.
+          <Source name="Georef" licence={<ExternalLink href="https://creativecommons.org/licenses/by/4.0/deed.es">CC-BY 4.0</ExternalLink>}>
+            La ubicación de las direcciones. <ExternalLink href="https://datosgobar.github.io/georef-ar-api/">API del Estado argentino</ExternalLink>.
           </Source>
-          <Source name="OpenStreetMap" licence={<External href="https://www.openstreetmap.org/copyright">ODbL</External>}>
+          <Source name="OpenStreetMap" licence={<ExternalLink href="https://www.openstreetmap.org/copyright">ODbL</ExternalLink>}>
             Las direcciones que Georef no encuentra y los datos del mapa de fondo. © colaboradores de OpenStreetMap.
           </Source>
         </Table>
@@ -286,16 +287,10 @@ const Unbanded = ({ title, sample, children }: { title: string; sample?: CSSProp
   <div>
     <h3 className="mb-1 flex items-center gap-3 font-semibold">
       {title}
-      {sample && <span className="h-5 w-8 forced-color-adjust-none" style={sample} aria-hidden />}
+      {sample && <Swatch style={sample} />}
     </h3>
     <p>{children}</p>
   </div>
-);
-
-const External = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a className="underline hover:decoration-2" href={href} target="_blank" rel="noopener noreferrer">
-    {children}
-  </a>
 );
 
 /** Two columns or more, the last one to the right. The caption is only for a screen reader: the heading above says it. */

@@ -2,7 +2,7 @@
 export const GROUND = "#e3e6e2";
 /** Ink (Tinta), for the lines over it. */
 export const INK = "#1d2623";
-/** Surface (Superficie), for the light ones and the light text. */
+/** Light cement (Cemento claro), for the light lines and the light text. */
 export const SURFACE = "#f8f9f7";
 export const HATCH = "#b4bcb6";
 /** For the samples of the legend and the panels, which are small. */

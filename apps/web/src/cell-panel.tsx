@@ -1,15 +1,15 @@
 import { bandCount, type ExportedIncident, type SecurityCell, type SecurityIndexParameters, type SecurityLayerExport } from "@habitat/shared";
 import type { ReactNode, Ref } from "react";
 import { useId } from "react";
-import { bandColor, bandPhrase, bandTextColor, isDarkBand } from "./bands.ts";
+import { bandPhrase, bandTone } from "./bands.ts";
 import { CellSample } from "./cell-sample.tsx";
 import { type BandedCell, isBanded, neighborWeightText, topIncidentsOf } from "./cells.ts";
 import { Figure, WeightedSum } from "./figure.tsx";
-import { FloatingCard } from "./floating-card.tsx";
+import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
 import { countIncidents, dateText, formatNumber, formatSum, placeText } from "./text.ts";
-import { useListPanelFocus } from "./use-list-panel-focus.ts";
+import { usePanelFocus } from "./use-panel-focus.ts";
 
 type Props = {
   ref: Ref<HTMLElement>;
@@ -30,7 +30,7 @@ type Props = {
 /** Why a Cell has its colour, or why it has none. */
 export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, returningTo, onSelect, onClose }: Props) {
   const titleId = useId();
-  const { title, list } = useListPanelFocus(returningTo);
+  const { title, list } = usePanelFocus(returningTo);
   const { parameters } = layer;
   const bands = bandCount(parameters.bandScale);
   const { band } = cell;
@@ -55,8 +55,7 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
     <FloatingCard
       ref={ref}
       titleId={titleId}
-      tone={band === null ? "bg-joint text-ink" : isDarkBand(band, bands) ? "on-dark" : ""}
-      toneStyle={band === null ? undefined : { backgroundColor: bandColor(band, bands), color: bandTextColor(band, bands) }}
+      {...(band === null ? { tone: "bg-joint text-ink" } : bandTone(band, bands))}
       closeLabel="Cerrar el panel"
       onClose={onClose}
       header={
@@ -69,9 +68,9 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
         </>
       }
     >
-      <h2 ref={title} id={titleId} tabIndex={-1} className="mb-4 text-title font-semibold text-balance outline-none">
+      <CardTitle ref={title} id={titleId} className="mb-4">
         {titleOf(cell, bands)}
-      </h2>
+      </CardTitle>
       {isBanded(cell) ? (
         <Banded cell={cell} layer={layer}>
           {rows}

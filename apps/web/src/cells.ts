@@ -59,7 +59,8 @@ export function neighborWeightText(ringWeights: number[]): string {
   return `De este hexágono y de los que lo rodean, que valen ${worth}`;
 }
 
-export type CellList = {
+/** What the list of Cells shows. */
+export type CellListing = {
   bands: { band: number; cells: BandedCell[] }[];
   /** With insufficient data, but some Incident nearby. */
   insufficient: SecurityCell[];
@@ -69,7 +70,7 @@ export type CellList = {
 };
 
 /** The Cells for whoever cannot use the map: by Band, from the first to the last, each from the highest weighted sum to the lowest. */
-export function listCells({ cells, parameters }: SecurityLayerExport): CellList {
+export function listCells({ cells, parameters }: SecurityLayerExport): CellListing {
   const banded = cells.filter(isBanded).sort((a, b) => b.weightedSum - a.weightedSum);
   const insufficient = cells.filter(({ status }) => status === "insufficient_data");
   const nearIncidents = insufficient.filter(({ incidentCount }) => incidentCount > 0).sort((a, b) => b.incidentCount - a.incidentCount);

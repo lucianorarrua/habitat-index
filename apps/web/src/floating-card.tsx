@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type ComponentProps, type CSSProperties, type ReactNode, type Ref, useEffect, useRef } from "react";
 import { ChevronIcon, CloseIcon } from "./icons.tsx";
 
 type Props = {
@@ -20,6 +20,11 @@ type Props = {
   contentKey?: string;
   children: ReactNode;
 };
+
+/** The title of what a card shows, which takes the focus when it opens. */
+export const CardTitle = ({ className = "mb-3", ...props }: ComponentProps<"h2">) => (
+  <h2 tabIndex={-1} className={`text-title font-semibold text-balance outline-none ${className}`} {...props} />
+);
 
 /**
  * The only card over the map: beside it, or a sheet from the bottom on an upright phone. It never blocks the map.

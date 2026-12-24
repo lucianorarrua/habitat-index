@@ -1,11 +1,11 @@
 import { bandCount, type SecurityLayerExport, type SecurityZone } from "@habitat/shared";
 import { type Ref, useId } from "react";
-import { bandColor, bandPhrase, bandTextColor, isDarkBand } from "./bands.ts";
+import { bandPhrase, bandTone } from "./bands.ts";
 import { WeightedSum } from "./figure.tsx";
-import { FloatingCard } from "./floating-card.tsx";
+import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
 import { countCells, formatArea, sumRangeText } from "./text.ts";
-import { useListPanelFocus } from "./use-list-panel-focus.ts";
+import { usePanelFocus } from "./use-panel-focus.ts";
 import { zoneSummary } from "./zones.ts";
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
 /** What a Zone (Zona) joins, and why it has its colour. */
 export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
   const titleId = useId();
-  const { title } = useListPanelFocus(undefined);
+  const { title } = usePanelFocus();
   const bands = bandCount(layer.parameters.bandScale);
   const { km2, lowest, highest } = zoneSummary(layer, zone);
 
@@ -28,8 +28,7 @@ export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
     <FloatingCard
       ref={ref}
       titleId={titleId}
-      tone={isDarkBand(zone.band, bands) ? "on-dark" : ""}
-      toneStyle={{ backgroundColor: bandColor(zone.band, bands), color: bandTextColor(zone.band, bands) }}
+      {...bandTone(zone.band, bands)}
       closeLabel="Cerrar el panel"
       onClose={onClose}
       header={
@@ -41,9 +40,9 @@ export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
         </p>
       }
     >
-      <h2 ref={title} id={titleId} tabIndex={-1} className="mb-3 text-title font-semibold text-balance outline-none">
+      <CardTitle ref={title} id={titleId}>
         {bandPhrase(zone.band, bands)}
-      </h2>
+      </CardTitle>
       <p className="mb-4">Una zona junta hexágonos vecinos de la misma franja. No es un barrio ni un límite oficial.</p>
       <dl>
         <WeightedSum layer={layer} value={sumRangeText(lowest, highest)}>

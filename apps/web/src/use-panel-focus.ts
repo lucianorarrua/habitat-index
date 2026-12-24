@@ -1,9 +1,9 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-type ListPanelRefs = { title: RefObject<HTMLHeadingElement | null>; list: RefObject<HTMLUListElement | null> };
+type PanelRefs = { title: RefObject<HTMLHeadingElement | null>; list: RefObject<HTMLUListElement | null> };
 
 /** On opening a panel, the focus goes to its title or, on coming back from an Incident it lists, to its row. */
-export function useListPanelFocus(returningTo: string | undefined): ListPanelRefs {
+export function usePanelFocus(returningTo?: string): PanelRefs {
   const title = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {

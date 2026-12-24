@@ -1,10 +1,10 @@
 import type { ExportedIncident } from "@habitat/shared";
 import { type Ref, useId } from "react";
-import { FloatingCard } from "./floating-card.tsx";
+import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
 import type { Neighborhood } from "./neighborhoods.ts";
 import { countIncidents, crimeText, dateText, formatNumber, placeText } from "./text.ts";
-import { useListPanelFocus } from "./use-list-panel-focus.ts";
+import { usePanelFocus } from "./use-panel-focus.ts";
 
 type Props = {
   ref: Ref<HTMLElement>;
@@ -18,7 +18,7 @@ type Props = {
 /** A neighborhood's Incidents without a mark, which are nowhere else on the map. */
 export function NeighborhoodPanel({ ref, neighborhood, returningTo, onSelect, onClose }: Props) {
   const titleId = useId();
-  const { title, list } = useListPanelFocus(returningTo);
+  const { title, list } = usePanelFocus(returningTo);
   const { name, withoutMark, withMark } = neighborhood;
 
   return (
@@ -35,9 +35,9 @@ export function NeighborhoodPanel({ ref, neighborhood, returningTo, onSelect, on
         </p>
       }
     >
-      <h2 ref={title} id={titleId} tabIndex={-1} className="mb-3 text-title font-semibold text-balance outline-none">
+      <CardTitle ref={title} id={titleId}>
         {name}
-      </h2>
+      </CardTitle>
       <p className="mb-4 tabular-nums">
         {withoutMarkText(withoutMark.length)} {withMarkText(withMark)}
       </p>
