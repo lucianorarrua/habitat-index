@@ -112,6 +112,18 @@ describe("ingest a Source's feeds", () => {
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([canonical]);
   });
 
+  it("a site that is down does not lose its Publications: their jobs wait minutes, not seconds, to try again", async () => {
+    http.serve(FEED, rss([robbery]));
+    http.serve(robbery.url, "", 503);
+    await pipeline.loadSources([AIRE]);
+
+    await scan(FEED);
+
+    const [job] = await pipeline.jobs.findJobs("store-publication", {});
+    expect(job).toMatchObject({ state: "retry", retryLimit: 8, retryBackoff: true });
+    expect(await pipeline.publications()).toEqual([]);
+  });
+
   it("ignores a canonical link that is not a web URL and keys the Publication by the URL it was fetched from", async () => {
     await pipeline.loadSources([AIRE]);
     http.serve(FEED, rss([robbery]));

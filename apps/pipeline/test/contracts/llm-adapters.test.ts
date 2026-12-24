@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   anthropicModels,
+  type BatchJournal,
   type DedupIncident,
   extractorFrom,
   filterFrom,
@@ -21,6 +22,7 @@ function fakeTransport(...responses: (unknown | ((request: LlmRequest) => unknow
     requests.push(request);
     const next = responses.shift();
     const body = typeof next === "function" ? next(request) : next;
+    if (body && typeof body === "object" && "__status" in body) return { status: Number(body.__status), body: "" };
     return { status: 200, body: typeof body === "string" ? body : JSON.stringify(body) };
   };
   return { transport, requests };
@@ -223,6 +225,68 @@ describe("Message Batches that do not go smoothly", () => {
   });
 });
 
+describe("an interrupted Message Batch", () => {
+  const ended = { id: "msgbatch_1", processing_status: "ended", results_url: null };
+  const other = { ...robbery, url: "https://www.unosantafe.com.ar/policiales/muestra-n2.html", text: "Una muestra de arte." };
+  const succeeded = { type: "succeeded", message: claudeMessage({ reportsIncident: true, discardReason: null }) };
+  const line = (custom_id: string, result: unknown) => JSON.stringify({ custom_id, result });
+
+  /** A journal that lives across adapters, as the database does across processes. */
+  function memoryJournal(): BatchJournal {
+    const batches = new Map<string, { batchId: string; billed: boolean }>();
+    return {
+      find: async (requests) => {
+        const batch = batches.get(requests);
+        return batch && { ...batch };
+      },
+      save: async (requests, batchId) => void batches.set(requests, { batchId, billed: false }),
+      markBilled: async (requests) => void (batches.get(requests)!.billed = true),
+      forget: async (requests) => void batches.delete(requests),
+    };
+  }
+  const classifierOver = (transport: ReturnType<typeof fakeTransport>["transport"], journal: BatchJournal) =>
+    anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: key, batch: true, pollIntervalMs: 0, journal }).classifier();
+
+  it("is taken up again by the next run instead of being sent and paid for twice", async () => {
+    const journal = memoryJournal();
+    const dying = fakeTransport({ id: "msgbatch_1", processing_status: "in_progress", results_url: null }, () => ({ __status: 401 }));
+    await expect(classifierOver(dying.transport, journal).classify([robbery])).rejects.toThrow(LlmStageError);
+
+    const api = fakeTransport(ended, line("p0", succeeded));
+    const { answers, usage } = await classifierOver(api.transport, journal).classify([robbery]);
+
+    expect(api.requests.map((r) => r.method)).toEqual(["GET", "GET"]);
+    expect(answers).toEqual([{ reportsIncident: true }]);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("after giving up on a request, the next run reuses the answers already paid for, without billing them again", async () => {
+    const journal = memoryJournal();
+    const results = [line("p0", succeeded), line("p1", { type: "expired" })].join("\n");
+    const expired = line("p0", { type: "expired" });
+    const failing = fakeTransport(ended, results, { ...ended, id: "msgbatch_2" }, expired, { ...ended, id: "msgbatch_3" }, expired);
+    await expect(classifierOver(failing.transport, journal).classify([robbery, other])).rejects.toThrow(LlmStageError);
+
+    const api = fakeTransport(ended, results, { ...ended, id: "msgbatch_4" }, line("p0", succeeded));
+    const { answers, usage } = await classifierOver(api.transport, journal).classify([robbery, other]);
+
+    expect(answers).toEqual([{ reportsIncident: true }, { reportsIncident: true }]);
+    // Only the request that had never succeeded is sent, and billed.
+    expect(api.requests.filter((r) => r.method === "POST")).toHaveLength(1);
+    expect(usage).toHaveLength(1);
+  });
+});
+
+it("bills what Claude writes to its prompt cache at its surcharge", async () => {
+  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 1_000_000 };
+  const api = fakeTransport(claudeMessage({ reportsIncident: true, discardReason: null }, usage as never));
+
+  const result = await anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).classifier().classify([robbery]);
+
+  // 1M tokens at $0.10/M, times 1.25.
+  expect(result.usage[0]!.costUsd).toBeCloseTo(0.125, 10);
+});
+
 describe("the most a call can cost", () => {
   it("covers a call that writes up to its token limit, at half price in a batch", () => {
     const sonnet = (batch: boolean) =>
@@ -406,8 +470,14 @@ describe("choosing the adapters at the composition root", () => {
   });
 
   it("keeps OpenAI Decisions out of the backfill, whose budget needs a known price, but lets it use batches", () => {
-    expect(() => llmStagesFromEnv({ LLM_CLASSIFIER: "openai-decisions" }, "backfill")).toThrow(/price/);
-    expect(llmStagesFromEnv({ LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" }, "backfill").extractor.name).toContain("+batch");
+    const chosen = { LLM_CLASSIFIER: "anthropic:claude-haiku-5-5:batch", LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" };
+
+    expect(() => llmStagesFromEnv({ ...chosen, LLM_CLASSIFIER: "openai-decisions" }, "backfill")).toThrow(/price/);
+    expect(llmStagesFromEnv(chosen, "backfill").extractor.name).toContain("+batch");
+  });
+
+  it("does not start the backfill with models nobody chose: the classifier and the extractor must be set", () => {
+    expect(() => llmStagesFromEnv({ LLM_CLASSIFIER: "anthropic:claude-haiku-5-5" }, "backfill")).toThrow(/LLM_EXTRACTOR/);
   });
 
   it("keeps OpenAI Decisions out of the jobs until its price is published", () => {

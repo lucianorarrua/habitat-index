@@ -58,11 +58,17 @@ export async function prepareQueues(boss: PgBoss) {
   }
 }
 
+/**
+ * How a Publication's page is asked for again: over a couple of hours, growing from 30 seconds apart. The
+ * feed's mark has already moved past it, so no later scan would recover one given up during an outage.
+ */
+const STORE_RETRIES = { retryLimit: 8, retryDelay: 30, retryBackoff: true };
+
 /** Discovered Publications wait in the store-publication queue, one job each. */
 export function pgBossPublicationQueue(boss: PgBoss): PublicationQueue {
   return {
     async enqueue(publications) {
-      if (publications.length > 0) await boss.insert(STORE_PUBLICATION, publications.map((data) => ({ data })));
+      if (publications.length > 0) await boss.insert(STORE_PUBLICATION, publications.map((data) => ({ data, ...STORE_RETRIES })));
     },
   };
 }

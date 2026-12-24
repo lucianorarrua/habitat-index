@@ -106,7 +106,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
   const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs), history?.until);
 
-  const required = () => {
+  const requireHistory = () => {
     if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
     return history;
   };
@@ -135,12 +135,12 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
      */
     async backfill(onRound?: (assessed: number) => void) {
       const assess = assessPublications(assessments, backfillUpTo(BACKFILL_BUDGET_USD - BACKFILL_JUDGE_RESERVE_USD), llm);
-      const assessment = await assessHistory(assessments, assess, required())(onRound);
+      const assessment = await assessHistory(assessments, assess, requireHistory())(onRound);
       const geocoding = await geocodeAll();
       const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(BACKFILL_BUDGET_USD));
       return { ...assessment, geocoding, deduplication: await untilDone(judged) };
     },
-    backfillSummary: () => summarizeHistory(assessments, spend, required())(),
+    backfillSummary: () => summarizeHistory(assessments, spend, requireHistory())(),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),
     ...stages,

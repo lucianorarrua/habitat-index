@@ -36,7 +36,7 @@ export function usePipeline({
     await pipeline.startWorkers();
   });
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, urban_area, publication, feed, source`);
+    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, llm_batch, urban_area, publication, feed, source`);
     await jobs.deleteAllJobs();
   });
   afterAll(async () => {

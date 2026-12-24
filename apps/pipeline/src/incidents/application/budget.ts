@@ -29,7 +29,7 @@ export const monthlyBudget = (ledger: SpendLedger, limitUsd = MONTHLY_BUDGET_USD
 });
 
 /** The backfill's budget, never exceeded: only the calls that fit at the most they can cost are made. */
-export const backfillBudget = (ledger: SpendLedger, limitUsd = BACKFILL_BUDGET_USD, now = () => new Date()): Budget => ({
+export const backfillBudget = (ledger: SpendLedger, limitUsd: number, now = () => new Date()): Budget => ({
   async affordable(items, maxCostUsd) {
     let left = limitUsd - (await ledger.spentOnBackfill());
     const over = items.findIndex((item) => (left -= maxCostUsd(item)) < 0);

@@ -192,6 +192,19 @@ export const publicationAssessments = pgTable(
   ],
 );
 
+/**
+ * The Message Batches sent, so a run that dies while waiting for one is followed by another that takes it up
+ * instead of paying for it again.
+ */
+export const llmBatches = pgTable("llm_batch", {
+  /** Hash of the requests the batch carries. */
+  requestsHash: text("requests_hash").primaryKey(),
+  batchId: text("batch_id").notNull(),
+  /** Whether its cost was already handed over to be recorded. */
+  billed: boolean("billed").notNull().default(false),
+  sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+});
+
 /** Every model call's spend, by pipeline stage. */
 export const llmSpend = pgTable(
   "llm_spend",

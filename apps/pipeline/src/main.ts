@@ -4,7 +4,7 @@ import { PgBoss } from "pg-boss";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { BACKFILL_BUDGET_USD, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution } from "./incidents/index.ts";
+import { BACKFILL_BUDGET_USD, drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
@@ -13,14 +13,20 @@ const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.m
 /** The commands that work pg-boss jobs, assess-publication among them. */
 const JOB_COMMANDS = new Set(["worker", "scan"]);
 
+/** Where this command runs the LLM stages; `backfill summary` runs none. */
+function stageRunner(): StageRunner {
+  if (JOB_COMMANDS.has(name)) return "jobs";
+  return name === "backfill" && args.length === 0 ? "backfill" : "command";
+}
+
 const [name = "", ...args] = process.argv.slice(2);
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root).");
 
 // Chosen from the environment here rather than in composition.ts, which receives them: see docs/adr/0005.
-const llm = llmStagesFromEnv(process.env, JOB_COMMANDS.has(name) ? "jobs" : name === "backfill" ? "backfill" : "command");
 const { db, close } = connect(url);
+const llm = llmStagesFromEnv(process.env, stageRunner(), drizzleBatchJournal(db));
 const jobs = new PgBoss(url);
 jobs.on("error", (error) => console.error(error));
 const http = fetchHttpClient();
@@ -96,7 +102,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * those an assess-publication job holds, then geocodes and deduplicates the Incidents they gave, and
    * prints the outcome and the spend so far. With an
    * `anthropic:<model>:batch` stage this is the way to process a backlog at half price: batches run
-   * only here, never in the worker.
+   * only here and in `backfill`, never in the worker.
    */
   async assess(limit = "50") {
     // pg-boss is started only to read which Publications a job holds; this process works no jobs.

@@ -39,6 +39,9 @@ export async function callJson<T>(transport: LlmTransport, request: LlmRequest):
 
 const RETRIABLE = new Set([408, 429, 500, 502, 503, 504, 529]);
 
+/** Whether an error status may go away by itself: a timeout, a rate limit, an overload or an outage. */
+export const isTransient = (status: number) => RETRIABLE.has(status);
+
 /**
  * Statuses that reject one request for what it carries (malformed, too large, unprocessable): the same
  * Publication fails again on a retry, while the others go through. Any other error status (a wrong key,

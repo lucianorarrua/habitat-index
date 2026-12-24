@@ -1,5 +1,8 @@
+import { connect } from "@habitat/db";
 import { beforeEach, describe, expect, it } from "vitest";
+import { drizzleBatchJournal } from "../src/incidents/index.ts";
 import type { Source } from "../src/sources/index.ts";
+import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -124,6 +127,21 @@ describe("the historical backfill", () => {
     expect(llm.seen.judge).toHaveLength(1);
     expect((await pipeline.extractedIncidents()).map((i) => i.status)).toEqual(["confirmed", "confirmed"]);
     expect(await costOf("backfill")).toBe(48);
+  });
+
+  it("remembers in the database the batch it was waiting for, so a run after a crash pays for it once", async () => {
+    const { db, close } = connect(testDatabaseUrl());
+    try {
+      const journal = drizzleBatchJournal(db);
+      await journal.save("requests", "msgbatch_1");
+      expect(await drizzleBatchJournal(db).find("requests")).toEqual({ batchId: "msgbatch_1", billed: false });
+      await journal.markBilled("requests");
+      expect(await journal.find("requests")).toEqual({ batchId: "msgbatch_1", billed: true });
+      await journal.forget("requests");
+      expect(await journal.find("requests")).toBeUndefined();
+    } finally {
+      await close();
+    }
   });
 
   it("summarizes each Source's Publications and confirmed, pending and dismissed Incidents", async () => {

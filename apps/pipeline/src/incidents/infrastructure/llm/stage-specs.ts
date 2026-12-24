@@ -1,6 +1,6 @@
 import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
 import { keywordFilter } from "../keyword-filter.ts";
-import { anthropicModels } from "./anthropic.ts";
+import { anthropicModels, type BatchJournal } from "./anthropic.ts";
 import { googleModels } from "./google.ts";
 import { openAiDecisions } from "./openai-decisions.ts";
 import { fetchLlmTransport, type LlmTransport, requireKey } from "./transport.ts";
@@ -32,14 +32,14 @@ type Provider = {
   judge?: () => DuplicateJudge;
 };
 
-function provider(spec: StageSpec, transport: LlmTransport): Provider {
+function provider(spec: StageSpec, transport: LlmTransport, journal?: BatchJournal): Provider {
   const [name = "", model, mode] = spec.split(":");
   switch (name) {
     case "keyword":
       return { filter: keywordFilter };
     case "anthropic":
       if (!model) break;
-      return anthropicModels({ model, transport, apiKey: () => requireKey("ANTHROPIC_API_KEY"), batch: mode === "batch" });
+      return anthropicModels({ model, transport, apiKey: () => requireKey("ANTHROPIC_API_KEY"), batch: mode === "batch", journal });
     case "google":
       if (!model) break;
       return googleModels({ model, transport, apiKey: () => requireKey("GEMINI_API_KEY") });
@@ -51,8 +51,8 @@ function provider(spec: StageSpec, transport: LlmTransport): Provider {
   throw new Error(`Unknown model "${spec}". Options: keyword, anthropic:<model>, google:<model>, openai-decisions, jev.`);
 }
 
-function stage<K extends keyof Provider>(spec: StageSpec, kind: K, transport: LlmTransport): NonNullable<Provider[K]> {
-  const make = provider(spec, transport)[kind];
+function stage<K extends keyof Provider>(spec: StageSpec, kind: K, transport: LlmTransport, journal?: BatchJournal): NonNullable<Provider[K]> {
+  const make = provider(spec, transport, journal)[kind];
   if (!make) throw new Error(`"${spec}" cannot act as the ${kind}.`);
   return make as NonNullable<Provider[K]>;
 }
@@ -87,9 +87,15 @@ function unfitFor(runner: "jobs" | "backfill", spec: StageSpec): string | undefi
 /**
  * The LLM stages the environment names (`LLM_FILTER`, `LLM_CLASSIFIER`, `LLM_EXTRACTOR`, `LLM_DEDUPLICATOR`), falling back
  * to the defaults. For `jobs` and `backfill`, a spec that cannot run there is refused up front, so the
- * command does not start with it. API keys are read only when a model is called.
+ * command does not start with it. The backfill also needs its paid models chosen: its budget is spent once,
+ * so it never falls back to a default. `journal` remembers the batches sent across runs. API keys are read
+ * only when a model is called.
  */
-export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: StageRunner = "command") {
+export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: StageRunner = "command", journal?: BatchJournal) {
+  if (runner === "backfill") {
+    const missing = ["LLM_CLASSIFIER", "LLM_EXTRACTOR"].filter((variable) => !env[variable]);
+    if (missing.length > 0) throw new Error(`Choose the backfill's models first (see evaluate): ${missing.join(" and ")} not set in .env.local.`);
+  }
   const specs = {
     LLM_FILTER: env.LLM_FILTER || DEFAULT_STAGE_SPECS.filter,
     LLM_CLASSIFIER: env.LLM_CLASSIFIER || DEFAULT_STAGE_SPECS.classifier,
@@ -104,9 +110,9 @@ export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: S
   }
   const transport = fetchLlmTransport();
   return {
-    filter: filterFrom(specs.LLM_FILTER, transport),
-    classifier: classifierFrom(specs.LLM_CLASSIFIER, transport),
-    extractor: extractorFrom(specs.LLM_EXTRACTOR, transport),
-    judge: judgeFrom(specs.LLM_DEDUPLICATOR, transport),
+    filter: stage(specs.LLM_FILTER, "filter", transport, journal)(),
+    classifier: stage(specs.LLM_CLASSIFIER, "classifier", transport, journal)(),
+    extractor: stage(specs.LLM_EXTRACTOR, "extractor", transport, journal)(),
+    judge: stage(specs.LLM_DEDUPLICATOR, "judge", transport, journal)(),
   };
 }

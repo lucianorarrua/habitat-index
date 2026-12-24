@@ -53,7 +53,6 @@ export {
   BACKFILL_BUDGET_USD,
   BACKFILL_JUDGE_RESERVE_USD,
   backfillBudget,
-  type Budget,
   MONTHLY_BUDGET_USD,
   monthlyBudget,
 } from "./application/budget.ts";
@@ -85,7 +84,8 @@ export {
   llmStagesFromEnv,
   type StageRunner,
 } from "./infrastructure/llm/stage-specs.ts";
-export { anthropicModels } from "./infrastructure/llm/anthropic.ts";
+export { anthropicModels, type BatchJournal } from "./infrastructure/llm/anthropic.ts";
+export { drizzleBatchJournal } from "./infrastructure/llm/drizzle-batch-journal.ts";
 export { googleModels } from "./infrastructure/llm/google.ts";
 export { openAiDecisions } from "./infrastructure/llm/openai-decisions.ts";
 export { typeSafeJev } from "./infrastructure/llm/typesafe-jev.ts";
