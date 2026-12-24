@@ -10,30 +10,37 @@ const bandsOf = ({ bandScale }: SecurityIndexParameters) => {
   return Array.from({ length: count }, (_, i) => ({ band: count - i, count }));
 };
 
+/** The scale of Bands, from the fewest or mildest Incidents to the most or worst. */
+export const BandScale = ({ parameters }: { parameters: SecurityIndexParameters }) => (
+  <>
+    <ol className="flex text-center tabular-nums forced-color-adjust-none">
+      {bandsOf(parameters).map(({ band, count }) => (
+        <li key={band} className="flex-1 py-1.5" style={{ backgroundColor: bandColor(band, count), color: bandTextColor(band, count) }}>
+          <span aria-hidden>{band}</span>
+          <span className="sr-only">
+            Franja {band} de {count}: {bandPhrase(band, count)}
+          </span>
+        </li>
+      ))}
+    </ol>
+    <div className="mt-1 flex justify-between gap-4" aria-hidden>
+      <span>
+        Menos hechos
+        <br />o más leves
+      </span>
+      <span className="text-right">
+        Más hechos
+        <br />o más graves
+      </span>
+    </div>
+  </>
+);
+
 /** What the colours of the Layer mean, on the shell's green. */
 export function LayerLegend({ parameters }: { parameters: SecurityIndexParameters }) {
   return (
     <div className="text-label text-shell-muted">
-      <ol className="flex text-center tabular-nums forced-color-adjust-none">
-        {bandsOf(parameters).map(({ band, count }) => (
-          <li key={band} className="flex-1 py-1.5" style={{ backgroundColor: bandColor(band, count), color: bandTextColor(band, count) }}>
-            <span aria-hidden>{band}</span>
-            <span className="sr-only">
-              Franja {band} de {count}: {bandPhrase(band, count)}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-1 flex justify-between gap-4" aria-hidden>
-        <span>
-          Menos hechos
-          <br />o más leves
-        </span>
-        <span className="text-right">
-          Más hechos
-          <br />o más graves
-        </span>
-      </div>
+      <BandScale parameters={parameters} />
       <ul className="mt-3 flex flex-col gap-2 text-surface">
         <Sample style={HATCHED_SAMPLE}>Datos insuficientes</Sample>
         <Sample style={{ backgroundColor: GROUND }}>Sin marca: casi no hay viviendas</Sample>
