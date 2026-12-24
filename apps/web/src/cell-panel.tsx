@@ -7,6 +7,7 @@ import { type BandedCell, isBanded, neighborWeightText, topIncidentsOf } from ".
 import { Figure, WeightedSum } from "./figure.tsx";
 import { FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
+import { MethodologyLink } from "./methodology-link.tsx";
 import { countIncidents, dateText, formatNumber, formatSum, placeText } from "./text.ts";
 import { useListPanelFocus } from "./use-list-panel-focus.ts";
 
@@ -88,6 +89,9 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
           {cell.incidentCount > 0 && <p className="mt-3">Los hechos publicados acá o cerca cuentan igual para los hexágonos vecinos.</p>}
         </>
       )}
+      <p className="mt-5">
+        <MethodologyLink>Cómo se calcula el índice</MethodologyLink>
+      </p>
     </FloatingCard>
   );
 }
