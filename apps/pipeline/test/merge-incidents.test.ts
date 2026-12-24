@@ -112,6 +112,34 @@ describe("a reviewer merging into a death whose cause is not confirmed", () => {
     expect(mergeByReviewer(death, wounded)).toMatchObject({ status: "confirmed", reviewReason: null, crimeType: "herido_arma_fuego", title: "Baleado" });
   });
 
+  describe.each(["possible_duplicate", "unresolved_location"] as const)("and one pending only for %s", (reviewReason) => {
+    const place = reviewReason === "unresolved_location" ? { location: null, geocodedPrecision: null } : {};
+    const doubted = (crimeType: DedupIncident["crimeType"]) =>
+      incident({ id: "incoming", crimeType, title: "Otro", status: "pending_review", reviewReason, ...place });
+
+    it.each(["lesiones", "herido_arma_fuego"] as const)("takes its type and title, as nobody doubts its crime: %s", (crimeType) => {
+      expect(mergeByReviewer(death, doubted(crimeType))).toMatchObject({ status: "confirmed", reviewReason: null, crimeType, title: "Otro" });
+    });
+
+    it.each(["lesiones", "herido_arma_fuego"] as const)("keeps that type the other way around: %s", (crimeType) => {
+      expect(mergeByReviewer(doubted(crimeType), death)).toMatchObject({ status: "confirmed", reviewReason: null, crimeType, title: "Otro" });
+    });
+
+    it("takes its vehicle with its type", () => {
+      expect(mergeByReviewer(death, { ...doubted("robo_vehiculo"), vehicle: "car" })).toMatchObject({ crimeType: "robo_vehiculo", vehicle: "car" });
+    });
+
+    it("stays pending on its location when neither has a place", () => {
+      const noPlace = { location: null, geocodedPrecision: null };
+
+      expect(mergeByReviewer({ ...death, ...noPlace }, { ...doubted("lesiones"), ...noPlace })).toMatchObject({
+        status: "pending_review",
+        reviewReason: "unresolved_location",
+        crimeType: "lesiones",
+      });
+    });
+  });
+
   it("follows the confirmed type in the vehicle too", () => {
     const theft = incident({ id: "incoming", crimeType: "robo_vehiculo", vehicle: "car" });
     const guessedTheft = { ...death, crimeType: "robo_vehiculo" as const, vehicle: "car" as const };
