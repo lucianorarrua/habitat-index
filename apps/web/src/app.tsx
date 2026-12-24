@@ -280,9 +280,9 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
           onBaseMapChange={setBaseMap}
         />
 
-        {/* On a phone lying down, the card at the side leaves the notices the rest of the map. */}
+        {/* A card at the side leaves the notices the rest of the map: they end where it starts, by its width and its margin. */}
         <div
-          className={`pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16 ${isOpen ? "max-desktop:beside:right-[380px] max-desktop:beside:pr-2" : ""}`}
+          className={`pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16 ${isOpen ? "beside:pr-2 max-desktop:beside:right-[380px] desktop:right-[396px]" : ""}`}
           aria-live="polite"
         >
           {load.status === "ready" && showsMarks && visible.length === 0 && (
