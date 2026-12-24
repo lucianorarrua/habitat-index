@@ -1,4 +1,4 @@
-import { type ExportedIncident, isPrecise, type SecurityCell } from "@habitat/shared";
+import { type ExportedIncident, isPrecise, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
 import { CellList } from "./cell-list.tsx";
@@ -21,12 +21,12 @@ import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
 import { BACK_LABEL, type Panel } from "./panels.ts";
-import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage, type LayerView, loadSecurityLayer } from "./security-layer.ts";
+import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage, type LayerView } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
-import { useExport } from "./use-export.ts";
+import { type Load, useExport } from "./use-export.ts";
 import { ZonePanel } from "./zone-panel.tsx";
 import { findZone, zoneOutline } from "./zones.ts";
 
@@ -45,9 +45,10 @@ const markOf = (incident: ExportedIncident) => `[data-place="${placeKey(incident
 /** The buttons that lead to the list of neighborhoods: its own on a desktop, the one of the filters on a phone. */
 const NEIGHBORHOODS_BUTTONS = ["[data-opens-neighborhoods]", "[data-opens-filters]"];
 
-export function App({ urbanArea }: { urbanArea: string }) {
+type Props = { urbanArea: string; layer: Load<SecurityLayerExport>; onReloadLayer: () => void };
+
+export function App({ urbanArea, layer, onReloadLayer }: Props) {
   const [load, reload] = useExport(loadIncidents, urbanArea);
-  const [layer, reloadLayer] = useExport(loadSecurityLayer, urbanArea);
   // Without it only the polygon's credit is missing.
   const [area] = useExport(loadUrbanArea, urbanArea);
   const [showsLayer, setShowsLayer] = useState(true);
@@ -173,7 +174,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
     count.current?.focus();
   };
   const retryLayer = () => {
-    reloadLayer();
+    onReloadLayer();
     // The sheet of a phone covers the count, so there the focus goes to the Layer's own checkbox.
     const sheet = filterDialog.current;
     (sheet?.open ? sheet.querySelector<HTMLElement>("[data-layer-block] input") : count.current)?.focus();

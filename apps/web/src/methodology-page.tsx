@@ -1,17 +1,18 @@
+import type { SecurityLayerExport } from "@habitat/shared";
 import { useRef } from "react";
 import { MethodologyArticle } from "./methodology-article.tsx";
-import { loadSecurityLayer } from "./security-layer.ts";
 import { loadUrbanArea } from "./urban-area.ts";
-import { useExport } from "./use-export.ts";
+import { type Load, useExport } from "./use-export.ts";
+
+type Props = { urbanArea: string; layer: Load<SecurityLayerExport>; onReloadLayer: () => void };
 
 /** The public page that explains the security index, to be read rather than operated (DESIGN.md, "Página de metodología"). */
-export function MethodologyPage({ urbanArea }: { urbanArea: string }) {
-  const [layer, reload] = useExport(loadSecurityLayer, urbanArea);
+export function MethodologyPage({ urbanArea, layer, onReloadLayer }: Props) {
   const [area, reloadArea] = useExport(loadUrbanArea, urbanArea);
   const main = useRef<HTMLElement>(null);
 
   const retry = () => {
-    reload();
+    onReloadLayer();
     if (area.status === "failed") reloadArea();
     // The button goes away when pressed.
     main.current?.querySelector("h1")?.focus({ preventScroll: true });

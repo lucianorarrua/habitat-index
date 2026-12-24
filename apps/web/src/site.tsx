@@ -3,6 +3,8 @@ import { App } from "./app.tsx";
 import { focusOn } from "./focus.ts";
 import { METHODOLOGY_PATH } from "./methodology-link.tsx";
 import { MethodologyPage } from "./methodology-page.tsx";
+import { loadSecurityLayer } from "./security-layer.ts";
+import { useExport } from "./use-export.ts";
 
 const TITLES = { map: "Habitat Index: mapa de hechos de Gran Santa Fe", methodology: "Cómo se calcula el Índice de seguridad | Habitat Index" };
 
@@ -14,6 +16,8 @@ const pageAt = (pathname: string): keyof typeof TITLES => (pathname.replace(/(\.
  * under the other page, so that coming back finds its position, its view, its filters and its panel as they were.
  */
 export function Site({ urbanArea }: { urbanArea: string }) {
+  // One for the two pages, so that trying again in either of them recovers both.
+  const [layer, reloadLayer] = useExport(loadSecurityLayer, urbanArea);
   const [page, setPage] = useState(() => pageAt(location.pathname));
   const [hasOpenedMap, setHasOpenedMap] = useState(page === "map");
   if (page === "map" && !hasOpenedMap) setHasOpenedMap(true);
@@ -57,10 +61,10 @@ export function Site({ urbanArea }: { urbanArea: string }) {
       {hasOpenedMap && (
         // Out of sight and of the tab order, but with its size, so that the map does not move.
         <div className={page === "map" ? undefined : "invisible fixed inset-0"}>
-          <App urbanArea={urbanArea} />
+          <App urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} />
         </div>
       )}
-      {page === "methodology" && <MethodologyPage urbanArea={urbanArea} />}
+      {page === "methodology" && <MethodologyPage urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} />}
     </div>
   );
 }
