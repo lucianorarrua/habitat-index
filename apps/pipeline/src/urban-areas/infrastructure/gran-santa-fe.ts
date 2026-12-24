@@ -17,7 +17,7 @@ export const GRAN_SANTA_FE: UrbanArea = {
   mainLocality: "Santa Fe",
   cities: GRAN_SANTA_FE_CITIES,
   places: GRAN_SANTA_FE_PLACES,
-  // Provisional until the prototype on real data settles them (#45).
+  // Provisional until the prototype on real data settles them (#45), except the dwellings.
   securityIndex: {
     h3Resolution: 8,
     neighborRingWeights: [0.5],
@@ -25,5 +25,7 @@ export const GRAN_SANTA_FE: UrbanArea = {
     halfLifeMonths: 12,
     cutoffMonths: 24,
     bandScale: { kind: "quantiles", count: 5 },
+    // The islands have from 0.3 to 4 and the edge of the built-up area more than 35 (#44).
+    minDwellingsPerKm2: 10,
   },
 };

@@ -12,6 +12,7 @@ import { fakeBatchApi } from "./fake-batch-api.ts";
 import { fakeHttp } from "./fake-http.ts";
 import { draft } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
+import { LIVED_IN_EVERYWHERE } from "./scenario.ts";
 
 const history = { since: "2024-12-01T03:00:00.000Z", until: "2026-12-01T03:00:00.000Z" };
 const api = fakeBatchApi();
@@ -241,6 +242,7 @@ describe("a backfill whose lock is lost, its connection dropped", () => {
 
   it("ends well when it had nothing left to send, so it still exports and prints its summary", async () => {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+    await pipeline.loadCensus(GRAN_SANTA_FE.slug, LIVED_IN_EVERYWHERE);
     await publish(3);
     loseLockAt("/b1/results");
     const run = startProcess();

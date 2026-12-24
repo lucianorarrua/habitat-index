@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { expectedErrorMessage, UsageError } from "../src/cli-errors.ts";
+import { CensusNotLoaded } from "../src/layers/index.ts";
 import { IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutLocation, InvalidExport, LlmStageError } from "../src/incidents/index.ts";
 
 describe("the CLI's handling of a failed command", () => {
@@ -10,6 +11,7 @@ describe("the CLI's handling of a failed command", () => {
     ["an unknown Incident", new IncidentNotFound("No Incident has the id x.")],
     ["merging one into itself", new IncidentMergedIntoItself("Incident x cannot be merged into itself.")],
     ["confirming one with no location", new IncidentWithoutLocation("Incident x has no location.")],
+    ["a Layer with no census loaded", new CensusNotLoaded("Load it with pipeline seed.")],
   ])("prints only the message of %s", (_case, error) => {
     expect(expectedErrorMessage(error)).toBe(error.message);
   });

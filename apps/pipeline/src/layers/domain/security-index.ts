@@ -1,6 +1,7 @@
 import { ageInMonths, type CellStatus, type SecurityIndexParameters } from "@habitat/shared";
 import { gridDiskDistances } from "h3-js";
 import { bandsOf } from "./bands.ts";
+import type { LayerGrid } from "./grid.ts";
 
 /** An Incident as the index counts it. */
 export type WeightedIncident = {
@@ -40,9 +41,10 @@ export function ageWeight(occurredOn: string, at: string, { halfLifeMonths, cuto
  *
  * Each Incident adds severity × age weight × ring weight to its Cell and its neighbors, a plain sum that is not
  * averaged over the neighbors. A Cell whose data, the same sum without the severity, is under the minimum gets no
- * Band and does not take part in the scale.
+ * Band and does not take part in the scale. Neither does a non-residential one, whatever its data; the Incidents in
+ * it still count for its neighbors.
  */
-export function computeSecurityIndex(grid: Iterable<string>, incidents: WeightedIncident[], parameters: SecurityIndexParameters, at: string): ComputedCell[] {
+export function computeSecurityIndex({ cells: grid, nonResidential }: LayerGrid, incidents: WeightedIncident[], parameters: SecurityIndexParameters, at: string): ComputedCell[] {
   const nearby = weighNearby(grid, incidents, parameters, at);
   const cells = [...nearby].map(([h3, near]) => {
     const contributions = near
@@ -51,15 +53,14 @@ export function computeSecurityIndex(grid: Iterable<string>, incidents: Weighted
     const enoughData = total(near.map(({ weight }) => weight)) >= parameters.minWeightedData;
     return { h3, contributions, enoughData, weightedSum: total(contributions.map(({ contribution }) => contribution)) };
   });
-  const banded = cells.filter(({ enoughData }) => enoughData);
+  const banded = cells.filter(({ h3, enoughData }) => enoughData && !nonResidential.has(h3));
   const bands = bandsOf(banded.map(({ weightedSum }) => weightedSum), parameters.bandScale);
   const bandOf = new Map(banded.map(({ h3 }, i) => [h3, bands[i]!]));
 
   return cells.map(({ h3, contributions, weightedSum }): ComputedCell => {
     const band = bandOf.get(h3);
-    return band === undefined
-      ? { h3, status: "insufficient_data", band: null, weightedSum: null, contributions }
-      : { h3, status: "banded", band, weightedSum, contributions };
+    if (band !== undefined) return { h3, status: "banded", band, weightedSum, contributions };
+    return { h3, status: nonResidential.has(h3) ? "non_residential" : "insufficient_data", band: null, weightedSum: null, contributions };
   });
 }
 

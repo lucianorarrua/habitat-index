@@ -5,7 +5,7 @@ Mapa que muestra, para un **Núcleo urbano**, cómo varían la seguridad y el co
 ## Territorio
 
 **Núcleo urbano**:
-Área urbana que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. El polígono es el límite legal de esos municipios, no la mancha urbana: incluye islas, bañados y campo, cuyas **Celdas** sin viviendas son **Celdas no residenciales**. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
+Área urbana que funciona como una sola ciudad, delimitada por un polígono propio de la plataforma; puede abarcar uno o varios municipios. El polígono es el límite legal de esos municipios, no la mancha urbana: incluye islas, bañados y campo, cuyas **Celdas** casi sin viviendas son **Celdas no residenciales**. Un dato pertenece al núcleo si su coordenada cae dentro del polígono, no por cómo lo nombre la **Publicación**.
 _Avoid_: Ciudad, municipio, centro urbano
 _Code_: UrbanArea
 
@@ -28,7 +28,8 @@ _Avoid_: Tracto, sección
 _Code_: CensusTract
 
 **Celda no residencial**:
-**Celda** sin viviendas según el censo (parques, río, zonas industriales); se muestra pero no participa del **Índice de habitabilidad**.
+**Celda** donde casi no vive nadie, como las de las islas, los bañados y el campo: la parte que cae dentro del **Núcleo urbano** tiene menos viviendas por km² que un umbral configurable por núcleo, 10 en Gran Santa Fe, con las viviendas de cada **Radio censal** repartidas de forma pareja sobre su superficie. Se muestra, pero no lleva **Franja** en ninguna **Capa**, aunque tenga datos cerca, ni participa del **Índice de habitabilidad**; los **Hechos** que cayeron en ella cuentan igual para sus vecinas. Un parque, una laguna o una zona industrial dentro de un **Radio censal** poblado figura como residencial, porque el censo no dice en qué parte del radio están las viviendas.
+_Code_: status `non_residential`; el umbral, `minDwellingsPerKm2`
 
 **Celda con datos insuficientes**:
 **Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
@@ -58,7 +59,7 @@ _Avoid_: Índice de precio
 Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
 
 **Franja**:
-Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. Van de la 1, la menos segura, a la más alta (la 5), la más segura; dos **Celdas** con el mismo valor comparten siempre la suya.
+Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. Van de la 1, la menos segura, a la más alta (la 5), la más segura; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
 _Avoid_: Nivel, categoría, bucket
 _Code_: Band
 

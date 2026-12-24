@@ -1,5 +1,6 @@
 import type { Pipeline } from "../src/composition.ts";
 import type { Source } from "../src/sources/index.ts";
+import type { Census } from "../src/urban-areas/index.ts";
 
 const BASE = "https://www.airedesantafe.com.ar/policiales";
 
@@ -32,3 +33,15 @@ export function scenario(pipeline: Pipeline) {
 
 /** The Source every scenario publishes from. */
 export const AIRE: Source = { slug: "aire", name: "Aire de Santa Fe", type: "portal", feeds: [] };
+
+/** A made-up census of one tract, larger than Gran Santa Fe and full of dwellings: none of its Cells is non-residential. */
+export const LIVED_IN_EVERYWHERE: Census = {
+  source: { name: "Census", attribution: "Whoever made it", version: "1.3.1", sha256: "a".repeat(64) },
+  tracts: [
+    {
+      code: "everywhere",
+      dwellings: 10_000_000,
+      geometry: { type: "MultiPolygon", coordinates: [[[[-61.2, -32], [-60.2, -32], [-60.2, -31.2], [-61.2, -31.2], [-61.2, -32]]]] },
+    },
+  ],
+};
