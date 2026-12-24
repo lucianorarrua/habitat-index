@@ -29,15 +29,15 @@ function withWebLinks(incidents: ExportableIncident[], warn: (message: string) =
 }
 
 /**
- * Exports an urban area's confirmed Incidents to its static file, each with its detail and the
+ * Gathers an urban area's confirmed Incidents as they are exported, without writing them, each with its detail and the
  * Publications that support it. It covers the last `EXPORT_WINDOW_MONTHS` months, since the web downloads the
  * file whole: an older Incident stays stored but is left out, and `olderThanWindow` counts them. A
  * Publication whose link is not http or https is left out, and so is an Incident left with none (see
- * `withWebLinks`), reported through `warn`. The rest is validated against the shared schema before writing:
- * if it still does not comply, or the urban area is not loaded, it fails without touching the target.
+ * `withWebLinks`), reported through `warn`. The rest is validated against the shared schema:
+ * if it still does not comply, or the urban area is not loaded, it fails.
  */
-export const exportIncidents =
-  (repo: IncidentRepository, target: ExportTarget, now: () => Date = () => new Date(), warn: (message: string) => void = console.warn) =>
+export const collectIncidents =
+  (repo: IncidentRepository, now: () => Date = () => new Date(), warn: (message: string) => void = console.warn) =>
   async (slug: string): Promise<IncidentExport & { olderThanWindow: number }> => {
     const stored = await repo.exportable(slug);
     if (!stored) {
@@ -62,6 +62,14 @@ export const exportIncidents =
     if (!result.success) {
       throw new InvalidExport(`The export of ${slug} does not match the schema: ${result.error.message}`);
     }
-    await target.writeIncidents(slug, result.data);
     return { ...result.data, olderThanWindow: stored.length - recent.length };
+  };
+
+/** Exports what `collectIncidents` gathers to the urban area's static file; when that fails, the target is not touched. */
+export const exportIncidents =
+  (repo: IncidentRepository, target: ExportTarget, now?: () => Date, warn?: (message: string) => void) =>
+  async (slug: string): Promise<IncidentExport & { olderThanWindow: number }> => {
+    const { olderThanWindow, ...content } = await collectIncidents(repo, now, warn)(slug);
+    await target.writeIncidents(slug, content);
+    return { ...content, olderThanWindow };
   };
