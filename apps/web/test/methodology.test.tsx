@@ -100,7 +100,7 @@ describe("the values of the methodology page", () => {
   });
 
   it("can be read from a Layer with no Cells", () => {
-    const text = read(ready({ ...layer(), cells: [] }));
+    const text = read(ready({ ...layer(), cells: [], zones: [] }));
 
     expect(text).not.toContain("NaN");
     expect(text).toContain("Hoy 0 tienen Franja");
