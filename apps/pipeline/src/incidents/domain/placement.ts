@@ -151,16 +151,33 @@ export const typesOfSameCrime = (type: CrimeType): CrimeType[] => [
 export const LOOSE_CANDIDATES = 3;
 
 /** Words found in many places' names, which say nothing about two of them being the same. */
-const COMMON_PLACE_WORDS = new Set(["calle", "calles", "avenida", "barrio", "esquina", "interseccion", "inmediaciones", "zona", "altura", "entre", "vivienda", "ciudad", "santa", "santo", "norte", "oeste", "general"]);
+const COMMON_PLACE_WORDS = new Set([
+  ...["calle", "calles", "avenida", "bulevar", "pasaje", "ruta", "barrio", "zona", "ciudad", "vivienda"],
+  ...["esquina", "interseccion", "inmediaciones", "altura", "entre"],
+  ...["santa", "santo", "norte", "oeste", "general"],
+]);
 
 const placeWords = ({ locationText }: Pick<DedupIncident, "locationText">) =>
   normalizePlaceName(locationText ?? "")
     .split(/[^a-z0-9]+/)
     .filter((word) => /^[a-z]{4,}$/.test(word) && !COMMON_PLACE_WORDS.has(word));
 
-/** Whether two notes name the same neighborhood, or a street in common. */
-function namePlaceInCommon(a: DedupIncident, b: DedupIncident): boolean {
-  if (a.neighborhood && b.neighborhood && samePlaceName(a.neighborhood, b.neighborhood)) return true;
+/** A neighborhood's name alone: "barrio Chalet" and "B° Chalet" are "chalet". */
+const neighborhoodName = (neighborhood: string | null) =>
+  normalizePlaceName(neighborhood ?? "").replace(/^(?:barrio(?:\s+|$)|b\.?\s*[°º]\s*)/, "");
+
+/** Whether the place `text` words names the neighborhood, as whole words: "vivienda en barrio Chalet" names "Chalet". */
+function namesNeighborhood(text: string | null, neighborhood: string | null): boolean {
+  const spaced = (name: string) => ` ${name.split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `;
+  const name = spaced(neighborhoodName(neighborhood));
+  return name.trim() !== "" && spaced(normalizePlaceName(text ?? "")).includes(name);
+}
+
+/** Whether two notes name the same neighborhood, as such or in how they word the place, or a street in common. */
+export function namePlaceInCommon(a: DedupIncident, b: DedupIncident): boolean {
+  const neighborhood = neighborhoodName(a.neighborhood);
+  if (neighborhood !== "" && neighborhood === neighborhoodName(b.neighborhood)) return true;
+  if (namesNeighborhood(a.locationText, b.neighborhood) || namesNeighborhood(b.locationText, a.neighborhood)) return true;
   const words = new Set(placeWords(a));
   return placeWords(b).some((word) => words.has(word));
 }
@@ -174,13 +191,16 @@ export const knownDistance = (a: DedupIncident, b: DedupIncident, distanceMeters
 
 /**
  * Whether two placed Incidents that are no candidates by type and distance may still be one crime: their types
- * may tell the same one (see `SAME_CRIME_TYPES`), and they lie close together or, when the distance says
- * nothing, name a place in common. Both must be confirmed, since joining them settles what crime it was.
+ * may tell the same one (see `SAME_CRIME_TYPES`), and they lie close together, whatever town each note names. When
+ * the distance says nothing, the towns must not differ, and a point far away needs a place named in common. Both
+ * must be confirmed, since joining them settles what crime it was.
  */
 export function mayBeSameCrime(a: DedupIncident, b: DedupIncident, distanceMeters: number): boolean {
   if (a.status !== "confirmed" || b.status !== "confirmed") return false;
-  if (!typesOfSameCrime(a.crimeType).includes(b.crimeType) || !mayShareLocality(a, b)) return false;
-  return distanceMeters <= DEDUP_RADIUS_METERS || (knownDistance(a, b, distanceMeters) === null && namePlaceInCommon(a, b));
+  if (!typesOfSameCrime(a.crimeType).includes(b.crimeType)) return false;
+  const near = distanceMeters <= DEDUP_RADIUS_METERS;
+  if (knownDistance(a, b, distanceMeters) !== null) return near;
+  return mayShareLocality(a, b) && (near || namePlaceInCommon(a, b));
 }
 
 /** Two candidates placed precisely, close together, on the same exact day need no model to be merged. */
@@ -224,17 +244,19 @@ export type Merged = Standing & {
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place,
  * with the other's locality when its own report names none, an exact date over an approximate one, and the more
- * severe crime type with the title that tells it. When that type is a vehicle theft it also takes the vehicle
- * that either tells; any other type has none. A pending Incident is recalculated from the new report, which
- * confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for that alone; a
- * dismissal needs no place. A doubt about duplicates is not settled by a report: only a reviewer does.
+ * severe crime type with the title that tells it, unless that type is only a guess (a death whose cause is not
+ * confirmed yet). When the type it ends with is a vehicle theft it also takes the vehicle that either tells; any
+ * other type has none. A pending Incident is recalculated from the new report, which confirms or dismisses it. A
+ * confirmation leaves it pending while it still has no place, now for that alone; a dismissal needs no place. A
+ * doubt about duplicates is not settled by a report: only a reviewer does.
  */
 export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
   const place = morePrecise ? incoming : target;
   const date = target.occurredOnApproximate && !incoming.occurredOnApproximate ? incoming : target;
   const severity = ({ crimeType }: DedupIncident) => CRIME_TYPES[crimeType].severity ?? 0;
-  const crime = incoming.status !== "dismissed" && severity(incoming) > severity(target) ? incoming : target;
+  const tellsType = incoming.status !== "dismissed" && incoming.reviewReason !== "unconfirmed_cause";
+  const crime = tellsType && severity(incoming) > severity(target) ? incoming : target;
   let standing: Standing = { status: target.status, reviewReason: target.reviewReason, dismissalReason: target.dismissalReason };
   // A report pending only on its own place still confirms the crime it tells.
   const confirms = incoming.status === "confirmed" || (incoming.status === "pending_review" && incoming.reviewReason === "unresolved_location");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { merge } from "../src/incidents/domain/placement.ts";
+import { mayBeSameCrime, merge } from "../src/incidents/domain/placement.ts";
 import type { DedupIncident } from "../src/incidents/index.ts";
 
 const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
@@ -81,5 +81,35 @@ describe("merging a later report into an Incident", () => {
     const theft = incident({ id: "incoming", crimeType: "robo_vehiculo", vehicle: "motorcycle" });
 
     expect(merge(incident({ id: "target", crimeType: "robo_con_arma" }), theft).vehicle).toBeNull();
+  });
+
+  it("takes the more severe type with its title, but not from a death whose cause is not confirmed", () => {
+    const target = incident({ id: "target", crimeType: "herido_arma_fuego", title: "Baleado" });
+    const death = incident({ id: "incoming", crimeType: "homicidio", title: "Homicidio" });
+
+    expect(merge(target, death)).toMatchObject({ crimeType: "homicidio", title: "Homicidio" });
+    expect(merge(target, { ...death, status: "pending_review", reviewReason: "unconfirmed_cause" })).toMatchObject({
+      crimeType: "herido_arma_fuego",
+      title: "Baleado",
+    });
+  });
+});
+
+describe("whether two notes placed only on a street, kilometers apart, may tell one crime", () => {
+  const onStreet = (locationText: string | null, neighborhood: string | null) =>
+    incident({ locationText, neighborhood, geocodedPrecision: "street" });
+
+  it.each([
+    ["the same neighborhood, one with its prefix", onStreet("Lamadrid", "barrio Chalet"), onStreet("Jujuy", "Chalet"), true],
+    ["the same neighborhood, abbreviated", onStreet("Lamadrid", "B° Chalet"), onStreet("Jujuy", "Barrio Chalet"), true],
+    ["a neighborhood the other names in its place", onStreet("Lamadrid", "Chalet"), onStreet("vivienda en barrio Chalet", null), true],
+    ["the same, the other way around", onStreet("B° Sur", null), onStreet("Jujuy", "barrio Sur"), true],
+    ["different neighborhoods", onStreet("Lamadrid", "barrio Chalet"), onStreet("Jujuy", "barrio Sur"), false],
+    ["no neighborhood at all", onStreet("Lamadrid", null), onStreet("Jujuy", null), false],
+    ["a prefix with no name", onStreet("Lamadrid", "barrio "), onStreet("barrio Sur", null), false],
+    ["only common words", onStreet("ruta 1, pasaje 5", null), onStreet("Ruta 11, pasaje 9, bulevar", null), false],
+  ])("%s", (_, a, b, expected) => {
+    expect(mayBeSameCrime(a, b, 9000)).toBe(expected);
+    expect(mayBeSameCrime(b, a, 9000)).toBe(expected);
   });
 });

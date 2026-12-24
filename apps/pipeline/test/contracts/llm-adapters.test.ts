@@ -339,7 +339,7 @@ describe("duplicate judge contract", () => {
 
     const { answers, usage } = await judge.judge([question, question]);
 
-    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v3");
+    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v4");
     expect(answers).toEqual([{ verdict: "same" }, { verdict: "unsure" }]);
     expect(usage).toHaveLength(2);
     const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
@@ -360,8 +360,8 @@ describe("duplicate judge contract", () => {
   });
 
   it("is chosen with LLM_DEDUPLICATOR, Claude Haiku by default", () => {
-    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v3");
-    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v3");
+    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v4");
+    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v4");
     expect(() => llmStagesFromEnv({ LLM_DEDUPLICATOR: "jev" })).toThrow(/cannot act as the judge/);
   });
 });

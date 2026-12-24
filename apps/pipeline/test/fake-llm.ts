@@ -57,7 +57,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
   const scripts = new Map<string, Script>();
   const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][] };
   let cost = costPerCall;
-  let verdict: DuplicateVerdict = "unsure";
+  let verdict: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict) = "unsure";
 
   const scriptOf = (publication: PublicationText) =>
     [...scripts].find(([key]) => publication.text.toLowerCase().includes(key.toLowerCase()))?.[1] ?? {};
@@ -109,7 +109,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     maxCostUsd,
     async judge(questions) {
       seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
-      return { answers: questions.map(() => ({ verdict })), usage: usage("fake/judge", questions.length) };
+      return { answers: questions.map(({ a, b }) => ({ verdict: typeof verdict === "function" ? verdict(a.title ?? "", b.title ?? "") : verdict })), usage: usage("fake/judge", questions.length) };
     },
   };
 
@@ -119,8 +119,8 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     script(key: string, script: Script) {
       scripts.set(key, script);
     },
-    /** Sets what the duplicate judge answers from now on. */
-    judgeSays(answer: DuplicateVerdict) {
+    /** Sets what the duplicate judge answers from now on, the same for every pair or by the pair's titles. */
+    judgeSays(answer: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict)) {
       verdict = answer;
     },
     /** Changes what each later model call costs. */

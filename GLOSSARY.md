@@ -87,7 +87,7 @@ _Avoid_: Hecho borrado, hecho rechazado
 _Code_: status `dismissed`, DismissalReason (`outside_urban_area`, `ruled_out`)
 
 **Posible duplicado**:
-Par de **Hechos** del mismo **Tipo de delito**, cercanos en lugar y fecha, que la deduplicación no pudo confirmar ni descartar como el mismo **Hecho**: quedan separados y pendientes de revisión, cada uno apuntando al otro. Cuando sí son el mismo, se fusionan y el **Hecho** acumula las **Publicaciones** de ambos.
+Par de **Hechos** del mismo **Tipo de delito**, o de tipos que pueden ser el mismo caso, cercanos en lugar y fecha, que la deduplicación no pudo confirmar ni descartar como el mismo **Hecho**: quedan separados y pendientes de revisión, cada uno apuntando al otro. Cuando sí son el mismo, se fusionan y el **Hecho** acumula las **Publicaciones** de ambos.
 _Code_: ReviewReason `possible_duplicate`, `possibleDuplicateOf`
 
 **Motivo de descarte**:

@@ -11,6 +11,7 @@ import {
   mayFollowUp,
   mayShareLocality,
   merge,
+  namePlaceInCommon,
   type PlaceQuery,
   placementOf,
   typesOfSameCrime,
@@ -93,8 +94,9 @@ export type DeduplicationSummary = { compared: number; merged: number; possibleD
  *
  * When none matches, it is compared with up to `LOOSE_CANDIDATES` confirmed Incidents that may be the same crime
  * told differently (see `mayBeSameCrime`): of a related type, such as a wounded person who later died, or
- * placed only on a street, where the distance says nothing. The model always decides, only a "same" merges, and
- * a doubt marks nothing.
+ * placed only on a street, where the distance says nothing. Those that name a place in common go first, then the
+ * nearest. The model always decides and only a "same" merges. A doubt marks both as possible duplicates, as above,
+ * unless one is placed only on a street: with no distance to back it, a doubt takes neither off the map.
  *
  * When no placed Incident matches, the report may still follow up one left pending with no place: those
  * of the same type within `DEDUP_WINDOW_DAYS`, in the same town when both name one, and with no open doubt
@@ -134,19 +136,26 @@ export const deduplicateIncidents =
         // An unknown date brings them together by chance: a doubt then takes neither off the map.
         if (verdict === "unsure" && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubtful ??= candidate;
       }
-      if (!target && !doubtful && comparable) {
+      const doubtsSameType = doubtful !== undefined;
+      if (!target && !doubtsSameType && comparable) {
         const compared = new Set(candidates.map(({ incident }) => incident.id));
         const loose = (await repo.placedCandidates(incoming, typesOfSameCrime(incoming.crimeType), DEDUP_WINDOW_DAYS))
           .filter(({ incident, distanceMeters }) => !compared.has(incident.id) && mayBeSameCrime(incoming, incident, distanceMeters))
+          // The sort is stable: each half stays nearest first.
+          .sort((a, b) => Number(namePlaceInCommon(incoming, b.incident)) - Number(namePlaceInCommon(incoming, a.incident)))
           .slice(0, LOOSE_CANDIDATES);
         for (const { incident: candidate, distanceMeters } of loose) {
-          if ((await ask(candidate, incoming, knownDistance(candidate, incoming, distanceMeters))) === "same") {
+          const known = knownDistance(candidate, incoming, distanceMeters);
+          const verdict = await ask(candidate, incoming, known);
+          if (verdict === "same") {
             target = candidate;
             break;
           }
+          if (verdict === "unsure" && known !== null) doubtful ??= candidate;
         }
       }
-      if (!target && !doubtful && incoming.dismissalReason !== "outside_urban_area") {
+      // A doubt about a related type does not end the search: a "same" still wins over it.
+      if (!target && !doubtsSameType && incoming.dismissalReason !== "outside_urban_area") {
         const unlocated = (await repo.unlocatedCandidates(incoming, DEDUP_WINDOW_DAYS))
           .filter((candidate) => mayFollowUp(incoming, candidate) && mayShareLocality(incoming, candidate))
           .slice(0, UNLOCATED_CANDIDATES);

@@ -158,6 +158,18 @@ describe("review the pending Incidents by hand", () => {
     expect(await pipeline.extractedIncidents()).toMatchObject([{ title: "Asalto", crimeType: "robo_con_arma", localityHint: "Santa Fe", vehicle: null }]);
   });
 
+  it("merging a death of unconfirmed cause into a wounded person does not make it a confirmed homicide", async () => {
+    llm.script("hallaron", { incidents: [{ crimeType: "homicidio", title: "Hallazgo", unconfirmedCause: true, locationText: "Moreno 3100" }] });
+    llm.script("balearon", { incidents: [{ crimeType: "herido_arma_fuego", title: "Baleado", locationText: "Moreno 3600" }] });
+    await settle([await publish("balacera", "Lo balearon."), await publish("hallazgo", "Hallaron muerto a un hombre.", "2026-12-02")]);
+    const byTitle = Object.fromEntries((await pipeline.extractedIncidents()).map((i) => [i.title, i.id]));
+
+    await pipeline.resolveIncident(byTitle.Hallazgo!, { action: "merge", into: byTitle.Baleado! });
+
+    expect(await pipeline.extractedIncidents()).toMatchObject([{ crimeType: "herido_arma_fuego", title: "Baleado", status: "confirmed" }]);
+    expect(await standing()).toEqual({ Baleado: ["confirmed", null, 2] });
+  });
+
   it("dismissing one keeps it out of the map, its Publication stored", async () => {
     llm.script("estafa", { incidents: [{ crimeType: "cuento_del_tio", title: "Estafa", locationText: "Moreno 3600" }] });
     const [pending] = await settle([await publish("estafa", "Una estafa.")]);
