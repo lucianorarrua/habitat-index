@@ -1,4 +1,4 @@
-import { CRIME_TYPES, EXPORT_SCHEMA_VERSION, type IncidentExport, incidentExportSchema, isWebUrl } from "@habitat/shared";
+import { CRIME_TYPES, EXPORT_SCHEMA_VERSION, type IncidentExport, incidentExportSchema, isWebUrl, TIME_ZONE } from "@habitat/shared";
 import type { ExportableIncident } from "../domain/incident.ts";
 import type { ExportTarget, IncidentRepository } from "../domain/ports.ts";
 
@@ -28,10 +28,19 @@ function withWebLinks(incidents: ExportableIncident[], warn: (message: string) =
   });
 }
 
+/** How far back the map goes, in years: a note about a trial may tell a crime from long before. */
+const EXPORTED_YEARS = 2;
+
+/** The oldest day exported, as `YYYY-MM-DD`: today's date in Santa Fe, 24 months ago. */
+function oldestExportedDay(now: Date): string {
+  const [year, ...monthAndDay] = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(now).split("-");
+  return [Number(year) - EXPORTED_YEARS, ...monthAndDay].join("-");
+}
+
 /**
  * Exports an urban area's confirmed Incidents to its static file, each with its detail and the
  * Publications that support it. A Publication whose link is not http or https is left out, and so is an
- * Incident left with none (see `withWebLinks`), reported through `warn`. The rest is validated against
+ * Incident left with none (see `withWebLinks`), reported through `warn`. One that happened more than 24 months ago stays stored but is not exported. The rest is validated against
  * the shared schema before writing: if it still does not comply, or the urban area is not loaded, it
  * fails without touching the target.
  */
@@ -42,7 +51,8 @@ export const exportIncidents =
     if (!stored) {
       throw new UrbanAreaNotLoaded(`No urban area "${slug}" is loaded; nothing was exported.`);
     }
-    const incidents = withWebLinks(stored, warn);
+    const oldest = oldestExportedDay(now());
+    const incidents = withWebLinks(stored.filter(({ occurredOn }) => occurredOn >= oldest), warn);
     const result = incidentExportSchema.safeParse({
       version: EXPORT_SCHEMA_VERSION,
       urbanArea: slug,

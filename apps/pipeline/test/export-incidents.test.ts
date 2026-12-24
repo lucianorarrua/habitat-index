@@ -20,7 +20,9 @@ import { AIRE, scenario } from "./scenario.ts";
 let target: string;
 const llm = fakeLlm();
 const georef = fakeGeocoder();
-const pipeline = usePipeline({ exportDirectory: () => target, llm: llm.stages, geocoders: [georef.geocoder] });
+/** Just past midnight UTC, still 2 December in Santa Fe. */
+const now = () => new Date("2026-12-03T01:00:00.000Z");
+const pipeline = usePipeline({ now, exportDirectory: () => target, llm: llm.stages, geocoders: [georef.geocoder] });
 const { publish, settle } = scenario(pipeline);
 
 beforeEach(async () => {
@@ -94,6 +96,22 @@ describe("export an urban area's Incidents", () => {
     expect((await readExport("gran-santa-fe")).incidents).toEqual([]);
   });
 
+  it("leaves out Incidents from more than 24 months ago, such as those a note about a trial tells, and keeps them stored", async () => {
+    llm.script("condena", {
+      incidents: [
+        { crimeType: "homicidio", title: "Viejo", locationText: "Moreno 3600", occurredOn: "2024-12-01", daysBeforePublication: null },
+        { crimeType: "robo", title: "En el límite", locationText: "Moreno 3600", occurredOn: "2024-12-02", daysBeforePublication: null },
+      ],
+    });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    await settle([await publish("condena", "Una condena.")]);
+
+    await pipeline.exportIncidents("gran-santa-fe");
+
+    expect((await readExport("gran-santa-fe")).incidents.map((i) => i.title)).toEqual(["En el límite"]);
+    expect(await pipeline.extractedIncidents()).toHaveLength(2);
+  });
+
   it("an Incident the extractor gave no title is titled with its crime type, rather than failing the whole export", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo", title: "", locationText: "Moreno 3600" }] });
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
@@ -128,7 +146,7 @@ describe("export an urban area's Incidents", () => {
       extracted: () => Promise.resolve([]),
       exportable: () => Promise.resolve([invalid]),
     };
-    const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target));
+    const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target), now);
 
     await expect(exportWithInvalidData("gran-santa-fe")).rejects.toThrow(InvalidExport);
     expect(await readdir(target)).toEqual([]);
@@ -155,7 +173,7 @@ describe("export an urban area's Incidents", () => {
     };
     const warnings: string[] = [];
 
-    await exportIncidents(repo, fileExportTarget(() => target), undefined, (message) => warnings.push(message))("gran-santa-fe");
+    await exportIncidents(repo, fileExportTarget(() => target), now, (message) => warnings.push(message))("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents.map((i) => [i.id, i.publications.map((p) => p.url)])).toEqual([
       ["mixed", ["https://www.airedesantafe.com.ar/a"]],
