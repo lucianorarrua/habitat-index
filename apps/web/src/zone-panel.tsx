@@ -3,6 +3,7 @@ import { type Ref, useEffect, useId, useRef } from "react";
 import { bandColor, bandPhrase, bandTextColor, isDarkBand } from "./bands.ts";
 import { WeightedSum } from "./figure.tsx";
 import { FloatingCard } from "./floating-card.tsx";
+import { MethodologyLink } from "./methodology-link.tsx";
 import { countCells, formatArea, sumRangeText } from "./text.ts";
 import { zoneSummary } from "./zones.ts";
 
@@ -52,6 +53,9 @@ export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
       <button type="button" className="mt-5 min-h-11 w-full rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onOpenCell}>
         Ver los hechos de este punto
       </button>
+      <p className="mt-4">
+        <MethodologyLink>Cómo se calcula el índice</MethodologyLink>
+      </p>
     </FloatingCard>
   );
 }

@@ -1,11 +1,12 @@
 import { CRIME_TYPES, type CrimeType, dayOf, EXPORT_WINDOW_MONTHS, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
 import { BlockToggle } from "./block-toggle.tsx";
-import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./crime-groups.ts";
+import { CRIME_GROUPS, type CrimeGroup } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
 import { Segments } from "./segments.tsx";
+import { SeverityScale } from "./severity-scale.tsx";
 import { formatNumber, withoutPlaceText } from "./text.ts";
 import { GroupTile } from "./tile.tsx";
 
@@ -64,13 +65,7 @@ export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange,
 
       <div className="mt-auto">
         <h2 className="mb-2 text-label font-semibold">Gravedad</h2>
-        <ul className="flex text-center tabular-nums">
-          {SEVERITY_BANDS.map(({ id, label }) => (
-            <li key={id} className={`flex-1 py-1.5 ${BAND_STYLE[id]}`}>
-              {label}
-            </li>
-          ))}
-        </ul>
+        <SeverityScale />
         <p className="mt-3 text-label text-shell-muted">
           Solo hechos publicados por medios locales y ubicados con precisión. {withoutPlaceText(withoutPlace, "en el mapa")} Que un lugar no
           tenga marcas no quiere decir que no haya pasado nada.
