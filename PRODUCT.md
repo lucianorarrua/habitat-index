@@ -28,7 +28,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 ## Capabilities and Constraints
 
 - Primera UI (#10): mapa, marcadores, detalle, atribución, y filtros por período y por tipo de delito. Los filtros los sumó el mantenedor al alcance del ticket.
-- Capa del Índice de seguridad (spec #2), con el diseño acordado en #46: Celdas coloreadas por Franja, Zonas, paneles de Celda, de Zona y de Barrio, y una página pública de metodología. Sus parámetros son provisorios hasta calibrarlos con datos reales (#45).
+- Capa del Índice de seguridad (spec #2), con el diseño acordado en #46: Celdas coloreadas por Franja, Zonas, paneles de Celda, de Zona y de Barrio, y una página pública de metodología. Sus parámetros se eligieron con datos reales (#45) y son provisorios hasta revisarlos después de la carga histórica (#11).
 - La Franja compara dentro del núcleo, con los Hechos de 24 meses. Los filtros no la cambian.
 - Vocabulario de `GLOSSARY.md`: Hecho, Publicación, Tipo de delito, Gravedad, Núcleo urbano, Capa, Franja, Zona, Barrio. En la interfaz, una Celda se llama «hexágono». Interfaz en español rioplatense.
 - Nunca se muestran nombres, apodos ni edades, ni el título original del medio.

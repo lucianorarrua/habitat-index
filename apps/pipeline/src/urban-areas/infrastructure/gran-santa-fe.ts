@@ -17,7 +17,7 @@ export const GRAN_SANTA_FE: UrbanArea = {
   mainLocality: "Santa Fe",
   cities: GRAN_SANTA_FE_CITIES,
   places: GRAN_SANTA_FE_PLACES,
-  // Provisional until the prototype on real data settles them (#45), except the dwellings.
+  // Chosen on the map with real data (#45), provisional until reviewed after the historical backfill (#11): see ADR 0001.
   securityIndex: {
     h3Resolution: 8,
     neighborRingWeights: [0.5],
