@@ -90,6 +90,15 @@ _Code_: status `dismissed`, DismissalReason (`outside_urban_area`, `ruled_out`)
 Par de **Hechos** del mismo **Tipo de delito**, o de tipos que pueden ser el mismo caso, cercanos en lugar y fecha, que la deduplicación no pudo confirmar ni descartar como el mismo **Hecho**: quedan separados y pendientes de revisión, cada uno apuntando al otro. Cuando sí son el mismo, se fusionan y el **Hecho** acumula las **Publicaciones** de ambos.
 _Code_: ReviewReason `possible_duplicate`, `possibleDuplicateOf`
 
+**Hechos distintos**:
+Par de **Hechos** que una persona separó al confirmar un **Posible duplicado**: no se vuelven a comparar ni a unir.
+_Code_: `distinct_incident` (tabla), `markDistinct`
+
+**Reproceso**:
+Volver a ubicar y a comparar los **Hechos** ya guardados con las reglas vigentes, sin releer sus **Publicaciones** y sin deshacer lo que decidió una persona. Por defecto solo muestra qué cambiaría.
+_Avoid_: Carga histórica (procesa **Publicaciones** viejas por primera vez)
+_Code_: `reprocess`, reprocessIncidents
+
 **Motivo de descarte**:
 Razón por la que una **Publicación** no respalda ningún **Hecho**, de una lista cerrada de la taxonomía v1 (`docs/taxonomia-tipos-de-delito.md`).
 _Code_: DiscardReason (`no_delito` → `not_crime`, `agregado` → `aggregate`, `estadistica` → `statistics`, `opinion` → `opinion`, `sin_hecho_ubicable` → `no_locatable_incident`, `accidente_vial` → `road_accident`, `excluido_taxonomia` → `excluded_by_taxonomy`, `otro` → `other`)
@@ -99,9 +108,9 @@ Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, interse
 _Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`); `locationPrecision` y `geocodedPrecision`
 
 **Localidad**:
-Ciudad o pueblo donde ocurrió un **Hecho**, según lo nombra la **Publicación**; si ninguna lo nombra, queda sin dato. Orienta al geocodificador, pero no decide la pertenencia al **Núcleo urbano**.
+Ciudad o pueblo donde ocurrió un **Hecho**, según lo nombra la **Publicación**; si ninguna lo nombra, queda sin dato. Orienta al geocodificador y dice qué **Hechos** pueden ser el mismo, para lo que cada ciudad incluye sus distritos y barrios (Colastiné es parte de Santa Fe; Santo Tomé no). Decide la pertenencia al **Núcleo urbano** solo de un **Hecho** que no se pudo ubicar y nombra, sin dudas, una localidad de afuera.
 _Avoid_: Ciudad, municipio
-_Code_: locality (en la exportación), `localityHint` (en el **Hecho** guardado)
+_Code_: locality (en la exportación), `localityHint` (en el **Hecho** guardado), City (cada ciudad del núcleo con lo que incluye)
 
 **Vehículo robado**:
 Auto o moto que se llevaron en un **Hecho** de tipo `robo_vehiculo`; si ninguna **Publicación** lo dice, queda sin dato.

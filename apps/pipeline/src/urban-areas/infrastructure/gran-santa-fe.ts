@@ -1,4 +1,5 @@
 import type { MultiPolygon, UrbanArea } from "../domain/urban-area.ts";
+import { GRAN_SANTA_FE_CITIES, GRAN_SANTA_FE_PLACES } from "./gran-santa-fe-places.ts";
 import traced from "./gran-santa-fe.json" with { type: "json" };
 
 /**
@@ -14,4 +15,6 @@ export const GRAN_SANTA_FE: UrbanArea = {
   source: { name: "IGN", attribution: traced.properties.attribution, version: traced.properties.downloadedOn },
   province: "Santa Fe",
   mainLocality: "Santa Fe",
+  cities: GRAN_SANTA_FE_CITIES,
+  places: GRAN_SANTA_FE_PLACES,
 };

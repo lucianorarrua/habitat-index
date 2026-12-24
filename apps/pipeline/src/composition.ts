@@ -18,7 +18,10 @@ import {
   exportIncidents,
   fileExportTarget,
   geocodeIncidents,
+  type City,
   type Geocoder,
+  rememberingJudge,
+  reprocessIncidents,
   type HistoryWindow,
   listExtractedIncidents,
   judgeReserve,
@@ -76,6 +79,8 @@ export type PipelineOptions = {
   llm: LlmStages;
   /** The geocoders, tried in order until one resolves a place: Georef first, then the fallback. */
   geocoders: Geocoder[];
+  /** What belongs to each city of the urban area, for the localities that Publications name. */
+  cities: City[];
   /** Monthly model budget, and the clock that every budget and the export read, overridable for tests. */
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
@@ -99,7 +104,7 @@ export type BackfillRun = {
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, cities, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
@@ -108,6 +113,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   const spend = drizzleSpendLedger(db);
   const monthly = monthlyBudget(spend, assessment?.monthlyBudgetUsd, assessment?.now);
   const placements = drizzlePlacementRepository(db);
+  const judge = rememberingJudge(db, llm.judge);
   const readers: FeedReaders = {
     rss: rssReader(http),
     sitemap: sitemapReader(http),
@@ -120,7 +126,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     storePublication: storePublication(publications, httpPageFetcher(http)),
     assessPublications: assessPublications(assessments, monthly, llm),
     geocodeIncidents: geocodeIncidents(placements, geocoders),
-    deduplicateIncidents: deduplicateIncidents(placements, llm.judge, monthly),
+    deduplicateIncidents: deduplicateIncidents(placements, judge, monthly, cities),
   };
   const geocodeAll = () => untilDone(stages.geocodeIncidents, settledNone, ["deferred"]);
   const deduplicateAll = () => untilDone(stages.deduplicateIncidents);
@@ -168,7 +174,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
           const assess = assessPublications(assessments, backfillUpTo(budgetUsd - judgeReserve(budgetUsd)), llm);
           const assessment = await assessHistory(assessments, assess, window)(onRound, limit);
           const geocoding = await geocodeAll();
-          const deduplication = await untilDone(deduplicateIncidents(placements, llm.judge, backfillUpTo(budgetUsd)));
+          const deduplication = await untilDone(deduplicateIncidents(placements, judge, backfillUpTo(budgetUsd), cities));
           await tellUsed();
           return { ...assessment, geocoding, deduplication };
         } catch (error) {
@@ -189,6 +195,11 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     backfillSummary: () => summarizeHistory(assessments, spend, requireHistory())(),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),
+    /**
+     * Locates and compares again what was already processed, on the monthly budget. Not while a backfill runs: two
+     * processes must not deduplicate at once.
+     */
+    reprocessIncidents: (options?: { apply?: boolean }) => lock.run(() => reprocessIncidents(placements, geocoders, judge, monthly, cities)(options)),
     ...stages,
     /** Registers this process as the worker of every stage queue. */
     startWorkers: () =>

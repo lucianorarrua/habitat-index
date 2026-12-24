@@ -32,7 +32,7 @@ export const pendingIncidents = (repo: ReviewRepository) => () => repo.pending()
 /**
  * Applies a reviewer's decision to an Incident. Confirming one that was pending as a possible duplicate
  * says it is a different Incident from its partner, so the partner, pending for that doubt alone, is
- * confirmed too. Confirming or dismissing it settles the pair either way: a partner pending for a doubt
+ * confirmed too, and the two are recorded as distinct: they are never compared or merged again. Confirming or dismissing it settles the pair either way: a partner pending for a doubt
  * of its own keeps it, without the pointer. Dismissing one says nothing about whether its partner is
  * real, so a partner pending for the duplicate doubt alone stays so, now for a reviewer to look at on its
  * own. Merging settles the doubt the other way: the absorbing Incident is confirmed unless it was
@@ -66,14 +66,20 @@ export const resolveIncident =
           );
         }
         const partner = await pairedWith();
+        if (incident.possibleDuplicateOf) await repo.markDistinct(id, incident.possibleDuplicateOf);
         await repo.settle(id, CONFIRMED);
-        if (partner?.status === "pending_review" && partner.reviewReason === "possible_duplicate") await repo.settle(partner.id, CONFIRMED);
+        await repo.markReviewed(id);
+        if (partner?.status === "pending_review" && partner.reviewReason === "possible_duplicate") {
+          await repo.settle(partner.id, CONFIRMED);
+          await repo.markReviewed(partner.id);
+        }
         else if (partner) await repo.forgetPossibleDuplicate(partner.id);
         return;
       }
       case "dismiss": {
         const partner = await pairedWith();
         await repo.settle(id, dismissed(incident, "ruled_out"));
+        await repo.markReviewed(id);
         if (partner) await repo.forgetPossibleDuplicate(partner.id);
         return;
       }
@@ -82,6 +88,7 @@ export const resolveIncident =
         if (!target) throw new IncidentNotFound(`No Incident has the id ${resolution.into}.`);
         const partner = await pairedWith();
         await repo.merge(id, target.id, mergeByReviewer(target, incident));
+        await repo.markReviewed(target.id);
         if (partner && partner.id !== target.id) await repo.forgetPossibleDuplicate(partner.id);
         return;
       }
@@ -90,7 +97,8 @@ export const resolveIncident =
         // What kept it pending was the location, which the reviewer just gave.
         const standing = incident.reviewReason === "unresolved_location" ? CONFIRMED : incident;
         const place = { point: resolution.point, precision: resolution.precision ?? "address" };
-        return repo.relocate(id, placementOf(standing, place, urbanArea), REVIEWER_GEOCODER);
+        await repo.relocate(id, placementOf(standing, place, urbanArea), REVIEWER_GEOCODER);
+        return repo.markReviewed(id);
       }
     }
   };

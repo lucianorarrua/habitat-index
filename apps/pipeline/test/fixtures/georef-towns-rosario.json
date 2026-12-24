@@ -1,0 +1,1 @@
+{"cantidad":1,"inicio":0,"localidades":[{"centroide":{"lat":-32.9472133838031,"lon":-60.6331755763544},"id":"82084270","nombre":"Rosario"}],"parametros":{"campos":["id","nombre","centroide.lat","centroide.lon"],"exacto":true,"max":10,"nombre":"Rosario"},"total":1}

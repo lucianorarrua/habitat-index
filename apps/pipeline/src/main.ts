@@ -5,8 +5,9 @@ import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
+import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
+import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, type Resolution, type StageRunner } from "./incidents/index.ts";
 import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
@@ -50,11 +51,8 @@ const pipeline = createPipeline(db, {
   history: GRAN_SANTA_FE_HISTORY,
   backfillBudgetUsd,
   lock,
-  // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
-  geocoders: [
-    georefGeocoder({ http, province: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
-    photonGeocoder({ http, state: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
-  ],
+  geocoders: geocodersFor(GRAN_SANTA_FE, http),
+  cities: GRAN_SANTA_FE.cities,
 });
 
 /** Starts pg-boss and this process's stage workers, for the commands that run jobs. */
@@ -206,6 +204,37 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   async resolve(id = "", action = "", ...rest: string[]) {
     await pipeline.resolveIncident(id, resolutionOf(action, rest));
     if (action === "locate") await pipeline.placeIncidents();
+    await commands.export!();
+  },
+  /**
+   * Locates and compares again, with today's rules, the Incidents already processed, without reading their Publications
+   * again. It only lists what would change, on the monthly model budget; `reprocess apply` stores it and re-exports.
+   * What a person settled stands. Run it with the worker stopped.
+   */
+  async reprocess(...args: string[]) {
+    const [mode] = args;
+    if (args.length > 1 || (mode !== undefined && mode !== "apply")) throw new UsageError("Usage: reprocess [apply]");
+    const report = await pipeline.reprocessIncidents({ apply: mode === "apply" }).catch((error: unknown) => {
+      if (error instanceof ReprocessBudgetSpent) {
+        throw new UsageError(`${error.message} Nothing was changed. What the model answered is kept: run it again once there is budget.`, { cause: error });
+      }
+      if (error instanceof IncidentsWaiting) throw new UsageError(`${error.message} Run place first.`, { cause: error });
+      throw error;
+    });
+    const row = (i: IncidentSummary) => ({ date: i.occurredOn, type: i.crimeType, title: i.title, place: [i.locationText, i.neighborhood, i.localityHint].filter(Boolean).join(" / "), id: i.id });
+    const list = (title: string, rows: object[]) => {
+      console.log(`${title}: ${rows.length}`);
+      if (rows.length > 0) console.table(rows);
+    };
+    list("Located differently", report.relocated.map(({ incident, from, to, geocoder }) => ({ ...row(incident), from: from ?? "no place", to, geocoder })));
+    list("Dismissed, outside the urban area", report.dismissed.map(row));
+    list("Merged, each pair one after the other", report.merged.flatMap(({ kept, absorbed }, i) => [{ pair: i + 1, "": "kept", ...row(kept) }, { pair: i + 1, "": "absorbed", ...row(absorbed) }]));
+    list("No longer a possible duplicate", report.settled.map(row));
+    if (report.unchecked > 0) console.log(`${report.unchecked} could not be located again because a geocoder is down: run it again later.`);
+    if (!report.applied) {
+      console.log("Nothing was changed. To store this: reprocess apply");
+      return;
+    }
     await commands.export!();
   },
 };

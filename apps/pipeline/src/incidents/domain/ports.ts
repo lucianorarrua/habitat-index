@@ -34,7 +34,7 @@ export interface Geocoder {
 /** An Incident waiting for the geocoding stage. */
 export type IncidentToGeocode = Pick<DedupIncident, "id" | "status" | "reviewReason" | "dismissalReason"> & { query: PlaceQuery };
 
-/** The Incidents the geocoding and deduplication stages work on. */
+/** The Incidents the geocoding and deduplication stages work on. No candidate is one a reviewer told apart from the Incident. */
 export interface PlacementRepository {
   /**
    * Up to `limit` Incidents not geocoded yet: those never tried first, in the order they were reported,
@@ -61,20 +61,46 @@ export interface PlacementRepository {
    */
   placedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
   /**
-   * Already compared Incidents pending review with no place, of the same type and within `windowDays` of
+   * Already compared Incidents pending review with no place, of any of `types` and within `windowDays` of
    * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those
    * that share a Publication with it.
    */
-  unlocatedCandidates(incident: DedupIncident, windowDays: number): Promise<DedupIncident[]>;
+  unlocatedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<DedupIncident[]>;
   /**
    * Folds `incomingId` into `targetId`: the target takes its Publications and the merged fields (losing its
-   * possible duplicate once it is no longer pending), and the incoming one is deleted.
+   * possible duplicate once it is no longer pending), and the incoming one is deleted. The target is from then on
+   * distinct from whatever a reviewer told either of them apart from.
    */
   merge(incomingId: string, targetId: string, merged: Merged): Promise<void>;
   /** Keeps both Incidents apart but pending review, each pointing to the other as a possible duplicate. */
   markPossibleDuplicates(a: DedupIncident, b: DedupIncident): Promise<void>;
+  /**
+   * Already compared Incidents with a place, confirmed or pending, of any of `types` and within `windowDays` of
+   * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those that share a
+   * Publication with it. It is for an `incident` with no place, so no distance is known.
+   */
+  locatedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<DedupIncident[]>;
   /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
   markDeduplicated(id: string): Promise<void>;
+}
+
+/** An Incident already processed, to be located and compared again. */
+export type ReprocessedIncident = DedupIncident & {
+  query: PlaceQuery;
+  /** Whether a reviewer decided on it. */
+  reviewed: boolean;
+};
+
+/** The Incidents already located and compared, to do both again with other rules. */
+export interface ReprocessRepository extends PlacementRepository {
+  /** Every geocoded and compared Incident that is not dismissed. */
+  processed(): Promise<ReprocessedIncident[]>;
+  /** Leaves the Incident standing so, with no possible duplicate. */
+  reopen(id: string, standing: Pick<Placement, "status" | "reviewReason" | "dismissalReason">): Promise<void>;
+  /** Leaves every Incident that is not dismissed to be compared again. */
+  restartDeduplication(): Promise<void>;
+  /** Runs `work` as a whole, which nobody else sees until it ends: stored when `keep`, undone otherwise or when it fails. */
+  rehearse<T>(keep: boolean, work: (repo: ReprocessRepository) => Promise<T>): Promise<T>;
 }
 
 /** Decides, for two candidates that are not surely one Incident, whether they are; `unsure` keeps them apart. */
@@ -92,6 +118,10 @@ export type PendingIncident = ExtractedIncidentRecord;
 export interface ReviewRepository {
   pending(): Promise<PendingIncident[]>;
   find(id: string): Promise<DedupIncident | undefined>;
+  /** Records that a reviewer told the two Incidents apart, so they are never compared again. */
+  markDistinct(id: string, otherId: string): Promise<void>;
+  /** Records that a reviewer decided on the Incident. */
+  markReviewed(id: string): Promise<void>;
   /** Sets where the Incident stands, clearing its possible duplicate when it is no longer pending. */
   settle(id: string, standing: Pick<Placement, "status" | "reviewReason" | "dismissalReason">): Promise<void>;
   /** Drops the Incident's pointer to a possible duplicate, leaving where it stands as it is. */

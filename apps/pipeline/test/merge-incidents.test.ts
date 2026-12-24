@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mayBeSameCrime, merge, mergeByReviewer } from "../src/incidents/domain/placement.ts";
+import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import type { DedupIncident } from "../src/incidents/index.ts";
 
 const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
@@ -9,7 +10,7 @@ const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
   occurredOnApproximate: false,
   locationText: "barrio Sur",
   neighborhood: "Sur",
-  localityHint: "Santa Fe",
+  localityHint: "Santa Fe", locationPrecision: "neighborhood",
   vehicle: null,
   title: "Robo",
   location: { longitude: -60.7, latitude: -31.633 },
@@ -184,7 +185,7 @@ describe("whether two notes placed only on a street, kilometers apart, may tell 
     ["a prefix with no name", onStreet("Lamadrid", "barrio "), onStreet("barrio Sur", null), false],
     ["only common words", onStreet("ruta 1, pasaje 5", null), onStreet("Ruta 11, pasaje 9, bulevar", null), false],
   ])("%s", (_, a, b, expected) => {
-    expect(mayBeSameCrime(a, b, 9000)).toBe(expected);
-    expect(mayBeSameCrime(b, a, 9000)).toBe(expected);
+    expect(mayBeSameCrime(GRAN_SANTA_FE.cities, a, b, 9000)).toBe(expected);
+    expect(mayBeSameCrime(GRAN_SANTA_FE.cities, b, a, 9000)).toBe(expected);
   });
 });

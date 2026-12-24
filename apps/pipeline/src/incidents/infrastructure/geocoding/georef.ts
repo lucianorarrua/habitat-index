@@ -1,10 +1,10 @@
 import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts";
 import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { Geocoder } from "../../domain/ports.ts";
-import { samePlaceName } from "../../domain/placement.ts";
-import { addressText } from "./place-text.ts";
+import { type City, cityOf, samePlaceName } from "../../domain/locality.ts";
+import { addressTexts } from "./place-text.ts";
 
-const API = "https://apis.datos.gob.ar/georef/api";
+export const GEOREF_API = "https://apis.datos.gob.ar/georef/api";
 
 type Street = { nombre: string | null };
 type GeorefAddress = {
@@ -35,6 +35,8 @@ export type GeorefOptions = {
   province: string;
   /** The census locality asked when the Publication names none: the urban area's main city. */
   defaultLocality: string;
+  /** The urban area's cities: what they include is never looked for in another province. */
+  cities?: City[];
   baseUrl?: string;
 };
 
@@ -47,7 +49,8 @@ const BUENOS_AIRES_CITY = {
   commonNames: ["Buenos Aires", "Ciudad de Buenos Aires", "Capital Federal", "CABA"],
 };
 
-const officialName = (locality: string) =>
+/** The name Georef lists a locality by. */
+export const officialName = (locality: string) =>
   BUENOS_AIRES_CITY.commonNames.some((name) => samePlaceName(name, locality)) ? BUENOS_AIRES_CITY.officialName : locality;
 
 /** A main town: it shares its name with the department or the province it lies in, as Córdoba and Paraná do. */
@@ -63,7 +66,7 @@ const isMainTown = ({ nombre, departamento, provincia }: GeorefTown) =>
  * A neighborhood or a bare locality is not its job, nor a query it rejects: it answers `null`, and the
  * fallback tries.
  */
-export function georefGeocoder({ http, province, defaultLocality, baseUrl = API }: GeorefOptions): Geocoder {
+export function georefGeocoder({ http, province, defaultLocality, cities = [], baseUrl = GEOREF_API }: GeorefOptions): Geocoder {
   /** Towns already looked up, by the name asked: a failed lookup is not kept, so it is asked again. */
   const townsElsewhere = new Map<string, string | null>();
 
@@ -77,8 +80,9 @@ export function georefGeocoder({ http, province, defaultLocality, baseUrl = API 
    * an Incident placed there is dismissed with no review. Nothing in the province may have a similar name
    * (Georef's search forgives typos and missing words), and exactly one main town elsewhere must have that
    * very name. Not finding it in the province is not enough: Georef does not list a city's districts, so
-   * "Alto Verde", of Santa Fe, only shows up as small towns of Mendoza and Tucumán. A district named
-   * exactly as a main town elsewhere still gets through: an accepted limit (docs/adr/0002).
+   * "Alto Verde", of Santa Fe, only shows up as small towns of Mendoza and Tucumán. The districts listed in
+   * `cities` are not looked up at all; one missing there and named exactly as a main town elsewhere still gets
+   * through: an accepted limit (docs/adr/0002).
    */
   async function findTownElsewhere(locality: string): Promise<string | null> {
     const inProvince = await ask("asentamientos", { nombre: locality, provincia: province, max: "1" });
@@ -99,6 +103,7 @@ export function georefGeocoder({ http, province, defaultLocality, baseUrl = API 
     const name = officialName(locality);
     const known = townsElsewhere.get(name);
     if (known !== undefined) return known;
+    if (cityOf(cities, locality)) return null;
     const town = await findTownElsewhere(name);
     townsElsewhere.set(name, town);
     return town;
@@ -108,18 +113,20 @@ export function georefGeocoder({ http, province, defaultLocality, baseUrl = API 
     name: "georef",
     async locate({ locationText, locality, precision }) {
       if (!locationText || !STREET_PLACES.has(precision)) return null;
-      const direccion = addressText(locationText);
-      let answer = await ask("direcciones", { direccion, localidad_censal: locality ?? defaultLocality, provincia: province, max: "1" });
-      if (answer?.total === 0 && locality && !samePlaceName(locality, defaultLocality)) {
-        const town = await townElsewhere(locality);
-        if (town) answer = await ask("direcciones", { direccion, localidad_censal: town, max: "1" });
+      for (const direccion of addressTexts(locationText)) {
+        let answer = await ask("direcciones", { direccion, localidad_censal: locality ?? defaultLocality, provincia: province, max: "1" });
+        if (answer?.total === 0 && locality && !samePlaceName(locality, defaultLocality)) {
+          const town = await townElsewhere(locality);
+          if (town) answer = await ask("direcciones", { direccion, localidad_censal: town, max: "1" });
+        }
+        const [found] = answer?.direcciones ?? [];
+        const { lat, lon } = found?.ubicacion ?? {};
+        if (!found || typeof lat !== "number" || typeof lon !== "number") continue;
+        const reached: LocationPrecision =
+          found.altura?.valor != null ? "address" : found.calle_cruce_1?.nombre ? "intersection" : "street";
+        return { point: { longitude: lon, latitude: lat }, precision: reached };
       }
-      const [found] = answer?.direcciones ?? [];
-      const { lat, lon } = found?.ubicacion ?? {};
-      if (!found || typeof lat !== "number" || typeof lon !== "number") return null;
-      const reached: LocationPrecision =
-        found.altura?.valor != null ? "address" : found.calle_cruce_1?.nombre ? "intersection" : "street";
-      return { point: { longitude: lon, latitude: lat }, precision: reached };
+      return null;
     },
   };
 }

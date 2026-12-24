@@ -87,6 +87,8 @@ export const incidents = pgTable(
     geocodedAt: timestamp("geocoded_at", { withTimezone: true, mode: "string" }),
     /** When the deduplication stage compared it with the others; null while it waits for that stage. */
     deduplicatedAt: timestamp("deduplicated_at", { withTimezone: true, mode: "string" }),
+    /** When a reviewer last decided on it, so that reprocessing leaves it where they left it; null when none did. */
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: "string" }),
   },
   (t) => [
     index("incident_location_idx").using("gist", t.location),
@@ -110,6 +112,37 @@ export const incidents = pgTable(
     ),
     index("incident_crime_type_occurred_on_idx").on(t.crimeType, t.occurredOn),
   ],
+);
+
+/** Two Incidents a reviewer told apart, once per pair (`incident_id` is the lower id): they are never compared again. */
+export const distinctIncidents = pgTable(
+  "distinct_incident",
+  {
+    incidentId: uuid("incident_id")
+      .notNull()
+      .references(() => incidents.id, { onDelete: "cascade" }),
+    otherId: uuid("other_id")
+      .notNull()
+      .references(() => incidents.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.incidentId, t.otherId] }),
+    index("distinct_incident_other_idx").on(t.otherId),
+    check("distinct_incident_order_check", sql`${t.incidentId} < ${t.otherId}`),
+  ],
+);
+
+/** What the duplicate judge answered about each pair, by a hash of the question and the judge, so none is asked twice. */
+export const duplicateVerdicts = pgTable(
+  "duplicate_verdict",
+  {
+    questionHash: text("question_hash").primaryKey(),
+    judge: text("judge").notNull(),
+    /** same, different or unsure. */
+    verdict: text("verdict").notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  },
+  (t) => [check("duplicate_verdict_check", sql`${t.verdict} IN ('same', 'different', 'unsure')`)],
 );
 
 /** Origin of Publications the platform monitors (Fuente). */

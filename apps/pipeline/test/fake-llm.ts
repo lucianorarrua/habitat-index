@@ -51,11 +51,11 @@ export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
  * Fake LLM stages: each Publication gets the answers scripted for the first key its text contains (ignoring case);
  * unscripted Publications pass the filter and report no crime. The duplicate judge answers `unsure`
  * unless a test sets its verdict with `judgeSays`. Every model call costs `costPerCall` USD, and the
- * Publications each stage saw (and the pairs of titles the judge was asked about) are recorded.
+ * Publications each stage saw (and the pairs of titles the judge was asked about, with their distances) are recorded.
  */
 export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) {
   const scripts = new Map<string, Script>();
-  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][] };
+  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][], distances: [] as (number | null)[] };
   let cost = costPerCall;
   let verdict: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict) = "unsure";
 
@@ -109,6 +109,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     maxCostUsd,
     async judge(questions) {
       seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
+      seen.distances.push(...questions.map((question) => question.distanceMeters));
       return { answers: questions.map(({ a, b }) => ({ verdict: typeof verdict === "function" ? verdict(a.title ?? "", b.title ?? "") : verdict })), usage: usage("fake/judge", questions.length) };
     },
   };

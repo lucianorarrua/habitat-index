@@ -11,6 +11,16 @@ Quedan afuera **Recreo**, **Monte Vera**, **San José del Rincón**, **Sauce Vie
 
 El polígono sigue el límite legal completo de los dos municipios, no la mancha urbana: incluye islas, bañados y campo sin viviendas, y un hecho ubicado ahí cuenta como del núcleo. Las **Celdas** de esas zonas no tienen viviendas según el censo, así que se tratan como **Celdas no residenciales**.
 
+## Qué localidades incluye cada ciudad
+
+Las notas nombran la localidad de muchas maneras: un **Hecho** de Colastiné puede decir "Colastiné" o "Santa Fe". La lista de lo que pertenece a cada ciudad está una sola vez, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe-places.ts` (`GRAN_SANTA_FE_CITIES`), y la usan la ubicación y la comparación de **Hechos**:
+
+- **Santa Fe** incluye los distritos de la costa (Colastiné, Alto Verde, La Guardia) y sus barrios. **Santo Tomé** es otra ciudad, con los suyos: un **Hecho** de una no se compara por localidad con uno de la otra.
+- Un **distrito** no se confunde con otra ciudad, así que alcanza para buscar el lugar en Santa Fe. Un **barrio** nombrado como localidad puede ser también una ciudad de otro lado ("San Lorenzo", "Abasto"): no alcanza para ubicarlo en Santa Fe ni para descartarlo, y el **Hecho** queda pendiente.
+- Los barrios son los que dibuja OpenStreetMap en la ciudad más los que aparecen en las notas guardadas (2026-12-24). Si una nota nombra uno que falta, hay que agregarlo.
+
+El mismo archivo tiene los lugares que Georef y Photon no conocen o ubican mal (`GRAN_SANTA_FE_PLACES`), cada uno con el origen de su punto: el barrio Abasto, el sector Favaloro de Colastiné, el Samco de Santo Tomé, la Comisaría 8ª, la Imprenta Oficial y el Puente Colgante.
+
 ## Fuente
 
 - **Servicio**: WFS del IGN, `https://wms.ign.gob.ar/geoserver/wfs` (WFS 1.1.0, salida GeoJSON en EPSG:4326).

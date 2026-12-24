@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressText } from "../src/incidents/infrastructure/geocoding/place-text.ts";
+import { addressText, addressTexts } from "../src/incidents/infrastructure/geocoding/place-text.ts";
 
 describe("the address a geocoder is asked for", () => {
   it.each([
@@ -17,7 +17,21 @@ describe("the address a geocoder is asked for", () => {
     ["calle Las Heras al 3200", "Las Heras 3200"],
     ["Cruce Arenales 2300", "Cruce Arenales 2300"],
     ["la calle 18", "calle 18"],
+    ["Pasaje Mántaras al 2.100", "Pasaje Mántaras 2100"],
   ])("%j is asked as %j", (locationText, asked) => {
     expect(addressText(locationText)).toBe(asked);
+  });
+});
+
+describe("the texts a geocoder is asked for, in order", () => {
+  it.each([
+    ["Imprenta Oficial, sobre avenida Peñaloza", ["Imprenta Oficial", "avenida Peñaloza"]],
+    ["estación de servicio YPF de inmediaciones de las avenidas del Trabajo y Luján", ["estación de servicio YPF de inmediaciones de las avenidas del Trabajo y Luján", "del Trabajo y Luján"]],
+    ["Bv. Gálvez y Rivadavia", ["Bv. Gálvez y Rivadavia"]],
+    ["Urquiza al 3026, entre calles Crespo y Suipacha", ["Urquiza 3026"]],
+    ["esquina de calles Lamadrid y Jujuy", ["Lamadrid y Jujuy"]],
+    ["Lamadrid y calle Jujuy", ["Lamadrid y Jujuy"]],
+  ])("%j", (locationText, asked) => {
+    expect(addressTexts(locationText)).toEqual(asked);
   });
 });

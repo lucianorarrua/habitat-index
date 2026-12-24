@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type PlacedGold, summarizeUnlocated, unlocatedMatches } from "../src/evaluation/dedup-calibration.ts";
+import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 
 const METERS = 1000;
 const DAYS = 3;
@@ -16,6 +17,7 @@ const located = (publicationId: string, { at = 0, ...overrides }: Partial<Placed
   neighborhood: null,
   locationPrecision: "address",
   inUrbanArea: true,
+  title: "Robo",
   duplicateGroup: null,
   // One degree of latitude is about 111 km.
   place: { point: { longitude: -60.7, latitude: -31.6 + at / 111 }, precision: "address" },
@@ -25,7 +27,7 @@ const unlocated = (overrides: Partial<PlacedGold> = {}) => located("incoming", {
 
 /** The Publications of the candidates of the only Incident with no place. */
 function candidatesOf(incoming: PlacedGold, ...others: PlacedGold[]) {
-  const matches = unlocatedMatches([incoming, ...others], METERS, DAYS);
+  const matches = unlocatedMatches([incoming, ...others], METERS, DAYS, GRAN_SANTA_FE.cities);
   expect(matches.map((m) => m.incident)).toEqual([incoming]);
   return matches[0]!.candidates.map((c) => c.publicationId);
 }
@@ -62,7 +64,7 @@ describe("the located Incidents one with no place could be a report of", () => {
 
     expect(candidates).toEqual([]);
     const localityOnly = located("locality-only", { place: { point: { longitude: -60.7, latitude: -31.6 }, precision: "none" } });
-    expect(unlocatedMatches([unlocated(), localityOnly], METERS, DAYS).map((m) => m.candidates)).toEqual([[], []]);
+    expect(unlocatedMatches([unlocated(), localityOnly], METERS, DAYS, GRAN_SANTA_FE.cities).map((m) => m.candidates)).toEqual([[], []]);
   });
 
   it("were published the same day or before, never later", () => {

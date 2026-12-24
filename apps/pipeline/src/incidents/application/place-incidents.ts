@@ -1,19 +1,22 @@
+import type { City } from "../domain/locality.ts";
 import {
   DEDUP_RADIUS_METERS,
   DEDUP_WINDOW_DAYS,
   type DedupIncident,
   type GeocodedPlace,
   hasUnknownDate,
+  isDoubtBacked,
   isSureDuplicate,
   knownDistance,
   LOOSE_CANDIDATES,
   mayBeSameCrime,
+  mayBeSameUnlocated,
   mayFollowUp,
-  mayShareLocality,
   merge,
   namePlaceInCommon,
   type PlaceQuery,
   placementOf,
+  sharesNamedArea,
   typesOfSameCrime,
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
@@ -83,6 +86,14 @@ export const geocodeIncidents =
 
 export type DeduplicationSummary = { compared: number; merged: number; possibleDuplicates: number };
 
+/** How reprocessing compares Incidents that were already compared once: the model decides every pair. */
+export type Recomparison = {
+  /** Hears every doubt that would leave both pending, the first one first, to settle it once all are compared: none is marked here. */
+  onDoubt: (candidate: DedupIncident, incoming: DedupIncident) => void;
+  /** Hears each merge before it is stored. */
+  onMerge: (kept: DedupIncident, absorbed: DedupIncident) => void;
+};
+
 /**
  * Compares each geocoded Incident with those compared before it, one at a time so two duplicates
  * never miss each other: the candidates are Incidents of the same type within `DEDUP_RADIUS_METERS` and
@@ -92,20 +103,24 @@ export type DeduplicationSummary = { compared: number; merged: number; possibleD
  * Publications of the later one, and a pending one is recalculated from it (see `merge`). An Incident whose
  * date is unknown is compared by the day of its Publication, and only a "same" has any effect.
  *
- * When none matches, it is compared with up to `LOOSE_CANDIDATES` confirmed Incidents that may be the same crime
+ * When none matches, even if one left a doubt, it is compared with up to `LOOSE_CANDIDATES` confirmed Incidents that may be the same crime
  * told differently (see `mayBeSameCrime`): of a related type, such as a wounded person who later died, or
- * placed only on a street, where the distance says nothing. Those that name a place in common go first, then the
- * nearest. The model always decides and only a "same" merges. A doubt marks both as possible duplicates, as above,
- * unless one is placed only on a street: with no distance to back it, a doubt takes neither off the map.
+ * placed only on a street, or in a neighborhood when both notes name a place in common, where the distance says
+ * nothing. Those that name a place in common go first, then the nearest. The model always decides and only a "same" merges. A doubt marks both as possible duplicates, as above,
+ * unless one is placed only on a street or they lie far apart: with no distance to back it, a doubt takes neither off
+ * the map.
+ *
+ * An Incident with no place is compared with up to `LOOSE_CANDIDATES` placed ones that name a place in common (see
+ * `mayBeSameUnlocated`), as a placed one is with those left pending with no place, whichever came first.
  *
  * When no placed Incident matches, the report may still follow up one left pending with no place: those
- * of the same type within `DEDUP_WINDOW_DAYS`, in the same town when both name one, and with no open doubt
- * about duplicates, the closest in date first (up to `UNLOCATED_CANDIDATES`). With no distance to go by,
+ * of the same type (or a related one, when they name a place in common) within `DEDUP_WINDOW_DAYS`, in the same town
+ * when both name one, and with no open doubt about duplicates, the closest in date first (up to `UNLOCATED_CANDIDATES`). With no distance to go by,
  * the model always decides, and only a "same" merges: a doubt keeps them apart without marking them
  * possible duplicates, so a matching town alone never takes a confirmed Incident off the map.
  */
 export const deduplicateIncidents =
-  (repo: PlacementRepository, judge: DuplicateJudge, budget: Budget) =>
+  (repo: PlacementRepository, judge: DuplicateJudge, budget: Budget, cities: City[], recomparison?: Recomparison) =>
   async (limit = STAGE_BATCH): Promise<DeduplicationSummary> => {
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
 
@@ -126,40 +141,43 @@ export const deduplicateIncidents =
         ? (await repo.candidates(incoming, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS)).filter(({ incident }) => mayFollowUp(incoming, incident))
         : [];
       let doubtful: DedupIncident | undefined;
+      const doubt = (candidate: DedupIncident) => {
+        doubtful ??= candidate;
+        if (incoming.status !== "dismissed") recomparison?.onDoubt(candidate, incoming);
+      };
       let target: DedupIncident | undefined;
       for (const { incident: candidate, distanceMeters } of candidates) {
-        const verdict = isSureDuplicate(candidate, incoming, distanceMeters) ? "same" : await ask(candidate, incoming, distanceMeters);
+        const verdict = !recomparison && isSureDuplicate(candidate, incoming, distanceMeters) ? "same" : await ask(candidate, incoming, sharesNamedArea(candidate, incoming) ? null : distanceMeters);
         if (verdict === "same") {
           target = candidate;
           break;
         }
         // An unknown date brings them together by chance: a doubt then takes neither off the map.
-        if (verdict === "unsure" && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubtful ??= candidate;
+        if (verdict === "unsure" && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubt(candidate);
       }
-      const doubtsSameType = doubtful !== undefined;
-      if (!target && !doubtsSameType && comparable) {
+      // A doubt does not end the search: a "same" still wins over it.
+      if (!target && comparable) {
         const compared = new Set(candidates.map(({ incident }) => incident.id));
         const loose = (await repo.placedCandidates(incoming, typesOfSameCrime(incoming.crimeType), DEDUP_WINDOW_DAYS))
-          .filter(({ incident, distanceMeters }) => !compared.has(incident.id) && mayBeSameCrime(incoming, incident, distanceMeters))
+          .filter(({ incident, distanceMeters }) => !compared.has(incident.id) && mayBeSameCrime(cities, incoming, incident, distanceMeters))
           // The sort is stable: each half stays nearest first.
           .sort((a, b) => Number(namePlaceInCommon(incoming, b.incident)) - Number(namePlaceInCommon(incoming, a.incident)))
           .slice(0, LOOSE_CANDIDATES);
         for (const { incident: candidate, distanceMeters } of loose) {
-          const known = knownDistance(candidate, incoming, distanceMeters);
-          const verdict = await ask(candidate, incoming, known);
+          const verdict = await ask(candidate, incoming, knownDistance(candidate, incoming, distanceMeters));
           if (verdict === "same") {
             target = candidate;
             break;
           }
-          if (verdict === "unsure" && known !== null) doubtful ??= candidate;
+          if (verdict === "unsure" && isDoubtBacked(candidate, incoming, distanceMeters)) doubt(candidate);
         }
       }
-      // A doubt about a related type does not end the search: a "same" still wins over it.
-      if (!target && !doubtsSameType && incoming.dismissalReason !== "outside_urban_area") {
-        const unlocated = (await repo.unlocatedCandidates(incoming, DEDUP_WINDOW_DAYS))
-          .filter((candidate) => mayFollowUp(incoming, candidate) && mayShareLocality(incoming, candidate))
-          .slice(0, UNLOCATED_CANDIDATES);
-        for (const candidate of unlocated) {
+      if (!target && incoming.dismissalReason !== "outside_urban_area") {
+        const types = typesOfSameCrime(incoming.crimeType);
+        const mayBeSame = (candidate: DedupIncident) => mayBeSameUnlocated(cities, incoming, candidate);
+        const located = incoming.location ? [] : (await repo.locatedCandidates(incoming, types, DEDUP_WINDOW_DAYS)).filter(mayBeSame).slice(0, LOOSE_CANDIDATES);
+        const unlocated = (await repo.unlocatedCandidates(incoming, types, DEDUP_WINDOW_DAYS)).filter(mayBeSame).slice(0, UNLOCATED_CANDIDATES);
+        for (const candidate of [...located, ...unlocated]) {
           if ((await ask(candidate, incoming, null)) === "same") {
             target = candidate;
             break;
@@ -167,9 +185,10 @@ export const deduplicateIncidents =
         }
       }
       if (target) {
+        recomparison?.onMerge(target, incoming);
         await repo.merge(incoming.id, target.id, merge(target, incoming));
         summary.merged++;
-      } else if (doubtful && incoming.status !== "dismissed") {
+      } else if (doubtful && incoming.status !== "dismissed" && !recomparison) {
         await repo.markPossibleDuplicates(doubtful, incoming);
         summary.possibleDuplicates++;
       } else {

@@ -1,3 +1,5 @@
+import type { Point } from "@habitat/shared";
+
 /** [longitude, latitude] rings of a GeoJSON MultiPolygon. */
 export type MultiPolygon = { type: "MultiPolygon"; coordinates: [number, number][][][] };
 
@@ -20,6 +22,28 @@ export type UrbanArea = {
   province: string;
   /** The locality a geocoder is asked for when a Publication names none: its main city. */
   mainLocality: string;
+  /** What belongs to each of its cities. A town named otherwise is not known to be of the urban area. */
+  cities: City[];
+  /** Places the geocoders do not know, or put somewhere else. */
+  places: KnownPlace[];
+};
+
+/**
+ * A city of the urban area and what a Publication may give as the town in its place: its districts (and other names of
+ * the city), which mean no other town, as Colastiné, and its neighborhoods, which may share their name with one.
+ */
+export type City = { name: string; districts: string[]; neighborhoods: string[] };
+
+/** A place with a verified point: a landmark, or a neighborhood. */
+export type KnownPlace = {
+  kind: "landmark" | "neighborhood";
+  /** How Publications name it, any of them. */
+  names: string[];
+  /** The name of its city, one of the urban area's. */
+  city: string;
+  /** Another place its Publications also name, for one whose name alone means a different place. */
+  within?: string;
+  point: Point;
 };
 
 /**
