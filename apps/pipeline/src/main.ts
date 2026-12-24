@@ -202,7 +202,11 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * default) when no geocoder found its place. Then re-exports, so the map reflects the decision.
    */
   async resolve(id = "", action = "", ...rest: string[]) {
-    await pipeline.resolveIncident(id, resolutionOf(action, rest));
+    const resolution = resolutionOf(action, rest);
+    for (const given of resolution.action === "merge" ? [id, resolution.into] : [id]) {
+      if (!UUID.test(given)) throw new UsageError(`"${given}" is not an Incident's id: copy it whole from the list that pending prints.`);
+    }
+    await pipeline.resolveIncident(id, resolution);
     if (action === "locate") await pipeline.placeIncidents();
     await commands.export!();
   },
@@ -238,6 +242,9 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     await commands.export!();
   },
 };
+
+/** How an Incident's id is written; the database takes either letter case. */
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function resolutionOf(action: string, args: string[]): Resolution {
   switch (action) {

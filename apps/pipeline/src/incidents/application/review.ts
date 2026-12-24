@@ -17,6 +17,9 @@ export type Resolution =
 
 export class IncidentNotFound extends Error {}
 
+/** Merging deletes the absorbed Incident, so one merged into itself would be lost. */
+export class IncidentMergedIntoItself extends Error {}
+
 /** A confirmed Incident needs a place: with none, it would reach neither the map nor the pending list. */
 export class IncidentWithoutLocation extends Error {}
 
@@ -46,9 +49,11 @@ export const resolveIncident =
   (id: string, resolution: Resolution): Promise<void> =>
     reviews.decide((repo) => resolve(repo, id, resolution));
 
-async function resolve(repo: ReviewRepository & PlacementRepository, id: string, resolution: Resolution): Promise<void> {
-  const incident = await repo.find(id);
-  if (!incident) throw new IncidentNotFound(`No Incident has the id ${id}.`);
+async function resolve(repo: ReviewRepository & PlacementRepository, given: string, resolution: Resolution): Promise<void> {
+  const incident = await repo.find(given);
+  if (!incident) throw new IncidentNotFound(`No Incident has the id ${given}.`);
+  // As stored: the database takes an id in any letter case, but here ids are compared as text.
+  const { id } = incident;
   // The other Incident of its pair, while it still points back to this one.
   const pairedWith = async () => {
     const partner = incident.possibleDuplicateOf ? await repo.find(incident.possibleDuplicateOf) : undefined;
@@ -88,6 +93,7 @@ async function resolve(repo: ReviewRepository & PlacementRepository, id: string,
     case "merge": {
       const target = await repo.find(resolution.into);
       if (!target) throw new IncidentNotFound(`No Incident has the id ${resolution.into}.`);
+      if (target.id === id) throw new IncidentMergedIntoItself(`Incident ${id} cannot be merged into itself: give the id of the one it duplicates.`);
       const partner = await pairedWith();
       await repo.merge(id, target.id, mergeByReviewer(target, incident));
       await repo.markReviewed(target.id);

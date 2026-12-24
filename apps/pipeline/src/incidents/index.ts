@@ -69,7 +69,7 @@ export {
   locateWith,
   settledNone,
 } from "./application/place-incidents.ts";
-export { IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
+export { IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
 export { GEOCODER_FAILURES_LIMIT, IncidentsWaiting, type IncidentSummary, ReprocessBudgetSpent, ReprocessInterrupted, reprocessIncidents, type ReprocessReport } from "./application/reprocess.ts";
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";
 export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-repository.ts";

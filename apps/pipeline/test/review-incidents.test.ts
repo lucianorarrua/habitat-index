@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation } from "../src/incidents/index.ts";
+import { IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -257,6 +257,29 @@ describe("review the pending Incidents by hand", () => {
     await pipeline.resolveIncident(pending!.id, { action: "locate", point: { longitude, latitude } });
 
     expect(await pipeline.extractedIncidents()).toMatchObject([{ status: "dismissed", dismissalReason: "outside_urban_area" }]);
+  });
+
+  it.each([
+    ["the same id", (id: string) => id, (id: string) => id],
+    ["the same id, the second in capitals", (id: string) => id, (id: string) => id.toUpperCase()],
+    ["the same id, the first in capitals", (id: string) => id.toUpperCase(), (id: string) => id],
+  ])("refuses to merge an Incident into itself, which would lose it with its Publications: %s", async (_, absorbed, into) => {
+    const [first] = await possibleDuplicates();
+    const before = await pipeline.extractedIncidents();
+
+    await expect(pipeline.resolveIncident(absorbed(first), { action: "merge", into: into(first) })).rejects.toThrow(IncidentMergedIntoItself);
+
+    const after = await pipeline.extractedIncidents();
+    expect(after).toEqual(before);
+    expect(after.map((i) => i.publicationUrls.length)).toEqual([1, 1]);
+  });
+
+  it("settles the pair too when the id is given in capitals", async () => {
+    const [first] = await possibleDuplicates();
+
+    await pipeline.resolveIncident(first.toUpperCase(), { action: "confirm" });
+
+    expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 1], Cartera: ["confirmed", null, 1] });
   });
 
   it("an unknown id is an error", async () => {
