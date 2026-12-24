@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { UsageError } from "../src/cli-errors.ts";
-import { backfillBudgetFrom } from "../src/settings.ts";
+import { backfillBudgetFrom, backfillRequestFrom } from "../src/settings.ts";
 import type { Source } from "../src/sources/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
@@ -230,14 +230,60 @@ describe("the historical backfill", () => {
     });
   });
 
+  describe("in part", () => {
+    const outcomes = async () => {
+      const { publications, waiting } = (await pipeline.backfillSummary()).total;
+      return { publications, waiting };
+    };
+
+    it("assesses only what was published from a day on, in Santa Fe's time, and leaves the earlier waiting", async () => {
+      await publish("antes", "Una muestra.", "2026-11-01T02:59:00.000Z");
+      const first = await publish("primera", "Una muestra.", "2026-11-01T03:00:00.000Z");
+
+      expect(await pipeline.backfill({ since: "2026-11-01T03:00:00.000Z" })).toMatchObject({ assessed: 1, deferred: 0 });
+
+      expect(llm.seen.classify).toEqual([first]);
+      expect(await outcomes()).toEqual({ publications: 2, waiting: 1 });
+    });
+
+    it("never goes back before its 24 months, whatever day it is given", async () => {
+      await publish("viejisima", "Una muestra.", "2023-05-01T15:00:00.000Z");
+      expect(await pipeline.backfill({ since: "2020-01-01T03:00:00.000Z" })).toMatchObject({ assessed: 0 });
+    });
+
+    it("assesses at most a number of Publications, the newest first, tells what that run used, and goes on in the next one", async () => {
+      llm.script("arrebato", { incidents: [{ crimeType: "robo" }] });
+      const oldest = await publish("a", "Una muestra.", "2025-01-10T15:00:00.000Z");
+      const middle = await publish("b", "Una muestra.", "2025-06-10T15:00:00.000Z");
+      const newest = await publish("c", "Un arrebato.", "2026-01-10T15:00:00.000Z");
+      const used: unknown[] = [];
+      const onUsed = (stages: unknown) => void used.push(stages);
+
+      expect(await pipeline.backfill({ limit: 2, onUsed })).toMatchObject({ assessed: 2, deferred: 0 });
+      expect(llm.seen.classify).toEqual([newest, middle]);
+
+      expect(await pipeline.backfill({ limit: 2, onUsed })).toMatchObject({ assessed: 1 });
+      expect(llm.seen.classify).toEqual([newest, middle, oldest]);
+
+      const tokens = (calls: number) => ({ calls, inputTokens: calls * 1000, outputTokens: calls * 100 });
+      expect(used).toMatchObject([
+        [{ stage: "classify", ...tokens(2) }, { stage: "extract", ...tokens(1) }],
+        // Only the second run's, though it used the same model for the same stage.
+        [{ stage: "classify", ...tokens(1) }],
+      ]);
+    });
+  });
+
   it("runs once at a time: a second one is refused, while the summary still works", async () => {
     await publish("viejo", "Una muestra.", "2025-03-10T15:00:00.000Z");
     let second: unknown;
     let summary: unknown;
 
-    await pipeline.backfill(async () => {
-      second = pipeline.backfill().catch((error: unknown) => error);
-      summary = pipeline.backfillSummary();
+    await pipeline.backfill({
+      onRound: async () => {
+        second = pipeline.backfill().catch((error: unknown) => error);
+        summary = pipeline.backfillSummary();
+      },
     });
 
     expect(await second).toBeInstanceOf(UsageError);
@@ -283,5 +329,33 @@ describe("the backfill's budget setting", () => {
       expect(() => backfillBudgetFrom(wrong)).toThrow(UsageError);
       expect(() => backfillBudgetFrom(wrong)).toThrow(/BACKFILL_BUDGET_USD/);
     }
+  });
+});
+
+describe("the backfill's arguments", () => {
+  const until = "2026-12-01T03:00:00.000Z";
+
+  it("are a start day, a maximum of Publications, both or neither", () => {
+    expect(backfillRequestFrom([], until)).toEqual({ action: "run" });
+    expect(backfillRequestFrom(["2026-11-01"], until)).toEqual({ action: "run", since: "2026-11-01T03:00:00.000Z" });
+    expect(backfillRequestFrom(["max", "20"], until)).toEqual({ action: "run", limit: 20 });
+    expect(backfillRequestFrom(["2026-11-01", "max", "20"], until)).toEqual({ action: "run", since: "2026-11-01T03:00:00.000Z", limit: 20 });
+  });
+
+  it("or one of its other two actions", () => {
+    expect(backfillRequestFrom(["summary"], until)).toEqual({ action: "summary" });
+    expect(backfillRequestFrom(["batch", "msgbatch_1"], until)).toEqual({ action: "batch", batchId: "msgbatch_1" });
+    expect(backfillRequestFrom(["batch", "none"], until)).toEqual({ action: "batch", batchId: null });
+  });
+
+  it.each([["20"], ["max"], ["max", "0"], ["max", "1.5"], ["max", "x"], ["max", "20", "2026-11-01"], ["2026-11"], ["2026-02-30"], ["2026-11-01", "20"], ["batch"], ["summary", "x"], ["todo"]])(
+    "refuses anything else, before spending: %s %s %s",
+    (...args) => {
+      expect(() => backfillRequestFrom(args.filter((arg) => arg !== undefined), until)).toThrow(UsageError);
+    },
+  );
+
+  it("refuses a day that is not history, which is assess's", () => {
+    expect(() => backfillRequestFrom(["2026-12-01"], until)).toThrow(/assess/);
   });
 });

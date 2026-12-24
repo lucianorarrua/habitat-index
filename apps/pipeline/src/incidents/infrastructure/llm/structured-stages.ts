@@ -66,7 +66,7 @@ const judgeRequest = (question: DuplicateQuestion): ModelRequest => ({
   prompt: duplicatePrompt(question),
 });
 
-/** The LLM stages of a provider whose models answer JSON against a schema (Anthropic, Google). */
+/** The LLM stages of a provider whose models answer JSON against a schema (Anthropic, by API or through Claude Code, and Google). */
 export function structuredStages(adapter: string, call: StructuredCall, maxCost: StructuredCostBound, alreadySent?: AlreadySent) {
   const name = `${adapter}@${PROMPT_VERSION}`;
   const boundOf = (task: StructuredTask, prompt: string) => maxCost([task.system, JSON.stringify(task.schema), prompt], task.stage);

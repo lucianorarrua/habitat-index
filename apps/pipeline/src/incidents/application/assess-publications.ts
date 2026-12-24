@@ -40,7 +40,8 @@ export type AssessmentSummary = { assessed: AssessedPublication[]; deferred: str
 /**
  * Runs the LLM stages over Publications not assessed yet: the cheap filter, then the classifier, then
  * the extractor, whose Incidents go through taxonomy v1's rules before they are stored with their
- * provenance. Each stage works on the whole list at once, so an adapter can batch it.
+ * provenance. Each stage works on the whole list at once, so an adapter can batch it, unless one asks for smaller
+ * lots (see `MaxLotSize`): then each lot goes through every stage before the next.
  *
  * Every call a stage pays for is recorded as soon as it answers (see `recordingSpend`), even when the stage then
  * fails. Each stage calls the model only for the Publications the budget still affords, in as many rounds as
@@ -62,6 +63,7 @@ export const assessPublications =
     const order = new Map(publications.map((p, i) => [p.url, i]));
     const byOrder = (a: { url: string }, b: { url: string }) => order.get(a.url)! - order.get(b.url)!;
     const deferred: PublicationText[] = [];
+    const lotSize = Math.min(classifier.maxLotSize ?? Infinity, extractor.maxLotSize ?? Infinity, Math.max(publications.length, 1));
 
     const conclude = async (url: string, assessment: Assessment, result: AssessedPublication) => {
       await repo.save(url, assessment);
@@ -114,23 +116,34 @@ export const assessPublications =
       return false;
     };
 
-    const passing = await stage("filter", publications, filter, (list, record) => filter.filter(list, record), async ({ url }, { passes }) => {
-      if (passes) return true;
-      await conclude(url, { outcome: "filtered_out", provenance }, { url, outcome: "filtered_out" });
-      return false;
-    });
+    const assessLot = async (list: PublicationText[]) => {
+      const passing = await stage("filter", list, filter, (list, record) => filter.filter(list, record), async ({ url }, { passes }) => {
+        if (passes) return true;
+        await conclude(url, { outcome: "filtered_out", provenance }, { url, outcome: "filtered_out" });
+        return false;
+      });
 
-    const reporting = await stage("classify", passing, classifier, (list, record) => classifier.classify(list, record), async ({ url }, answer) =>
-      answer.reportsIncident ? true : discard(url, answer.discardReason),
-    );
+      const reporting = await stage("classify", passing, classifier, (list, record) => classifier.classify(list, record), async ({ url }, answer) =>
+        answer.reportsIncident ? true : discard(url, answer.discardReason),
+      );
 
-    await stage("extract", reporting, extractor, (list, record) => extractor.extract(list, record), async ({ url, publishedOn }, answer) => {
-      const incidents = applyTaxonomyRules(answer.incidents, publishedOn);
-      // Everything reported was excluded by the taxonomy, or the extractor found nothing to date and place.
-      if (incidents.length === 0) return discard(url, answer.discardReason ?? "excluded_by_taxonomy");
-      await conclude(url, { outcome: "extracted", incidents, provenance }, { url, outcome: "extracted", incidents: incidents.length });
-      return false;
-    });
+      await stage("extract", reporting, extractor, (list, record) => extractor.extract(list, record), async ({ url, publishedOn }, answer) => {
+        const incidents = applyTaxonomyRules(answer.incidents, publishedOn);
+        // Everything reported was excluded by the taxonomy, or the extractor found nothing to date and place.
+        if (incidents.length === 0) return discard(url, answer.discardReason ?? "excluded_by_taxonomy");
+        await conclude(url, { outcome: "extracted", incidents, provenance }, { url, outcome: "extracted", incidents: incidents.length });
+        return false;
+      });
+    };
+
+    for (let start = 0; start < publications.length; start += lotSize) {
+      await assessLot(publications.slice(start, start + lotSize));
+      // Out of budget: another lot would pay to classify what could not be extracted.
+      if (deferred.length > 0) {
+        deferred.push(...publications.slice(start + lotSize));
+        break;
+      }
+    }
     return { assessed: assessed.sort(byOrder), deferred: deferred.sort(byOrder).map((p) => p.url) };
   };
 

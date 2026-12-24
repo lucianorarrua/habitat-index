@@ -1,3 +1,4 @@
+import type { ClaudeRunner } from "./claude-code.ts";
 import type { BatchJournal } from "./message-batches.ts";
 import type { LlmTransport } from "./transport.ts";
 
@@ -23,3 +24,11 @@ export function checkedBeforePaying(check: BeforePaying, { transport, journal }:
     },
   } satisfies { transport: LlmTransport; journal: BatchJournal };
 }
+
+/** The same for Claude Code, whose calls use up a subscription. */
+export const claudeCheckedBeforePaying =
+  (check: BeforePaying, run: ClaudeRunner): ClaudeRunner =>
+  async (call) => {
+    await check();
+    return run(call);
+  };

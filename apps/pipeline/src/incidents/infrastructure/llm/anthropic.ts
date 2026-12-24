@@ -20,8 +20,8 @@ const BATCH_DISCOUNT = 0.5;
 /** What a token written to the prompt cache costs, against a plain input token. */
 const CACHE_WRITE_PRICE = 1.25;
 
-/** Effort per stage: the yes/no stages need little thought, extraction some. */
-const EFFORT = { filter: "low", classify: "low", extract: "medium", deduplicate: "low" } as const;
+/** How much thought each stage asks of Claude: the yes/no stages need little, extraction some. */
+export const EFFORT = { filter: "low", classify: "low", extract: "medium", deduplicate: "low" } as const;
 const MAX_TOKENS = { filter: 2048, classify: 2048, extract: 16_000, deduplicate: 2048 } as const;
 
 const headersWith = (apiKey: () => string) => () => ({ "x-api-key": apiKey(), "anthropic-version": API_VERSION });

@@ -6,7 +6,7 @@ import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution, type StageRunner } from "./incidents/index.ts";
-import { backfillBudgetFrom } from "./settings.ts";
+import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
@@ -15,10 +15,13 @@ const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.m
 /** The commands that work pg-boss jobs, assess-publication among them. */
 const JOB_COMMANDS = new Set(["worker", "scan"]);
 
-/** Where this command runs the LLM stages; `backfill` with an action runs none. */
+/** What `backfill` does without running the LLM stages. */
+const BACKFILL_ACTIONS = new Set(["summary", "batch"]);
+
+/** Where this command runs the LLM stages. */
 function stageRunner(): StageRunner {
   if (JOB_COMMANDS.has(name)) return "jobs";
-  return name === "backfill" && args.length === 0 ? "backfill" : "command";
+  return name === "backfill" && !BACKFILL_ACTIONS.has(args[0] ?? "") ? "backfill" : "command";
 }
 
 const [name = "", ...args] = process.argv.slice(2);
@@ -130,22 +133,32 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   },
   /**
    * Assesses the 24 months of history already stored (the scans store it), on the backfill's one-off budget,
-   * then geocodes, deduplicates, exports and prints a summary per Source. It goes on from where it stopped
-   * when run again. `backfill summary` only prints the summary and how far each feed was scanned. Run it
-   * with the worker stopped: two processes must not deduplicate at once. When it stops because a batch was
-   * never confirmed, `backfill batch <id | none>` tells it what the operator found.
+   * then geocodes, deduplicates, exports and prints what the run used and a summary per Source. It goes on from
+   * where it stopped when run again. `backfill 2026-11-01` takes only what was published from that day on, and
+   * `backfill max 20`, at most that many Publications; both go together, in that order. `backfill summary` only
+   * prints the summary and how far each feed was scanned. Run it with the worker stopped: two processes must not
+   * deduplicate at once. When it stops because a batch was never confirmed, `backfill batch <id | none>` tells it
+   * what the operator found.
    */
-  async backfill(action?: string, batchId?: string) {
-    if (action === "batch" && batchId) {
-      await pipeline.resolveBatch(batchId === "none" ? null : batchId);
+  async backfill(...args: string[]) {
+    const request = backfillRequestFrom(args, GRAN_SANTA_FE_HISTORY.until);
+    if (request.action === "batch") {
+      await pipeline.resolveBatch(request.batchId);
       console.log("Settled: run backfill again.");
       return;
     }
-    if (action !== undefined && action !== "summary") throw new UsageError("Usage: backfill [summary | batch <id | none>]");
     const budgetUsd = backfillBudgetUsd();
-    if (action === undefined) {
+    if (request.action === "run") {
       console.log(`Models: ${llm.filter.name}, ${llm.classifier.name}, ${llm.extractor.name}, ${llm.judge.name}.`);
-      const { assessed, deferred, geocoding, deduplication } = await pipeline.backfill((count) => console.log(`${count} Publications assessed.`));
+      const { assessed, deferred, geocoding, deduplication } = await pipeline.backfill({
+        since: request.since,
+        limit: request.limit,
+        onRound: (count) => console.log(`${count} Publications assessed.`),
+        onUsed(stages) {
+          console.log(stages.length > 0 ? "This run used:" : "This run called no model.");
+          if (stages.length > 0) console.table(stages.map(({ stage, model, calls, inputTokens, outputTokens, costUsd }) => ({ stage, model, calls, inputTokens, outputTokens, costUsd })));
+        },
+      });
       console.log(`Assessed ${assessed}. Geocoded: ${geocoding.placed} placed, ${geocoding.unresolved} unresolved, ${geocoding.dismissed} dismissed.`);
       console.log(`Deduplicated: ${deduplication.merged} merged, ${deduplication.possibleDuplicates} possible duplicates.`);
       if (deferred > 0) console.log(`${deferred} left unassessed, the oldest ones: the backfill's budget is spent.`);
@@ -155,7 +168,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     const { sources, total, spentUsd } = await pipeline.backfillSummary();
     console.table([...sources, total]);
     console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${budgetUsd} USD.`);
-    if (action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
+    if (request.action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
   },
   /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */
   async place() {

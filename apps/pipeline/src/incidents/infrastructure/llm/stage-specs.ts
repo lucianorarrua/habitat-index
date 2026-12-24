@@ -1,8 +1,9 @@
 import type { DuplicateJudge, IncidentExtractor, PublicationClassifier, PublicationFilter } from "../../domain/ports.ts";
 import { keywordFilter } from "../keyword-filter.ts";
 import { anthropicModels, anthropicSentBatches } from "./anthropic.ts";
+import { claudeCodeModels, type ClaudeRunner, onSubscription, spawnClaude } from "./claude-code.ts";
 import { googleModels } from "./google.ts";
-import { type BeforePaying, checkedBeforePaying } from "./before-paying.ts";
+import { type BeforePaying, checkedBeforePaying, claudeCheckedBeforePaying } from "./before-paying.ts";
 import { type BatchJournal, memoryBatchJournal } from "./message-batches.ts";
 import { openAiDecisions } from "./openai-decisions.ts";
 import { fetchLlmTransport, type LlmTransport, requireKey } from "./transport.ts";
@@ -12,10 +13,12 @@ import { typeSafeJev } from "./typesafe-jev.ts";
  * A stage's adapter, named as `provider[:model][:batch]`:
  * - `keyword` (filter only, free);
  * - `anthropic:<model>[:batch]`, e.g. `anthropic:claude-haiku-5-5`;
+ * - `claude-code:<model>`, e.g. `claude-code:claude-sonnet-5-6`: the Claude subscription of whoever runs it, with no
+ *   API key (every stage but the filter);
  * - `google:<model>`, e.g. `google:gemini-2.5-flash-lite`;
  * - `openai-decisions[:<model>]` and `jev[:<model>]` (filter and classifier only: they do not extract).
  *
- * The duplicate judge takes `anthropic:<model>` or `google:<model>`.
+ * The duplicate judge takes `anthropic:<model>`, `claude-code:<model>` or `google:<model>`.
  */
 export type StageSpec = string;
 
@@ -34,7 +37,10 @@ type Provider = {
   judge?: () => DuplicateJudge;
 };
 
-function provider(spec: StageSpec, transport: LlmTransport, journal?: BatchJournal): Provider {
+/** How the adapters reach the models. */
+type Access = { transport: LlmTransport; journal?: BatchJournal; claude?: ClaudeRunner };
+
+function provider(spec: StageSpec, { transport, journal, claude }: Access): Provider {
   const [name = "", model, mode] = spec.split(":");
   switch (name) {
     case "keyword":
@@ -42,6 +48,9 @@ function provider(spec: StageSpec, transport: LlmTransport, journal?: BatchJourn
     case "anthropic":
       if (!model) break;
       return anthropicModels({ model, transport, apiKey: () => requireKey("ANTHROPIC_API_KEY"), batch: mode === "batch", journal });
+    case "claude-code":
+      if (!model || mode) break;
+      return claudeCodeModels({ model, run: claude });
     case "google":
       if (!model) break;
       return googleModels({ model, transport, apiKey: () => requireKey("GEMINI_API_KEY") });
@@ -50,21 +59,21 @@ function provider(spec: StageSpec, transport: LlmTransport, journal?: BatchJourn
     case "jev":
       return typeSafeJev({ model, transport, apiKey: () => requireKey("TYPESAFE_API_KEY") });
   }
-  throw new Error(`Unknown model "${spec}". Options: keyword, anthropic:<model>, google:<model>, openai-decisions, jev.`);
+  throw new Error(`Unknown model "${spec}". Options: keyword, anthropic:<model>, claude-code:<model>, google:<model>, openai-decisions, jev.`);
 }
 
-function stage<K extends keyof Provider>(spec: StageSpec, kind: K, transport: LlmTransport, journal?: BatchJournal): NonNullable<Provider[K]> {
-  const make = provider(spec, transport, journal)[kind];
+function stage<K extends keyof Provider>(spec: StageSpec, kind: K, access: Access): NonNullable<Provider[K]> {
+  const make = provider(spec, access)[kind];
   if (!make) throw new Error(`"${spec}" cannot act as the ${kind}.`);
   return make as NonNullable<Provider[K]>;
 }
 
-export const filterFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) => stage(spec, "filter", transport)();
+export const filterFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) => stage(spec, "filter", { transport })();
 export const classifierFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) =>
-  stage(spec, "classifier", transport)();
+  stage(spec, "classifier", { transport })();
 export const extractorFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) =>
-  stage(spec, "extractor", transport)();
-export const judgeFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) => stage(spec, "judge", transport)();
+  stage(spec, "extractor", { transport })();
+export const judgeFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTransport()) => stage(spec, "judge", { transport })();
 
 /**
  * Where the stages run: `jobs` in pg-boss jobs (the `worker`, and `scan`, which works the jobs it
@@ -76,12 +85,14 @@ export type StageRunner = "jobs" | "backfill" | "command";
  * Why a spec cannot run in pg-boss jobs or in the backfill, or `undefined` when it can:
  * - a Message Batch (`:batch`) can take up to 24 h, while a job expires within minutes and is then
  *   retried, sending and paying for the batch again. The backfill is no job, so it may use one;
+ * - Claude Code uses up its user's own subscription, so it runs only when they start the command themselves;
  * - OpenAI's Decisions API has no published price yet, so its spend would be a guess (see
  *   `OPENAI_DECISIONS_PRICES`). `evaluate` and `assess` may still use it.
  */
 function unfitFor(runner: "jobs" | "backfill", spec: StageSpec): string | undefined {
   const [name, , mode] = spec.split(":");
   if (runner === "jobs" && mode === "batch") return "a Message Batch can take up to 24 h, longer than a job may run; use it only with the assess and backfill commands";
+  if (runner === "jobs" && name === "claude-code") return "it would use up your Claude subscription in the background; use it only with the assess and backfill commands";
   if (name === "openai-decisions") return "OpenAI has not published the Decisions API's price yet, so its spend cannot be budgeted";
   return undefined;
 }
@@ -116,11 +127,12 @@ export function llmStagesFromEnv(
     }
   }
   const { transport, journal } = checkedBeforePaying(beforePaying, { transport: fetchLlmTransport(), journal: batches });
+  const access = { transport, journal, claude: onSubscription(claudeCheckedBeforePaying(beforePaying, spawnClaude())) };
   return {
-    filter: stage(specs.LLM_FILTER, "filter", transport, journal)(),
-    classifier: stage(specs.LLM_CLASSIFIER, "classifier", transport, journal)(),
-    extractor: stage(specs.LLM_EXTRACTOR, "extractor", transport, journal)(),
-    judge: stage(specs.LLM_DEDUPLICATOR, "judge", transport, journal)(),
+    filter: stage(specs.LLM_FILTER, "filter", access)(),
+    classifier: stage(specs.LLM_CLASSIFIER, "classifier", access)(),
+    extractor: stage(specs.LLM_EXTRACTOR, "extractor", access)(),
+    judge: stage(specs.LLM_DEDUPLICATOR, "judge", access)(),
     batches: anthropicSentBatches({ transport, journal, apiKey: () => requireKey("ANTHROPIC_API_KEY") }),
   };
 }
