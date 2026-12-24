@@ -47,6 +47,19 @@ describe("Georef contract (recorded responses)", () => {
     expect(place).toEqual({ point: { longitude: -60.7011136909791, latitude: -31.6361125526758 }, precision: "intersection" });
   });
 
+  // Georef finds nothing for a corner with these words before it.
+  it.each([
+    "esquina de calles Bv. Gálvez y Rivadavia",
+    "la intersección de Bv. Gálvez y calle Rivadavia",
+    "inmediaciones de Bv. Gálvez y Rivadavia",
+    "en el cruce de las calles Bv. Gálvez y Rivadavia",
+    "Esquina Bv. Gálvez y Rivadavia",
+  ])("asks only for the streets of %j", async (locationText) => {
+    const place = await georef.locate({ locationText, neighborhood: null, locality: "Santa Fe", precision: "intersection" });
+
+    expect(place?.precision).toBe("intersection");
+  });
+
   it("places a street in the town of the urban area's province, not in its namesake elsewhere", async () => {
     const place = await georef.locate({ locationText: "calle Sarmiento", neighborhood: null, locality: "Santo Tomé", precision: "street" });
 

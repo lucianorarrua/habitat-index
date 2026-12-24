@@ -129,7 +129,7 @@ export const JUDGE_PROMPT_VERSION = "dedup-v3";
 
 export const JUDGE_SYSTEM = `${CONTEXT}
 
-Several local media report the same Incident, each in its own words: the place may be an address in one and only the neighborhood in another, the date may differ by a day, and the titles differ. You get two Incidents of the same crime type, close in date (an unknown date says nothing either way) and, when both could be geocoded, in place, and decide whether they are the same Incident. When one could not be geocoded, only the way each note words the place tells where it happened: a matching town alone does not make them the same.
+Several local media report the same Incident, each in its own words: the place may be an address in one and only the neighborhood in another, the date may differ by a day, and the titles differ. You get two Incidents, usually of the same crime type, close in date and, when both could be geocoded, in place, and decide whether they are the same Incident. The types may differ when one note tells more than the other, or a later moment: a person wounded by gunfire who died is one homicide. When one could not be geocoded precisely, only the way each note words the place tells where it happened: a matching town alone does not make them the same.
 - same: they are clearly one crime (same place and circumstances, told by different notes).
 - different: they are clearly two crimes (different victims, places or circumstances).
 - unsure: the details do not settle it. A person will review them, so answer unsure rather than guess.`;
@@ -150,4 +150,4 @@ const describe = (label: string, incident: DedupIncident) =>
 /** The user turn for the duplicate judge: both Incidents and how far apart they were geocoded, when both were. */
 export const duplicatePrompt = ({ a, b, distanceMeters }: DuplicateQuestion) =>
   `${describe("Incident A", a)}\n\n${describe("Incident B", b)}\n\n` +
-  (distanceMeters === null ? "At least one of them could not be geocoded: no distance is known." : `Geocoded ${Math.round(distanceMeters)} m apart.`);
+  (distanceMeters === null ? "At least one of them could not be geocoded precisely: no distance is known." : `Geocoded ${Math.round(distanceMeters)} m apart.`);

@@ -355,7 +355,7 @@ describe("duplicate judge contract", () => {
     await judge.judge([{ a: { ...incident("a", "Robo sin lugar"), location: null }, b: incident("b", "Robo en Moreno"), distanceMeters: null }]);
 
     const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
-    expect(prompt).toContain("could not be geocoded: no distance is known");
+    expect(prompt).toContain("could not be geocoded precisely: no distance is known");
     expect(prompt).not.toContain("m apart");
   });
 

@@ -5,11 +5,15 @@ import {
   type GeocodedPlace,
   hasUnknownDate,
   isSureDuplicate,
+  knownDistance,
+  LOOSE_CANDIDATES,
+  mayBeSameCrime,
   mayFollowUp,
   mayShareLocality,
   merge,
   type PlaceQuery,
   placementOf,
+  typesOfSameCrime,
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository } from "../domain/ports.ts";
@@ -87,6 +91,11 @@ export type DeduplicationSummary = { compared: number; merged: number; possibleD
  * Publications of the later one, and a pending one is recalculated from it (see `merge`). An Incident whose
  * date is unknown is compared by the day of its Publication, and only a "same" has any effect.
  *
+ * When none matches, it is compared with up to `LOOSE_CANDIDATES` confirmed Incidents that may be the same crime
+ * told differently (see `mayBeSameCrime`): of a related type, such as a wounded person who later died, or
+ * placed only on a street, where the distance says nothing. The model always decides, only a "same" merges, and
+ * a doubt marks nothing.
+ *
  * When no placed Incident matches, the report may still follow up one left pending with no place: those
  * of the same type within `DEDUP_WINDOW_DAYS`, in the same town when both name one, and with no open doubt
  * about duplicates, the closest in date first (up to `UNLOCATED_CANDIDATES`). With no distance to go by,
@@ -124,6 +133,18 @@ export const deduplicateIncidents =
         }
         // An unknown date brings them together by chance: a doubt then takes neither off the map.
         if (verdict === "unsure" && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubtful ??= candidate;
+      }
+      if (!target && !doubtful && comparable) {
+        const compared = new Set(candidates.map(({ incident }) => incident.id));
+        const loose = (await repo.placedCandidates(incoming, typesOfSameCrime(incoming.crimeType), DEDUP_WINDOW_DAYS))
+          .filter(({ incident, distanceMeters }) => !compared.has(incident.id) && mayBeSameCrime(incoming, incident, distanceMeters))
+          .slice(0, LOOSE_CANDIDATES);
+        for (const { incident: candidate, distanceMeters } of loose) {
+          if ((await ask(candidate, incoming, knownDistance(candidate, incoming, distanceMeters))) === "same") {
+            target = candidate;
+            break;
+          }
+        }
       }
       if (!target && !doubtful && incoming.dismissalReason !== "outside_urban_area") {
         const unlocated = (await repo.unlocatedCandidates(incoming, DEDUP_WINDOW_DAYS))

@@ -138,6 +138,25 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
     },
 
+    async placedCandidates(incident, types, windowDays) {
+      if (!incident.location) return [];
+      const distance = sql<number>`ST_Distance(${incidents.location}::geography, ST_SetSRID(ST_MakePoint(${incident.location.longitude}, ${incident.location.latitude}), 4326)::geography)`;
+      const rows = await db
+        .select({ row: incidents, distanceMeters: distance })
+        .from(incidents)
+        .where(
+          sql`${incidents.id} <> ${incident.id}
+            AND ${incidents.deduplicatedAt} IS NOT NULL
+            AND ${incidents.status} = 'confirmed'
+            AND ${incidents.crimeType} IN ${types}
+            AND ${incidents.location} IS NOT NULL
+            AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
+            AND ${sharesNoPublicationWith(incident.id)}`,
+        )
+        .orderBy(distance, incidents.id);
+      return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
+    },
+
     async unlocatedCandidates(incident, windowDays) {
       const rows = await db
         .select()
@@ -171,6 +190,8 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             status: merged.status,
             reviewReason: merged.reviewReason,
             dismissalReason: merged.dismissalReason,
+            crimeType: merged.crimeType,
+            title: merged.title,
             occurredOn: merged.occurredOn,
             occurredOnApproximate: merged.occurredOnApproximate,
             locationText: merged.locationText,
