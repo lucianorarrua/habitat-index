@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
 import { EXPORT_WINDOW_MONTHS } from "@habitat/shared";
@@ -8,7 +10,8 @@ import { createPipeline } from "./composition.ts";
 import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
-import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
+import { securityAnalysisText } from "./security-analysis-text.ts";
+import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "./urban-areas/index.ts";
 
@@ -87,6 +90,20 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${banded} with a Band`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
     console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
+  },
+  /**
+   * Measures what the security index leaves to decide: what the Incidents known only by barrio would change and how
+   * much the map depends on each severity. It only reads the database; `--out` also writes the report as JSON.
+   */
+  async analyze(...args: string[]) {
+    const { radiusMeters, out } = analysisRequestFrom(args);
+    const report = await pipeline.analyzeSecurityIndex(GRAN_SANTA_FE.slug, { radiusMeters });
+    console.log(securityAnalysisText(report));
+    if (!out) return;
+    // pnpm runs the script from the package's folder; a relative path is the operator's.
+    const file = resolvePath(process.env.INIT_CWD ?? process.cwd(), out);
+    await writeFile(file, `${JSON.stringify(report, null, 2)}\n`);
+    console.log(`\nReport written to ${file}`);
   },
   async setup() {
     await commands.migrate!();

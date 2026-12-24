@@ -10,6 +10,7 @@ import {
   BACKFILL_BUDGET_USD,
   backfillBudget,
   backfillSpendBetween,
+  collectIncidents,
   deduplicateIncidents,
   drizzleAssessmentRepository,
   drizzleIncidentRepository,
@@ -43,7 +44,7 @@ import {
   startWorkers,
   unscheduleScans,
 } from "./jobs.ts";
-import { drizzleLayerAreaRepository, exportSecurityLayer, fileLayerExportTarget } from "./layers/index.ts";
+import { analyzeSecurityIndex, drizzleLayerAreaRepository, exportSecurityLayer, fileLayerExportTarget } from "./layers/index.ts";
 import {
   drizzlePublicationRepository,
   httpPageFetcher,
@@ -155,6 +156,12 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     return { ...exported, securityLayer };
   };
 
+  /** Measures the index over the Incidents an export would write now. It writes nothing, in the database or in files. */
+  const analyzeIndex = async (slug: string, options?: { radiusMeters?: number }) => {
+    const collected = await collectIncidents(incidents, assessment?.now)(slug);
+    return analyzeSecurityIndex(layerAreas, urbanArea.securityIndex)(collected, options);
+  };
+
   const requireHistory = () => {
     if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
     return history;
@@ -167,6 +174,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     findCensus: findCensus(census),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
     exportIncidents: exportIncidentsAndLayer,
+    analyzeSecurityIndex: analyzeIndex,
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),
     feeds,
