@@ -12,8 +12,6 @@ export interface UrbanAreaRepository {
 export interface CensusRepository {
   /** Replaces the urban area's census tracts and their source. The urban area has to be loaded. */
   save(slug: string, census: Census): Promise<void>;
-  /** The urban area's tracts, sorted by code, or `undefined` when none are loaded. */
-  find(slug: string): Promise<Census | undefined>;
 }
 
 export interface UrbanAreaExportTarget {

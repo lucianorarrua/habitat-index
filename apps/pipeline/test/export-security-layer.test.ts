@@ -5,7 +5,6 @@ import { connect, sql } from "@habitat/db";
 import { type CrimeType, incidentExportSchema, type SecurityIndexParameters, securityLayerExportSchema } from "@habitat/shared";
 import { cellToBoundary, cellToLatLng, getResolution, gridDistance, gridDisk, gridRing, latLngToCell } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import type { LocationPrecision } from "../src/incidents/index.ts";
 import { CensusNotLoaded, InvalidSecurityIndexParameters } from "../src/layers/index.ts";
 import { type Census, type CensusTract, GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "../src/urban-areas/index.ts";
 import { testDatabaseUrl } from "./env.ts";
@@ -13,7 +12,7 @@ import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, LIVED_IN_EVERYWHERE, livedInOnly, scenario } from "./scenario.ts";
+import { AIRE, givenIncidents, LIVED_IN_EVERYWHERE, livedInOnly } from "./scenario.ts";
 
 const NOW = new Date("2026-12-24T15:00:00.000Z");
 const TODAY = "2026-12-24";
@@ -49,7 +48,7 @@ const pipeline = usePipeline({
     },
   },
 });
-const { publish, settle } = scenario(pipeline);
+const given = givenIncidents(pipeline, { llm, georef, today: TODAY });
 const { db, close } = connect(testDatabaseUrl());
 afterAll(close);
 /** Leaves the urban area as one loaded before its census was. */
@@ -77,44 +76,12 @@ beforeEach(async () => {
   await pipeline.loadSources([AIRE]);
 });
 
-type Given = {
-  /** The Cell it happened in, at its center, or its exact point as [longitude, latitude]. */
-  at: string | [number, number];
-  type?: CrimeType;
-  on?: string;
-  precision?: LocationPrecision;
-  ruledOut?: boolean;
-  unconfirmedCause?: boolean;
-};
-
-let notes = 0;
-
-/** Stores the Incidents, those of each day in one Publication, and takes them through every stage. */
-async function given(incidents: Given[]) {
-  const urls: string[] = [];
-  for (const day of new Set(incidents.map(({ on = TODAY }) => on))) {
-    const key = `nota-${++notes}-fin`;
-    llm.script(key, {
-      incidents: incidents
-        .filter(({ on = TODAY }) => on === day)
-        .map(({ at, type = "robo", precision = "address", ruledOut = false, unconfirmedCause = false }, i) => {
-          const locationText = `${key} lugar ${i}`;
-          const [latitude, longitude] = typeof at === "string" ? cellToLatLng(at) : [at[1], at[0]];
-          georef.knows(locationText, [longitude, latitude], precision);
-          return { crimeType: type, title: locationText, locationText, locationPrecision: precision, ruledOut, unconfirmedCause };
-        }),
-    });
-    urls.push(await publish(key, key, day));
-  }
-  return settle(urls);
-}
-
 const times = <T>(count: number, item: T): T[] => Array.from({ length: count }, () => item);
 
 const read = async (name: string) => JSON.parse(await readFile(join(target, "gran-santa-fe", name), "utf8"));
 
 async function exportLayer() {
-  await pipeline.exportIncidents("gran-santa-fe");
+  await pipeline.exportIncidentsAndLayer("gran-santa-fe");
   const layer = securityLayerExportSchema.parse(await read("security-layer.json"));
   const cells = new Map(layer.cells.map((cell) => [cell.h3, cell]));
   return { layer, cells, cell: (h3: string) => cells.get(h3)! };
@@ -170,7 +137,7 @@ describe("export the security Layer", () => {
   });
 
   describe("which Incidents count", () => {
-    it("leaves out those known only by barrio, though they are exported, and the pending and dismissed ones", async () => {
+    it("leaves out those known only by neighborhood, though they are exported, and the pending and dismissed ones", async () => {
       await given([
         { at: DOWNTOWN, precision: "address" },
         { at: DOWNTOWN, precision: "intersection", type: "hurto" },
@@ -245,7 +212,7 @@ describe("export the security Layer", () => {
     it("refuses a cutoff longer than the Incidents export covers, saying so, and writes no Layer", async () => {
       parameters.cutoffMonths = 25;
 
-      const failure = pipeline.exportIncidents("gran-santa-fe");
+      const failure = pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
       await expect(failure).rejects.toThrow(InvalidSecurityIndexParameters);
       await expect(failure).rejects.toThrow(/cutoffMonths: the cutoff cannot be longer than the 24 months/);
@@ -355,7 +322,7 @@ describe("export the security Layer", () => {
     ])("are 5 at the most: a scale of %s that makes 6 is refused, saying so, and no Layer is written", async (_kind, bandScale, message) => {
       parameters.bandScale = bandScale;
 
-      const failure = pipeline.exportIncidents("gran-santa-fe");
+      const failure = pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
       await expect(failure).rejects.toThrow(InvalidSecurityIndexParameters);
       await expect(failure).rejects.toThrow(message);
@@ -577,7 +544,7 @@ describe("export the security Layer", () => {
       if (loaded) await pipeline.loadCensus("gran-santa-fe", loaded);
       else await dropCensus();
 
-      const failure = pipeline.exportIncidents("gran-santa-fe");
+      const failure = pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
       await expect(failure).rejects.toThrow(CensusNotLoaded);
       await expect(failure).rejects.toThrow(/pipeline seed/);

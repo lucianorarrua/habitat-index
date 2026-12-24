@@ -1,59 +1,50 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { connect, sql } from "@habitat/db";
-import { afterAll, describe, expect, it } from "vitest";
-import { type Census, GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS, type MultiPolygon } from "../src/urban-areas/index.ts";
+import { latLngToCell } from "h3-js";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { type Census, GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "../src/urban-areas/index.ts";
 import { testDatabaseUrl } from "./env.ts";
 import { usePipeline } from "./harness.ts";
+import { livedInOnly } from "./scenario.ts";
 
-const pipeline = usePipeline();
+let target: string;
+const pipeline = usePipeline({ exportDirectory: () => target });
+beforeEach(async () => {
+  target = await mkdtemp(join(tmpdir(), "habitat-census-"));
+});
 
-/** A square of about 1 km, in downtown Santa Fe. */
-const square: MultiPolygon = {
-  type: "MultiPolygon",
-  coordinates: [[[[-60.71, -31.64], [-60.7, -31.64], [-60.7, -31.63], [-60.71, -31.63], [-60.71, -31.64]]]],
-};
-const census: Census = {
-  source: { name: "Census", attribution: "Whoever made it", version: "1.0.0", sha256: "a".repeat(64) },
-  tracts: [
-    { code: "820630101", dwellings: 0, geometry: square },
-    { code: "820630102", dwellings: 300, geometry: square },
-  ],
-};
+/** Two Cells inside the urban area. */
+const [DOWNTOWN, ISLAND] = ["88b24d36e7fffff", latLngToCell(-31.65, -60.67, 8)] as const;
+
+/** What the exported Layer owes to the census that is loaded: whom it credits, and the Cells where somebody lives. */
+async function exported() {
+  const { sources, cells } = (await pipeline.exportIncidentsAndLayer("gran-santa-fe")).securityLayer;
+  return { versions: sources.map(({ version }) => version), livedIn: [DOWNTOWN, ISLAND].filter((h3) => cells.find((cell) => cell.h3 === h3)!.status !== "non_residential") };
+}
 
 describe("load an urban area's census tracts", () => {
-  it("stores each tract's boundary and dwellings, and the source", async () => {
-    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
-
-    await pipeline.loadCensus("gran-santa-fe", census);
-
-    expect(await pipeline.findCensus("gran-santa-fe")).toEqual(census);
-  });
+  const first = livedInOnly(DOWNTOWN);
+  const second: Census = { source: { ...first.source, version: "2.0.0", sha256: "b".repeat(64) }, tracts: livedInOnly(ISLAND).tracts };
 
   it("loading again replaces the tracts and the source", async () => {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
-    const updated: Census = {
-      source: { ...census.source, version: "2.0.0", sha256: "b".repeat(64) },
-      tracts: [{ code: "820630102", dwellings: 310, geometry: square }],
-    };
 
-    await pipeline.loadCensus("gran-santa-fe", census);
-    await pipeline.loadCensus("gran-santa-fe", updated);
+    await pipeline.loadCensus("gran-santa-fe", first);
+    expect(await exported()).toEqual({ versions: ["1.3.1"], livedIn: [DOWNTOWN] });
 
-    expect(await pipeline.findCensus("gran-santa-fe")).toEqual(updated);
+    await pipeline.loadCensus("gran-santa-fe", second);
+    expect(await exported()).toEqual({ versions: ["2.0.0"], livedIn: [ISLAND] });
   });
 
   it("keeps the tracts when the urban area is loaded again", async () => {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
-    await pipeline.loadCensus("gran-santa-fe", census);
+    await pipeline.loadCensus("gran-santa-fe", first);
 
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
 
-    expect(await pipeline.findCensus("gran-santa-fe")).toEqual(census);
-  });
-
-  it("finds none for an urban area whose tracts are not loaded", async () => {
-    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
-
-    expect(await pipeline.findCensus("gran-santa-fe")).toBeUndefined();
+    expect(await exported()).toEqual({ versions: ["1.3.1"], livedIn: [DOWNTOWN] });
   });
 });
 

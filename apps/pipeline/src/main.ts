@@ -84,7 +84,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * does not keep them stale; the urban area export still fails the command in that case.
    */
   async export() {
-    const { incidents, olderThanWindow, securityLayer } = await pipeline.exportIncidents(GRAN_SANTA_FE.slug);
+    const { incidents, olderThanWindow, securityLayer } = await pipeline.exportIncidentsAndLayer(GRAN_SANTA_FE.slug);
     console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
     const cellsThatAre = (status: CellStatus) => securityLayer.cells.filter((cell) => cell.status === status).length;
     console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${cellsThatAre("banded")} with a Band and ${cellsThatAre("non_residential")} non-residential`);
@@ -92,7 +92,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     console.log(`Exported the urban area ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}`);
   },
   /**
-   * Measures what the security index leaves to decide: what the Incidents known only by barrio would change and how
+   * Measures what the security index leaves to decide: what the Incidents known only by neighborhood would change and how
    * much the map depends on each severity. It only reads the database; `--out` also writes the report as JSON.
    */
   async analyze(...args: string[]) {

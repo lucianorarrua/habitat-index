@@ -46,7 +46,7 @@ export function backfillRequestFrom(args: string[], until: string): BackfillRequ
   return request;
 }
 
-/** What the operator asked of `analyze`: how far to spread the Incidents known only by barrio, and where to write the report. */
+/** What the operator asked of `analyze`: how far to spread the Incidents known only by neighborhood, and where to write the report. */
 export type AnalysisRequest = { radiusMeters?: number; out?: string };
 
 const ANALYSIS_USAGE = "Usage: analyze [--radius <meters>] [--out <report.json>]";

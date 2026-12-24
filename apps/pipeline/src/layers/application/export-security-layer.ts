@@ -21,11 +21,11 @@ export class InvalidSecurityIndexParameters extends Error {}
 
 export class InvalidLayerExport extends Error {}
 
-/** Whether an Incident's point is only that of its barrio, not of where it happened. */
+/** Whether an Incident's point is only that of its neighborhood, not of where it happened. */
 export const isPlacedByNeighborhood = ({ geocodedPrecision }: ExportedIncident): boolean => geocodedPrecision === "neighborhood";
 
 /**
- * The exported Incidents that count for the index. One placed only at its barrio is left out, since its point is not
+ * The exported Incidents that count for the index. One placed only at its neighborhood is left out, since its point is not
  * where it happened, and so is one a reviewer confirmed with the crime type `otro`, which has no severity.
  */
 export function countedIncidents(incidents: ExportedIncident[], resolution: number): WeightedIncident[] {

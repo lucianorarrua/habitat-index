@@ -17,9 +17,9 @@ export const cellsTouching = (polygon: AreaPolygon, resolution: number): Set<str
 export const cellAt = ({ longitude, latitude }: Point, resolution: number): string => latLngToCell(latitude, longitude, resolution);
 
 /**
- * An Incident known only by its barrio, placed in equal parts in the Cells of `grid` with their center less than
+ * An Incident known only by its neighborhood, placed in equal parts in the Cells of `grid` with their center less than
  * `radiusMeters` from its point, or whole in the point's own Cell when there is none. An approximation, since the
- * barrios have no polygons. The shares add up to 1, so it weighs as much as any other Incident.
+ * neighborhoods have no polygons. The shares add up to 1, so it weighs as much as any other Incident.
  */
 export function spreadOver(grid: Iterable<string>, point: Point, radiusMeters: number, resolution: number): { cell: string; share: number }[] {
   const near = [...grid].filter((cell) => greatCircleDistance([point.latitude, point.longitude], cellToLatLng(cell), "m") < radiusMeters);

@@ -9,9 +9,6 @@ export const loadUrbanArea = (repo: UrbanAreaRepository) => (urbanArea: UrbanAre
 /** Loads or replaces the census tracts of a loaded urban area and their source. */
 export const loadCensus = (repo: CensusRepository) => (slug: string, census: Census) => repo.save(slug, census);
 
-/** The census tracts loaded for an urban area, or `undefined` when none are. */
-export const findCensus = (repo: CensusRepository) => (slug: string) => repo.find(slug);
-
 /** A point belongs to the urban area when it falls inside its polygon; an unknown urban area contains nothing. */
 export const isWithinUrbanArea = (repo: UrbanAreaRepository) => (slug: string, point: Point) =>
   repo.contains(slug, point);

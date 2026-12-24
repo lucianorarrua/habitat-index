@@ -1,5 +1,4 @@
 import { type Db, schema, sql } from "@habitat/db";
-import type { MultiPolygon } from "../domain/urban-area.ts";
 import type { CensusRepository } from "../domain/ports.ts";
 
 const { censusSources, censusTracts } = schema;
@@ -24,29 +23,6 @@ export function drizzleCensusRepository(db: Db): CensusRepository {
           })),
         );
       });
-    },
-
-    async find(slug) {
-      const [source] = await db
-        .select({
-          name: censusSources.name,
-          attribution: censusSources.attribution,
-          version: censusSources.version,
-          sha256: censusSources.sha256,
-        })
-        .from(censusSources)
-        .where(sql`${censusSources.urbanAreaSlug} = ${slug}`);
-      if (!source) return undefined;
-      const tracts = await db
-        .select({
-          code: censusTracts.code,
-          dwellings: censusTracts.dwellings,
-          geometry: sql<MultiPolygon>`ST_AsGeoJSON(${censusTracts.boundary})::json`,
-        })
-        .from(censusTracts)
-        .where(sql`${censusTracts.urbanAreaSlug} = ${slug}`)
-        .orderBy(censusTracts.code);
-      return { source, tracts };
     },
   };
 }

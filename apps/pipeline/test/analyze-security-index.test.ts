@@ -3,10 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, sql } from "@habitat/db";
 import type { CrimeType, SecurityIndexParameters } from "@habitat/shared";
-import { cellToLatLng, cellToVertexes, gridDisk, gridRing, latLngToCell, vertexToLatLng } from "h3-js";
+import { cellToVertexes, gridDisk, gridRing, latLngToCell, vertexToLatLng } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { UsageError } from "../src/cli-errors.ts";
-import type { LocationPrecision } from "../src/incidents/index.ts";
 import { cellAt, computeSecurityIndex, InvalidSecurityIndexParameters, spreadOver } from "../src/layers/index.ts";
 import { securityAnalysisText } from "../src/security-analysis-text.ts";
 import { analysisRequestFrom } from "../src/settings.ts";
@@ -15,7 +14,7 @@ import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, LIVED_IN_EVERYWHERE, livedInOnly, scenario } from "./scenario.ts";
+import { AIRE, type Given, givenIncidents, LIVED_IN_EVERYWHERE, livedInOnly } from "./scenario.ts";
 
 const SLUG = "gran-santa-fe";
 const NOW = new Date("2026-12-24T15:00:00.000Z");
@@ -24,7 +23,8 @@ const TODAY = "2026-12-24";
 /** Downtown Santa Fe: every Cell around is inside the urban area. */
 const DOWNTOWN = latLngToCell(-31.633, -60.7, 8);
 /** A corner of the downtown Cell, about 500 m from the centers of the three Cells that share it. */
-const CORNER = vertexToLatLng(cellToVertexes(DOWNTOWN)[0]!);
+const [CORNER_LATITUDE, CORNER_LONGITUDE] = vertexToLatLng(cellToVertexes(DOWNTOWN)[0]!);
+const CORNER: [number, number] = [CORNER_LONGITUDE, CORNER_LATITUDE];
 const AT_CORNER = gridDisk(DOWNTOWN, 1).filter((cell) => cellToVertexes(cell).includes(cellToVertexes(DOWNTOWN)[0]!));
 /** Cells far enough from the corner, and from each other, not to share an Incident at a neighborhood's point. */
 const FAR = gridRing(DOWNTOWN, 3).filter((_, i) => i % 3 === 0);
@@ -45,7 +45,7 @@ const pipeline = usePipeline({
     },
   },
 });
-const { publish, settle } = scenario(pipeline);
+const given = givenIncidents(pipeline, { llm, georef, today: TODAY });
 const { db, close } = connect(testDatabaseUrl());
 afterAll(close);
 
@@ -69,28 +69,7 @@ beforeEach(async () => {
   await pipeline.loadSources([AIRE]);
 });
 
-type Given = { at: string | [latitude: number, longitude: number]; type?: CrimeType; on?: string; precision?: LocationPrecision };
-let notes = 0;
-
-async function given(incidents: Given[]) {
-  const urls: string[] = [];
-  for (const day of new Set(incidents.map(({ on = TODAY }) => on))) {
-    const key = `nota-${++notes}-fin`;
-    const ofDay = incidents.filter(({ on = TODAY }) => on === day);
-    llm.script(key, {
-      incidents: ofDay.map(({ at, type = "robo", precision = "address" }, i) => {
-        const locationText = `${key} lugar ${i}`;
-        const [latitude, longitude] = typeof at === "string" ? cellToLatLng(at) : at;
-        georef.knows(locationText, [longitude, latitude], precision);
-        return { crimeType: type, title: locationText, locationText, locationPrecision: precision };
-      }),
-    });
-    urls.push(await publish(key, key, day));
-  }
-  return settle(urls);
-}
-
-const barrio = (at: Given["at"], type: CrimeType = "robo", on = TODAY): Given => ({ at, type, on, precision: "neighborhood" });
+const placedByNeighborhood = (at: Given["at"], type: CrimeType = "robo", on = TODAY): Given => ({ at, type, on, precision: "neighborhood" });
 const analyze = (radiusMeters?: number) => pipeline.analyzeSecurityIndex(SLUG, { radiusMeters });
 
 describe("analyze the security index", () => {
@@ -98,7 +77,7 @@ describe("analyze the security index", () => {
     await given([
       { at: DOWNTOWN, on: "2025-03-10" },
       { at: DOWNTOWN, on: "2026-05-02" },
-      barrio(DOWNTOWN, "hurto", "2026-11-30"),
+      placedByNeighborhood(DOWNTOWN, "hurto", "2026-11-30"),
       // Exported, but past the cutoff below: it weighs nothing.
       { at: DOWNTOWN, on: "2025-01-15" },
     ]);
@@ -118,7 +97,7 @@ describe("analyze the security index", () => {
     expect(securityAnalysisText(report)).toMatch(/^3 Incidents of gran-santa-fe, from 2025-03-10 to 2026-11-30/);
   });
 
-  describe("the Incidents known only by barrio", () => {
+  describe("the Incidents known only by neighborhood", () => {
     it("tells how many they are and which Cells gain or change a Band when they are spread", async () => {
       parameters.minWeightedData = 2;
       parameters.bandScale = { kind: "cuts", cuts: [5, 8] };
@@ -131,9 +110,9 @@ describe("analyze the security index", () => {
         // 8, already in the least safe.
         { at: c, type: "robo" }, { at: c, type: "robo" },
         // Each adds a third of 10 to those three Cells.
-        barrio(CORNER, "homicidio"), barrio(CORNER, "homicidio"),
+        placedByNeighborhood(CORNER, "homicidio"), placedByNeighborhood(CORNER, "homicidio"),
         // Whole in one Cell with nothing else, which reaches the minimum: the nearest center around is at 753 m.
-        barrio(FAR[0]!), barrio(FAR[0]!),
+        placedByNeighborhood(FAR[0]!), placedByNeighborhood(FAR[0]!),
       ]);
 
       const { cells, neighborhood } = await analyze(700);
@@ -153,7 +132,7 @@ describe("analyze the security index", () => {
       ["a third of each does not reach it", 0.34, undefined, 0],
       ["with no center in the radius, it is whole in the Cell of its point", 1, 100, 1],
     ])("spreads each in equal parts among the Cells with their center in the radius: %s", async (_case, minimum, radius, gaining) => {
-      await given([barrio(CORNER)]);
+      await given([placedByNeighborhood(CORNER)]);
       parameters.minWeightedData = minimum;
 
       expect((await analyze(radius)).neighborhood).toMatchObject({ incidents: 1, percent: 100, cellsGainingBand: gaining });
@@ -161,8 +140,8 @@ describe("analyze the security index", () => {
 
     it("a non-residential Cell has no Band to begin with and gains none when they are spread", async () => {
       await pipeline.loadCensus(SLUG, livedInOnly(FAR[0]!, FAR[1]!));
-      // One Incident with its point and one known only by barrio, both in a Cell with people and in one without.
-      await given([{ at: FAR[0]! }, { at: FAR[2]! }, barrio(FAR[1]!), barrio(FAR[3]!)]);
+      // One Incident with its point and one known only by neighborhood, both in a Cell with people and in one without.
+      await given([{ at: FAR[0]! }, { at: FAR[2]! }, placedByNeighborhood(FAR[1]!), placedByNeighborhood(FAR[3]!)]);
 
       const { cells, neighborhood } = await analyze(100);
 
@@ -172,7 +151,7 @@ describe("analyze the security index", () => {
 
     it("one spread adds the same in all as one that is not, its neighbors included", () => {
       const grid = gridDisk(DOWNTOWN, 5);
-      const point = { latitude: CORNER[0], longitude: CORNER[1] };
+      const point = { latitude: CORNER_LATITUDE, longitude: CORNER_LONGITUDE };
       const added = (placedIn: { cell: string; share: number }[]) =>
         computeSecurityIndex({ cells: new Set(grid), nonResidential: new Set() }, [{ id: "x", severity: 4, occurredOn: TODAY, placedIn }], { ...parameters, neighborRingWeights: [0.5] }, NOW.toISOString())
           .flatMap(({ contributions }) => contributions)
@@ -228,18 +207,18 @@ describe("analyze the security index", () => {
   });
 
   it("measures the same Cells and Bands that the export writes", async () => {
-    await given([{ at: DOWNTOWN }, { at: DOWNTOWN }, { at: FAR[0]!, type: "homicidio" }, barrio(CORNER)]);
+    await given([{ at: DOWNTOWN }, { at: DOWNTOWN }, { at: FAR[0]!, type: "homicidio" }, placedByNeighborhood(CORNER)]);
     parameters.neighborRingWeights = [0.5];
 
     const { cells } = await analyze();
-    const { securityLayer } = await pipeline.exportIncidents(SLUG);
+    const { securityLayer } = await pipeline.exportIncidentsAndLayer(SLUG);
 
     expect(cells).toEqual({ total: securityLayer.cells.length, banded: securityLayer.cells.filter(({ status }) => status === "banded").length });
   });
 
   it("leaves the database and the exported files as they were", async () => {
-    await given([{ at: DOWNTOWN }, { at: DOWNTOWN, type: "homicidio" }, barrio(CORNER)]);
-    await pipeline.exportIncidents(SLUG);
+    await given([{ at: DOWNTOWN }, { at: DOWNTOWN, type: "homicidio" }, placedByNeighborhood(CORNER)]);
+    await pipeline.exportIncidentsAndLayer(SLUG);
     const everything = async () => {
       const tables = await db.execute<{ name: string }>(
         sql`SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND tablename <> 'spatial_ref_sys' ORDER BY 1`,

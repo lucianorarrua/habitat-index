@@ -66,7 +66,6 @@ import {
   drizzleUrbanAreaRepository,
   exportUrbanArea,
   fileUrbanAreaExportTarget,
-  findCensus,
   isWithinUrbanArea,
   loadCensus,
   loadUrbanArea,
@@ -171,9 +170,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
     loadCensus: loadCensus(census),
-    findCensus: findCensus(census),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
-    exportIncidents: exportIncidentsAndLayer,
+    exportIncidentsAndLayer,
     analyzeSecurityIndex: analyzeIndex,
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),

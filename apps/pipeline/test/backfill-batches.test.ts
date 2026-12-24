@@ -248,7 +248,7 @@ describe("a backfill whose lock is lost, its connection dropped", () => {
     const run = startProcess();
     try {
       expect(await run.backfill()).toMatchObject({ assessed: 3, deferred: 0 });
-      expect(await run.exportIncidents(GRAN_SANTA_FE.slug)).toMatchObject({ incidents: [] });
+      expect(await run.exportIncidentsAndLayer(GRAN_SANTA_FE.slug)).toMatchObject({ incidents: [] });
       expect(await run.backfillSummary()).toMatchObject({ total: { publications: 3, waiting: 0, discarded: 3 } });
     } finally {
       await run.kill();

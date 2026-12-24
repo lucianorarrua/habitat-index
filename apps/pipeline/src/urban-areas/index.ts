@@ -3,7 +3,6 @@ export type { LoadedUrbanArea, MultiPolygon, City, KnownPlace, UrbanArea, UrbanA
 export type { CensusRepository, UrbanAreaExportTarget, UrbanAreaRepository } from "./domain/ports.ts";
 export {
   exportUrbanArea,
-  findCensus,
   InvalidUrbanAreaExport,
   isWithinUrbanArea,
   loadCensus,

@@ -4,7 +4,7 @@ export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
 
 /**
  * An address or an intersection: precise enough for a marker on the map and for merging two reports
- * with no model asked. The centre of a street or a barrio is not the place.
+ * with no model asked. The centre of a street or a neighborhood is not the place.
  */
 export const isPrecise = (precision: LocationPrecision | null | undefined): boolean =>
   precision === "address" || precision === "intersection";
