@@ -247,17 +247,20 @@ const mergedVehicle = (crimeType: CrimeType, target: DedupIncident, incoming: De
 
 /**
  * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place,
- * with the other's locality when its own report names none, an exact date over an approximate one, and the more
- * severe crime type with the title that tells it, unless that type is only a guess (a death whose cause is not
- * confirmed yet). When the type it ends with is a vehicle theft it also takes the vehicle that either tells; any
- * other type has none. A pending Incident is recalculated from the new report, which confirms or dismisses it. A
- * confirmation leaves it pending while it still has no place, now for that alone; a dismissal needs no place. A
- * doubt about duplicates is not settled by a report: only a reviewer does.
+ * with the other's locality when its own report names none, an exact date over an approximate one, any date over
+ * an unknown one, and the more severe crime type with the title that tells it, unless that type is only a guess
+ * (a death whose cause is not confirmed yet). When the type it ends with is a vehicle theft it also takes the
+ * vehicle that either tells; any other type has none. A pending Incident is recalculated from the new report,
+ * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for that
+ * alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a reviewer does.
  */
 export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
   const place = morePrecise ? incoming : target;
-  const date = target.occurredOnApproximate && !incoming.occurredOnApproximate ? incoming : target;
+  const datedByIncoming = hasUnknownDate(target)
+    ? !hasUnknownDate(incoming)
+    : target.occurredOnApproximate && !incoming.occurredOnApproximate && !hasUnknownDate(incoming);
+  const date = datedByIncoming ? incoming : target;
   const severity = ({ crimeType }: DedupIncident) => CRIME_TYPES[crimeType].severity ?? 0;
   const tellsType = incoming.status !== "dismissed" && incoming.reviewReason !== "unconfirmed_cause";
   const crime = tellsType && severity(incoming) > severity(target) ? incoming : target;
@@ -275,7 +278,9 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     if (incoming.status === "dismissed") standing = dismissed(datedByIncoming ? incoming : target, "ruled_out");
   }
   return {
-    ...standing,
+    status: standing.status,
+    reviewReason: standing.reviewReason,
+    dismissalReason: standing.dismissalReason,
     crimeType: crime.crimeType,
     title: crime.title,
     occurredOn: date.occurredOn,
@@ -300,11 +305,11 @@ const isCrimeCertain = ({ status, reviewReason }: Standing) =>
  * `merge`), and confirmed, since the reviewer settled its doubts, unless it was dismissed or still has no place.
  * A death whose cause is not confirmed only guesses its crime: an `incoming` whose crime nobody doubts says which
  * one it was (see `isCrimeCertain`), and one whose cause is not confirmed either leaves it pending for that, since
- * joining them confirms no crime.
+ * joining them confirms no crime. Two whose date is unknown stay pending too: neither gives the day.
  */
 export function mergeByReviewer(target: DedupIncident, incoming: DedupIncident): Merged {
   const merged = merge(target, incoming);
-  if (merged.status === "dismissed") return merged;
+  if (merged.status === "dismissed" || (hasUnknownDate(target) && hasUnknownDate(incoming))) return merged;
   const isGuess = target.status === "pending_review" && target.reviewReason === "unconfirmed_cause";
   if (isGuess && incoming.status === "pending_review" && incoming.reviewReason === "unconfirmed_cause") return merged;
   const { crimeType, title } = isGuess && isCrimeCertain(incoming) ? incoming : merged;

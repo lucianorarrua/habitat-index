@@ -2,6 +2,10 @@
 
 Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando están a menos de **X = 1000 m** y sus fechas difieren en **N = 3 días** o menos. Entre los candidatos, los que están a menos de **150 m**, el mismo día exacto y ambos ubicados en una dirección o una intersección se fusionan sin consultar al modelo; el resto lo decide un LLM y, si duda, quedan separados y pendientes como posible duplicado. Los valores viven en `apps/pipeline/src/incidents/domain/placement.ts`.
 
+## Hechos sin fecha conocida
+
+Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) se compara usando el día de la **Publicación**, así que solo encuentra **Hechos** de los **N = 3 días** cercanos a la nota. Decide siempre el LLM y solo "el mismo" fusiona: una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+
 ## El mismo hecho contado de otra manera
 
 Si un **Hecho** no coincide con ninguno por tipo y distancia, se lo compara con hasta **3** confirmados de fechas que difieren en **N = 3 días** o menos (primero los que nombran una calle o un barrio en común, y después los más cercanos) en dos casos que aparecieron con notas reales el 2026-12-24:
@@ -13,7 +17,7 @@ Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** má
 
 ### Muestra con el modelo real
 
-El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
+El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
 
 - **6 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte) y los 4 pares de tipos distintos de `dup-07`.
 - **10 pares de hechos distintos** del conjunto de evaluación, de tipos que pueden ser el mismo caso, confirmados, del núcleo y con 3 días o menos de diferencia, con los títulos y lugares de las etiquetas y ubicados con los geocodificadores reales. Solo 2 pasan los filtros, así que el pipeline solo consultaría esos. Los otros 8 no los pasan: se eligieron a mano entre los más cercanos en lugar y fecha, y 4 de ellos comparan los mismos dos hechos de barrio Guadalupe (un doble homicidio y un motociclista baleado un día después).

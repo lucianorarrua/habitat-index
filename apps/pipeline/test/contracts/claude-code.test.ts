@@ -84,7 +84,7 @@ describe("Claude Code adapter contract", () => {
 
     const { answers, usage } = await judge.judge([{ a: robbery("a", "Arrebato a una mujer"), b: robbery("b", "Le robaron la cartera"), distanceMeters: 612.4 }]);
 
-    expect(judge.name).toBe("claude-code/claude-sonnet-5-6@dedup-v4");
+    expect(judge.name).toBe("claude-code/claude-sonnet-5-6@dedup-v5");
     expect(answers).toEqual([{ verdict: "same" }]);
     expect(usage).toEqual([{ model: MODEL, inputTokens: 2247, outputTokens: 80, costUsd: 0 }]);
     const [{ args, input }] = claude.calls as [{ args: string[]; input: string }];
