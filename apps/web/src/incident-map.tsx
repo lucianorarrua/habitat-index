@@ -31,11 +31,8 @@ const MAX_ZOOM = 18;
 
 export type BaseMapState = "ok" | "tiles-failed" | "unsupported";
 
-/** `drawn` goes past `bounds`, what the visitor sees, by a margin. */
-type View = { bounds: Bounds; drawn: Bounds; zoom: number };
-
-const contains = ([west, south, east, north]: Bounds, [longitude, latitude]: [number, number]) =>
-  longitude >= west && longitude <= east && latitude >= south && latitude <= north;
+/** `bounds` goes past what the visitor sees by a margin. */
+type View = { bounds: Bounds; zoom: number };
 
 type ClusterMark = Extract<Mark, { kind: "cluster" }>;
 
@@ -94,8 +91,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       const [width, height] = [east - west, north - south];
       // A margin around the view, so that a short drag finds its marks already there.
       setView({
-        bounds: [west, south, east, north],
-        drawn: [west - width / 4, south - height / 4, east + width / 4, north + height / 4],
+        bounds: [west - width / 4, south - height / 4, east + width / 4, north + height / 4],
         zoom: created.getZoom(),
       });
     };
@@ -131,9 +127,19 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
   }, []);
 
   const marksFor = useMemo(() => markIndex(incidents), [incidents]);
-  const marks = useMemo(() => (view ? marksFor(view.drawn, view.zoom) : []), [marksFor, view]);
+  const marks = useMemo(() => (view ? marksFor(view.bounds, view.zoom) : []), [marksFor, view]);
   const selectedKey = selected && placeKey(selected);
-  const inView = (coordinates: [number, number]) => view !== undefined && contains(view.bounds, coordinates);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+
+  // Finds which marks the visitor can see, for the tab order. After every render, since the detail, the credits
+  // and the notices that may cover a mark all come and go with one, and so does the end of a move.
+  useEffect(() => {
+    if (!map) return;
+    const covers = coversOf(map);
+    const places = selected ? [...marks, { key: placeKey(selected), coordinates: selected.coordinates }] : marks;
+    const next = new Set(places.filter(({ coordinates }) => isSeen(map, coordinates, covers)).map(({ key }) => key));
+    setSeen((previous) => (previous.size === next.size && [...next].every((key) => previous.has(key)) ? previous : next));
+  });
 
   // Tells the map which room the marks take, so that its names stay clear of them.
   useEffect(() => {
@@ -146,7 +152,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
   }, [map, hasStyle, marks, selected, selectedKey]);
 
   // Keeps the chosen Incident in the part of the map that its detail leaves free: when it is chosen, and when the
-  // map changes size, as on turning a phone, unless the visitor had moved the map away from it.
+  // map changes size, as on turning a phone, unless the visitor had moved the map until it was out of sight.
   useEffect(() => {
     if (!map || !selected) return;
     const freeArea = () => {
@@ -169,7 +175,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     let leftBehind = false;
     const onMove = (event: { originalEvent?: unknown }) => {
       // Only the visitor's own moves carry the event that caused them.
-      if (event.originalEvent) leftBehind = !isClear();
+      if (event.originalEvent) leftBehind = !isSeen(map, selected.coordinates, coversOf(map), SELECTED_SIZE / 2);
     };
     const onResize = () => {
       if (!leftBehind) bringIn();
@@ -201,7 +207,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
           .filter((mark) => mark.key !== selectedKey)
           .map((mark) =>
             mark.kind === "cluster" ? (
-              <MapMark key={mark.key} map={map} coordinates={mark.coordinates} order={0} reachable={inView(mark.coordinates)} label={`${clusterLabel(mark)} Acercar.`} onClick={() => zoomTo(mark)}>
+              <MapMark key={mark.key} map={map} coordinates={mark.coordinates} order={0} reachable={seen.has(mark.key)} label={`${clusterLabel(mark)} Acercar.`} onClick={() => zoomTo(mark)}>
                 <ClusterTile count={mark.count} bands={mark.bands} />
               </MapMark>
             ) : (
@@ -210,7 +216,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
                 map={map}
                 coordinates={mark.coordinates}
                 order={1 + severityOf(mark.incidents[0]!.crimeType)}
-                reachable={inView(mark.coordinates)}
+                reachable={seen.has(mark.key)}
                 label={placeLabel(mark.incidents)}
                 place={mark.key}
                 onClick={() => onSelect(mark.incidents[0]!)}
@@ -226,7 +232,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
           map={map}
           coordinates={selected.coordinates}
           order={20}
-          reachable={inView(selected.coordinates)}
+          reachable={seen.has(placeKey(selected))}
           label={`Elegido: ${placeLabel([selected])}`}
           place={selectedKey}
           onClick={() => onSelect(selected)}
@@ -236,6 +242,32 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       )}
     </>
   );
+}
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * What lies over the map, in its pixels: whatever the page marks with `data-covers-map`, and the zoom buttons.
+ * Measured by offsets, which leave out the movement the detail comes in with.
+ */
+function coversOf(map: maplibregl.Map): Box[] {
+  const page = map.getContainer().closest("main")!;
+  return [...page.querySelectorAll<HTMLElement>("[data-covers-map], .maplibregl-ctrl-group")].map((element) => {
+    let [left, top] = [0, 0];
+    for (let at: HTMLElement | null = element; at && at !== page; at = at.offsetParent as HTMLElement | null) {
+      left += at.offsetLeft;
+      top += at.offsetTop;
+    }
+    return { left, top, right: left + element.offsetWidth, bottom: top + element.offsetHeight };
+  });
+}
+
+/** Whether a point of the map is in view, or less than `margin` pixels out of it, with nothing over it. */
+function isSeen(map: maplibregl.Map, coordinates: [number, number], covers: Box[], margin = 0): boolean {
+  const { x, y } = map.project(coordinates);
+  const { clientWidth, clientHeight } = map.getContainer();
+  if (x < -margin || y < -margin || x > clientWidth + margin || y > clientHeight + margin) return false;
+  return !covers.some(({ left, top, right, bottom }) => x > left && x < right && y > top && y < bottom);
 }
 
 function markSize(mark: Mark): number {
@@ -261,7 +293,7 @@ type MapMarkProps = {
   coordinates: [number, number];
   /** Higher ones are drawn on top. */
   order: number;
-  /** Whether it is in view, and so in the tab order: those in the margin would take the focus unseen. */
+  /** Whether the visitor can see it, and so it is in the tab order: any other would take the focus unseen. */
   reachable: boolean;
   label: string;
   /** The exact point it stands for, so that focus can come back to it. */
@@ -295,6 +327,11 @@ function MapMark({ map, coordinates, order, reachable, label, place, chosen = fa
   useEffect(() => {
     element.style.zIndex = String(order);
   }, [element, order]);
+
+  // Its focus would go on where nobody sees it: the map takes it.
+  useEffect(() => {
+    if (!reachable && element.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
+  }, [map, element, reachable]);
 
   return createPortal(
     <button

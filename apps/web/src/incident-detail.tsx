@@ -38,6 +38,7 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
     <section
       ref={ref}
       aria-labelledby={titleId}
+      data-covers-map
       className="detail-in absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-hidden rounded-t-panel bg-surface shadow-float beside:left-auto beside:bottom-auto beside:w-[372px] beside:rounded-panel max-desktop:beside:top-2 max-desktop:beside:right-2 max-desktop:beside:max-h-[calc(100%-1rem)] desktop:top-6 desktop:right-6 desktop:max-h-[calc(100%-5rem)]"
     >
       <div className={`flex items-center gap-3 py-3 pr-2 pl-4 max-desktop:beside:py-1 ${band ? BAND_STYLE[band] : "bg-joint text-ink"}`}>

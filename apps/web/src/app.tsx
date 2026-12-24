@@ -83,7 +83,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
     setSelectedId(undefined);
     if (!key || !hadFocus) return;
     requestAnimationFrame(() => {
-      // Its mark may be inside a cluster or out of view: then the map itself takes the focus.
+      // Its mark may be inside a cluster or out of sight: then the map itself takes the focus.
       const back = document.querySelector<HTMLElement>(`[data-place="${key}"][tabindex="0"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
       back?.focus({ preventScroll: true });
     });
@@ -214,7 +214,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
 
 function Notice({ children, action, onAction }: { children: ReactNode; action?: string | undefined; onAction?: () => void }) {
   return (
-    <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 rounded-panel bg-surface px-4 py-2 text-center shadow-float">
+    <div data-covers-map className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 rounded-panel bg-surface px-4 py-2 text-center shadow-float">
       <p className="py-1.5">{children}</p>
       {action && (
         <button type="button" className="h-11 rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onAction}>
