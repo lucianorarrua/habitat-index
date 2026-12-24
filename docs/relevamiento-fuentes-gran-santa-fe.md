@@ -11,7 +11,7 @@ El pipeline no lee robots.txt: lo que dice cada uno se revisó a mano y está an
 | Fuente | Tipo | Adaptador (diario / backfill) | Backfill 24 m | Notas de delitos/día sobre el núcleo (est.) | Prioridad |
 |---|---|---|---|---|---|
 | Aire de Santa Fe | portal (radio/TV web) | rss / sitemap | sí | 4–5 (≈8 policiales totales) | 1 |
-| El Litoral | diario | sitemap / sitemap | sí (falta 1–20 dic 2024) | 4–6 (≈10 sucesos totales) | 1 |
+| El Litoral | diario | sitemap / sitemap | sí (el faltante del 1–20 dic 2024 ya se publicó) | 4–6 (≈10 sucesos totales) | 1 |
 | LT10 | radio web | rss (polling frecuente) / html-custom (por ID) | sí, por enumeración de IDs | ≈3–5 | 1 |
 | Uno Santa Fe | diario | rss / sitemap | sí | 1–2 (≈3 policiales totales) | 1 |
 | El Santotomesino | diario digital (Santo Tomé) | rss / rss (el feed trae todo el archivo) o WP REST | sí | ≈1,5 | 1 |
@@ -49,7 +49,7 @@ Propuesta para el MVP (5–10 Fuentes con backfill): Aire, El Litoral, LT10, Uno
 - **Tipo**: diario.
 - **RSS**: no se encontró ninguno. `/rss`, `/rss.xml`, `/feed` y `/arc/outboundfeeds/rss/` dan 404, y la home no anuncia ningún feed.
 - **Sitemap**: robots.txt declara `/sitemaps/sitemap_google_news.xml`, que tiene ≈280 URLs de las últimas ≈48 h y sirve para lo diario, y `/sitemaps/index.xml`. Este último incluye `index_news.xml`, con 717 sitemaps **por mes y por tercio de mes** (`news-YYYY-MM-{0,1,2}.xml`, donde 0 = días 21–fin, 1 = 11–20 y 2 = 1–10) desde 2004. Cada uno trae ≈900–1000 URLs, de las cuales ≈100 son de `/sucesos/`.
-- **Agujero**: en el índice de diciembre solo aparece `news-YYYY-12-0`. `news-2025-12-1` y `news-2025-12-2` existen igual (responden 200), pero `news-2024-12-1` y `-2` dan **400**. Quedan sin cubrir del 1 al 20 de diciembre de 2024, justo el borde del backfill.
+- **Agujero**: en el índice de diciembre solo aparece `news-YYYY-12-0`. `news-2025-12-1` y `news-2025-12-2` existen igual (responden 200), pero `news-2024-12-1` y `-2` dan **400**. Quedan sin cubrir del 1 al 20 de diciembre de 2024, justo el borde del backfill. **Actualización 2026-12-23**: el agujero ya no está. `news-2024-12-1` y `-2` responden 200, figuran en el índice y traen 1731 notas fechadas del 1 al 20 de diciembre de 2024 (224 de sucesos). La carga histórica las toma como cualquier otro tercio de mes.
 - **Sección**: `/seccion/sucesos`. `?page=N` y `?p=N` devuelven siempre lo mismo y `/seccion/sucesos/2` da 404, así que **no hay paginación útil** (probablemente carga por JS).
 - **Volumen**: ≈10 notas de sucesos por día (incluyen el resto de la provincia). En nov 2025, ≈1/3 tenía santa-fe, santo-tome o barrio en el slug. Estimado: 4–6 por día sobre el núcleo. La sección `/area-metropolitana/` suma algunas más.
 - **Bloqueos**: ninguno. Responde 200 incluso a `python-requests`. Las notas son abiertas (`isAccessibleForFree: true`, aunque aparece un "Suscribite") y las de 2024 siguen en línea.

@@ -2,9 +2,12 @@ import type { Db } from "@habitat/db";
 import type { PgBoss } from "pg-boss";
 import type { HttpClient } from "./http/http-client.ts";
 import {
-  type AssessOptions,
+  assessHistory,
   assessPending,
   assessPublications,
+  BACKFILL_BUDGET_USD,
+  BACKFILL_JUDGE_RESERVE_USD,
+  backfillBudget,
   deduplicateIncidents,
   drizzleAssessmentRepository,
   drizzleIncidentRepository,
@@ -14,11 +17,14 @@ import {
   fileExportTarget,
   geocodeIncidents,
   type Geocoder,
+  type HistoryWindow,
   listExtractedIncidents,
   type LlmStages,
+  monthlyBudget,
   pendingIncidents,
   resolveIncident,
   settledNone,
+  summarizeHistory,
 } from "./incidents/index.ts";
 import {
   pgBossPublicationQueue,
@@ -66,17 +72,20 @@ export type PipelineOptions = {
   /** The geocoders, tried in order until one resolves a place: Georef first, then the fallback. */
   geocoders: Geocoder[];
   /** Monthly model budget and clock, overridable for tests. */
-  assessment?: AssessOptions;
+  assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
+  /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
+  history?: HistoryWindow;
 };
 
 /** The only place where adapters are injected into the use cases. */
-export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment }: PipelineOptions) {
+export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, assessment, history }: PipelineOptions) {
   const urbanAreas = drizzleUrbanAreaRepository(db);
   const incidents = drizzleIncidentRepository(db);
   const sources = drizzleSourceRepository(db);
   const publications = drizzlePublicationRepository(db);
   const assessments = drizzleAssessmentRepository(db);
   const spend = drizzleSpendLedger(db);
+  const monthly = monthlyBudget(spend, assessment?.monthlyBudgetUsd, assessment?.now);
   const placements = drizzlePlacementRepository(db);
   const readers: FeedReaders = {
     rss: rssReader(http),
@@ -88,14 +97,20 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   const stages = {
     scanFeed: scanFeed(sources, readers, pgBossPublicationQueue(jobs)),
     storePublication: storePublication(publications, httpPageFetcher(http)),
-    assessPublications: assessPublications(assessments, spend, llm, assessment),
+    assessPublications: assessPublications(assessments, monthly, llm),
     geocodeIncidents: geocodeIncidents(placements, geocoders),
-    deduplicateIncidents: deduplicateIncidents(placements, llm.judge, spend, assessment),
+    deduplicateIncidents: deduplicateIncidents(placements, llm.judge, monthly),
   };
   const geocodeAll = () => untilDone(stages.geocodeIncidents, settledNone, ["deferred"]);
   const deduplicateAll = () => untilDone(stages.deduplicateIncidents);
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
-  const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs));
+  const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs), history?.until);
+
+  const required = () => {
+    if (!history) throw new Error("No history window is configured, so there is nothing to backfill.");
+    return history;
+  };
+  const backfillUpTo = (limitUsd: number) => backfillBudget(spend, limitUsd, assessment?.now);
 
   return {
     loadUrbanArea: loadUrbanArea(urbanAreas),
@@ -113,6 +128,19 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
       geocoding: await geocodeAll(),
       deduplication: await deduplicateAll(),
     }),
+    /**
+     * Assesses the history's Publications, then geocodes and deduplicates every Incident waiting, all on the
+     * backfill's own budget. Placing them after the last round compares them in the order they were
+     * reported, though the rounds go from the newest to the oldest.
+     */
+    async backfill(onRound?: (assessed: number) => void) {
+      const assess = assessPublications(assessments, backfillUpTo(BACKFILL_BUDGET_USD - BACKFILL_JUDGE_RESERVE_USD), llm);
+      const assessment = await assessHistory(assessments, assess, required())(onRound);
+      const geocoding = await geocodeAll();
+      const judged = deduplicateIncidents(placements, llm.judge, backfillUpTo(BACKFILL_BUDGET_USD));
+      return { ...assessment, geocoding, deduplication: await untilDone(judged) };
+    },
+    backfillSummary: () => summarizeHistory(assessments, spend, required())(),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),
     ...stages,
@@ -123,7 +151,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
         assessPending: () => sweep(),
         geocodeIncidents: geocodeAll,
         deduplicateIncidents: deduplicateAll,
-      }),
+      }, history?.until),
     /** Runs this process's workers until every stage queue is empty. */
     drainJobs: () => jobs.drain(),
     /** Sends a scan job for the feed, as its cron would. */

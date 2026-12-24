@@ -5,4 +5,4 @@ export { drizzleSourceRepository } from "./infrastructure/drizzle-repository.ts"
 export { rssReader } from "./infrastructure/rss-reader.ts";
 export { sitemapReader } from "./infrastructure/sitemap-reader.ts";
 export { lt10IdWalkReader } from "./infrastructure/lt10-id-walk-reader.ts";
-export { GRAN_SANTA_FE_SOURCES } from "./infrastructure/gran-santa-fe-sources.ts";
+export { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./infrastructure/gran-santa-fe-sources.ts";

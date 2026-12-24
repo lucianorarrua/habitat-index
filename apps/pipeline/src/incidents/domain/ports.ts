@@ -75,6 +75,7 @@ export interface PlacementRepository {
 /** Decides, for two candidates that are not surely one Incident, whether they are; `unsure` keeps them apart. */
 export interface DuplicateJudge {
   readonly name: string;
+  readonly maxCostUsd: CostBound<DuplicateQuestion>;
   judge(questions: DuplicateQuestion[]): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
 }
 
@@ -138,6 +139,9 @@ export class LlmStageError extends Error {
   }
 }
 
+/** The most one call of a stage can cost, in USD, so a budget that must not be exceeded can tell what still fits. */
+export type CostBound<T> = (item: T) => number;
+
 /** The cheap check that runs before any LLM stage and must not lose Incidents; a free filter reports no usage. */
 export interface PublicationFilter {
   /**
@@ -145,6 +149,7 @@ export interface PublicationFilter {
    * stage that prompts a model (`anthropic/claude-haiku-5-5@extract-v1`), the same for all three stages.
    */
   readonly name: string;
+  readonly maxCostUsd: CostBound<PublicationText>;
   filter(publications: PublicationText[]): Promise<StageResult<{ passes: boolean }>>;
 }
 
@@ -153,6 +158,7 @@ export type Classification = { reportsIncident: true } | { reportsIncident: fals
 /** Decides whether a Publication reports at least one concrete crime, or why not. */
 export interface PublicationClassifier {
   readonly name: string;
+  readonly maxCostUsd: CostBound<PublicationText>;
   classify(publications: PublicationText[]): Promise<StageResult<Classification>>;
 }
 
@@ -161,19 +167,42 @@ export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardRea
 /** Lists the Incidents a Publication supports. */
 export interface IncidentExtractor {
   readonly name: string;
+  readonly maxCostUsd: CostBound<PublicationText>;
   extract(publications: PublicationText[]): Promise<StageResult<Extraction>>;
 }
 
-/** Where the spend on models is recorded, per stage. */
+/** What a spend counts against: the monthly ceiling, or the historical backfill's one-off budget. */
+export type BudgetName = "monthly" | "backfill";
+
+/**
+ * How far the historical backfill got with a Source. The first counts are Publications: `waiting` to be
+ * assessed, `discarded` for reporting no Incident (by the filter, the classifier or the taxonomy) and `failed`
+ * because the model gave no usable answer. The rest are the Incidents they support, by status: one that
+ * several Sources report counts for each of them, and once in the total.
+ */
+export type HistoryCounts = {
+  source: string;
+  publications: number;
+  waiting: number;
+  discarded: number;
+  failed: number;
+  confirmed: number;
+  pending: number;
+  dismissed: number;
+};
+
+/** Where the spend on models is recorded, per stage and budget. */
 export interface SpendLedger {
-  record(stage: SpendStage, usage: LlmUsage[], at: Date): Promise<void>;
-  /** USD spent since the start of the calendar month that `now` falls in, in the project's time zone. */
+  record(stage: SpendStage, usage: LlmUsage[], at: Date, budget: BudgetName): Promise<void>;
+  /** USD of the monthly budget spent since the start of the calendar month that `now` falls in, in the project's time zone. */
   spentInMonth(now: Date): Promise<number>;
-  /** Totals per stage and model, over all time. */
+  /** USD of the backfill's budget spent over all time. */
+  spentOnBackfill(): Promise<number>;
+  /** Totals per budget, stage and model, over all time. */
   byStage(): Promise<StageSpend[]>;
 }
 
-export type StageSpend = { stage: SpendStage; model: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number };
+export type StageSpend = { budget: BudgetName; stage: SpendStage; model: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number };
 
 /** How a Publication's assessment ended. */
 export type Assessment =
@@ -182,12 +211,23 @@ export type Assessment =
   | { outcome: "extracted"; incidents: ExtractedIncident[]; provenance: Provenance }
   | { outcome: "failed"; failure: string; provenance: Provenance };
 
+/** The stretch of history the backfill covers, as ISO 8601 times: `since` is included, `until` is not. */
+export type HistoryWindow = { since: string; until: string };
+
 /** The Publications still waiting for the LLM stages and what came out of them. */
 export interface AssessmentRepository {
   /** The given Publications that exist and have not been assessed yet, as plain text. */
   unassessed(urls: string[]): Promise<PublicationText[]>;
-  /** Up to `limit` Publications not assessed yet, oldest first, leaving out the URLs in `excluding`. */
-  pending(limit: number, excluding?: ReadonlySet<string>): Promise<PublicationText[]>;
+  /**
+   * Up to `limit` Publications not assessed yet, oldest first, leaving out the URLs in `excluding` and,
+   * when `from` is given, those published before it: older ones are the backfill's.
+   */
+  pending(limit: number, excluding?: ReadonlySet<string>, from?: string): Promise<PublicationText[]>;
+  /** The URLs of up to `limit` Publications of the window not assessed yet, newest first. */
+  pendingHistory(window: HistoryWindow, limit: number): Promise<string[]>;
+  countPendingHistory(window: HistoryWindow): Promise<number>;
+  /** What came out of the window's Publications: one row per Source, by its slug, and their total. */
+  summarizeHistory(window: HistoryWindow): Promise<{ sources: HistoryCounts[]; total: HistoryCounts }>;
   /** Stores the outcome and the Incidents it produced, each linked to the Publication, at once. */
   save(url: string, assessment: Assessment): Promise<void>;
 }

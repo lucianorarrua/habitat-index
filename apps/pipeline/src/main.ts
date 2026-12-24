@@ -4,8 +4,8 @@ import { PgBoss } from "pg-boss";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution } from "./incidents/index.ts";
-import { GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
+import { BACKFILL_BUDGET_USD, georefGeocoder, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, photonGeocoder, type Resolution } from "./incidents/index.ts";
+import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
 const EXPORT_DIRECTORY = fileURLToPath(new URL("../../web/public/data", import.meta.url));
@@ -19,7 +19,7 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root).");
 
 // Chosen from the environment here rather than in composition.ts, which receives them: see docs/adr/0005.
-const llm = llmStagesFromEnv(process.env, JOB_COMMANDS.has(name) ? "jobs" : "command");
+const llm = llmStagesFromEnv(process.env, JOB_COMMANDS.has(name) ? "jobs" : name === "backfill" ? "backfill" : "command");
 const { db, close } = connect(url);
 const jobs = new PgBoss(url);
 jobs.on("error", (error) => console.error(error));
@@ -29,6 +29,7 @@ const pipeline = createPipeline(db, {
   http,
   jobs,
   llm,
+  history: GRAN_SANTA_FE_HISTORY,
   // Georef first, OpenStreetMap's Photon when it fails (docs/adr/0002).
   geocoders: [
     georefGeocoder({ http, province: GRAN_SANTA_FE.province, defaultLocality: GRAN_SANTA_FE.mainLocality }),
@@ -109,6 +110,28 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     if (deferred.length > 0) console.log(`${deferred.length} deferred: the month's model budget is spent.`);
     await commands.place!();
     console.table(await pipeline.spendByStage());
+  },
+  /**
+   * Assesses the 24 months of history already stored (the scans store it), on the backfill's one-off budget,
+   * then geocodes, deduplicates, exports and prints a summary per Source. It goes on from where it stopped
+   * when run again. `backfill summary` only prints the summary and how far each feed was scanned. Run it
+   * with the worker stopped: two processes must not deduplicate at once.
+   */
+  async backfill(action?: string) {
+    if (action !== undefined && action !== "summary") throw new UsageError("Usage: backfill [summary]");
+    if (action === undefined) {
+      console.log(`Models: ${llm.filter.name}, ${llm.classifier.name}, ${llm.extractor.name}, ${llm.judge.name}.`);
+      const { assessed, deferred, geocoding, deduplication } = await pipeline.backfill((count) => console.log(`${count} Publications assessed.`));
+      console.log(`Assessed ${assessed}. Geocoded: ${geocoding.placed} placed, ${geocoding.unresolved} unresolved, ${geocoding.dismissed} dismissed.`);
+      console.log(`Deduplicated: ${deduplication.merged} merged, ${deduplication.possibleDuplicates} possible duplicates.`);
+      if (deferred > 0) console.log(`${deferred} left unassessed, the oldest ones: the backfill's budget is spent.`);
+      if (geocoding.deferred > 0) console.log(`${geocoding.deferred} wait for a geocoder that is down: run backfill again later.`);
+      await commands.export!();
+    }
+    const { sources, total, spentUsd } = await pipeline.backfillSummary();
+    console.table([...sources, total]);
+    console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${BACKFILL_BUDGET_USD} USD.`);
+    if (action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
   },
   /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down. */
   async place() {

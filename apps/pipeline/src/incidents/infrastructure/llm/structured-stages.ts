@@ -1,4 +1,5 @@
 import type { PublicationText } from "../../domain/extraction.ts";
+import type { DuplicateQuestion } from "../../domain/placement.ts";
 import {
   type CallFailure,
   type DuplicateJudge,
@@ -53,33 +54,46 @@ const mapAnswers = <A>({ answers, usage }: StageResult<Record<string, unknown>>,
 const asRequests = (publications: PublicationText[]): ModelRequest[] =>
   publications.map((publication) => ({ key: publication.url, prompt: publicationPrompt(publication) }));
 
+/** The most a provider's call for one request can cost, given every text it sends and the task's stage. */
+export type StructuredCostBound = (texts: string[], stage: StructuredTask["stage"]) => number;
+
+const judgeRequest = (question: DuplicateQuestion): ModelRequest => ({
+  key: `${question.a.id} / ${question.b.id}`,
+  prompt: duplicatePrompt(question),
+});
+
 /** The LLM stages of a provider whose models answer JSON against a schema (Anthropic, Google). */
-export function structuredStages(adapter: string, call: StructuredCall) {
+export function structuredStages(adapter: string, call: StructuredCall, maxCost: StructuredCostBound) {
   const name = `${adapter}@${PROMPT_VERSION}`;
+  const boundOf = (task: StructuredTask, prompt: string) => maxCost([task.system, JSON.stringify(task.schema), prompt], task.stage);
+  const maxCostOf = (task: StructuredTask) => (publication: PublicationText) => boundOf(task, publicationPrompt(publication));
   return {
     filter: (): PublicationFilter => ({
       name,
+      maxCostUsd: maxCostOf(TASKS.filter),
       async filter(publications) {
         return mapAnswers(await call(asRequests(publications), TASKS.filter), parseFilterAnswer);
       },
     }),
     classifier: (): PublicationClassifier => ({
       name,
+      maxCostUsd: maxCostOf(TASKS.classify),
       async classify(publications) {
         return mapAnswers(await call(asRequests(publications), TASKS.classify), parseClassification);
       },
     }),
     extractor: (): IncidentExtractor => ({
       name,
+      maxCostUsd: maxCostOf(TASKS.extract),
       async extract(publications) {
         return mapAnswers(await call(asRequests(publications), TASKS.extract), parseExtraction);
       },
     }),
     judge: (): DuplicateJudge => ({
       name: `${adapter}@${JUDGE_PROMPT_VERSION}`,
+      maxCostUsd: (question) => boundOf(TASKS.deduplicate, judgeRequest(question).prompt),
       async judge(questions) {
-        const requests = questions.map((question) => ({ key: `${question.a.id} / ${question.b.id}`, prompt: duplicatePrompt(question) }));
-        return mapAnswers(await call(requests, TASKS.deduplicate), parseDuplicateVerdict);
+        return mapAnswers(await call(questions.map(judgeRequest), TASKS.deduplicate), parseDuplicateVerdict);
       },
     }),
   };

@@ -1,7 +1,7 @@
 import { type Db, schema, sql } from "@habitat/db";
 import { TIME_ZONE } from "@habitat/shared";
 import type { PublicationText } from "../domain/extraction.ts";
-import type { AssessmentRepository } from "../domain/ports.ts";
+import type { AssessmentRepository, HistoryCounts, HistoryWindow } from "../domain/ports.ts";
 import { articleText } from "./html-text.ts";
 
 const { incidents, incidentPublications, publications, publicationAssessments } = schema;
@@ -25,6 +25,9 @@ const toText = ({ url, title, content, publishedOn }: Row): PublicationText => (
 
 const notAssessed = sql`NOT EXISTS (SELECT 1 FROM ${publicationAssessments} WHERE ${publicationAssessments.publicationId} = ${publications.id})`;
 
+const inWindow = ({ since, until }: HistoryWindow) =>
+  sql`${publications.publishedAt} >= ${since}::timestamptz AND ${publications.publishedAt} < ${until}::timestamptz`;
+
 export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
   return {
     async unassessed(urls) {
@@ -40,14 +43,58 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
       });
     },
 
-    async pending(limit, excluding = new Set()) {
+    async pending(limit, excluding = new Set(), from) {
+      const conditions = [notAssessed];
+      if (excluding.size > 0) conditions.push(sql`${publications.url} NOT IN ${[...excluding]}`);
+      // One with no date was just published, as far as anyone knows.
+      if (from) conditions.push(sql`(${publications.publishedAt} IS NULL OR ${publications.publishedAt} >= ${from}::timestamptz)`);
       const rows = await db
         .select(columns)
         .from(publications)
-        .where(excluding.size === 0 ? notAssessed : sql`${notAssessed} AND ${publications.url} NOT IN ${[...excluding]}`)
+        .where(sql.join(conditions, sql` AND `))
         .orderBy(sql`coalesce(${publications.publishedAt}, ${publications.fetchedAt})`, publications.url)
         .limit(limit);
       return rows.map(toText);
+    },
+
+    async pendingHistory(window, limit) {
+      const rows = await db
+        .select({ url: publications.url })
+        .from(publications)
+        .where(sql`${notAssessed} AND ${inWindow(window)}`)
+        .orderBy(sql`${publications.publishedAt} DESC`, publications.url)
+        .limit(limit);
+      return rows.map(({ url }) => url);
+    },
+
+    async countPendingHistory(window) {
+      const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(publications).where(sql`${notAssessed} AND ${inWindow(window)}`);
+      return row?.count ?? 0;
+    },
+
+    async summarizeHistory(window) {
+      const outcomes = (...names: string[]) => sql`count(DISTINCT ${publications.id}) FILTER (WHERE ${publicationAssessments.outcome} IN ${names})::int`;
+      const incidentsThatAre = (status: string) => sql`count(DISTINCT ${incidents.id}) FILTER (WHERE ${incidents.status} = ${status})::int`;
+      // GROUPING SETS gives the total too, where an Incident several Sources report counts once.
+      const rows = await db.execute<HistoryCounts>(sql`
+        SELECT
+          coalesce(${publications.sourceSlug}, 'total') AS source,
+          count(DISTINCT ${publications.id})::int AS publications,
+          count(DISTINCT ${publications.id}) FILTER (WHERE ${publicationAssessments.outcome} IS NULL)::int AS waiting,
+          ${outcomes("filtered_out", "discarded")} AS discarded,
+          ${outcomes("failed")} AS failed,
+          ${incidentsThatAre("confirmed")} AS confirmed,
+          ${incidentsThatAre("pending_review")} AS pending,
+          ${incidentsThatAre("dismissed")} AS dismissed
+        FROM ${publications}
+        LEFT JOIN ${publicationAssessments} ON ${publicationAssessments.publicationId} = ${publications.id}
+        LEFT JOIN ${incidentPublications} ON ${incidentPublications.publicationId} = ${publications.id}
+        LEFT JOIN ${incidents} ON ${incidents.id} = ${incidentPublications.incidentId}
+        WHERE ${inWindow(window)}
+        GROUP BY GROUPING SETS ((${publications.sourceSlug}), ())
+        ORDER BY GROUPING(${publications.sourceSlug}), ${publications.sourceSlug}`);
+      const counts = rows.map((row) => ({ ...row }));
+      return { sources: counts.slice(0, -1), total: counts.at(-1)! };
     },
 
     async save(url, assessment) {

@@ -29,6 +29,8 @@ export type {
   PendingIncident,
   ExportTarget,
   ExtractedIncidentRecord,
+  HistoryCounts,
+  HistoryWindow,
   Extraction,
   IncidentExtractor,
   IncidentRepository,
@@ -44,13 +46,19 @@ export {
   assessPending,
   assessPublications,
   type AssessmentSummary,
-  type AssessOptions,
   type LlmStages,
-  MONTHLY_BUDGET_USD,
 } from "./application/assess-publications.ts";
+export { assessHistory, type HistoryAssessment, type HistorySummary, summarizeHistory } from "./application/backfill.ts";
+export {
+  BACKFILL_BUDGET_USD,
+  BACKFILL_JUDGE_RESERVE_USD,
+  backfillBudget,
+  type Budget,
+  MONTHLY_BUDGET_USD,
+  monthlyBudget,
+} from "./application/budget.ts";
 export { exportIncidents, InvalidExport, listExtractedIncidents, UrbanAreaNotLoaded } from "./application/use-cases.ts";
 export {
-  type DeduplicateOptions,
   deduplicateIncidents,
   type DeduplicationSummary,
   geocodeIncidents,

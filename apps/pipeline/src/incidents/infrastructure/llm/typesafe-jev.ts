@@ -21,6 +21,7 @@ export function typeSafeJev({ model = "jev-latest", transport, apiKey, threshold
   const price = priceOf(TYPESAFE_PRICES, model, "TypeSafe");
   return decisionStages(
     `typesafe/${model}`,
+    price,
     async (publication, question) => {
       const response = await callJson<SystemOneResponse>(transport, {
         method: "POST",

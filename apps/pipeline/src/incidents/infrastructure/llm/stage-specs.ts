@@ -66,28 +66,28 @@ export const judgeFrom = (spec: StageSpec, transport: LlmTransport = fetchLlmTra
 
 /**
  * Where the stages run: `jobs` in pg-boss jobs (the `worker`, and `scan`, which works the jobs it
- * causes), `command` in a one-off command such as `assess`.
+ * causes), `backfill` in the historical backfill, `command` in any other one-off command such as `assess`.
  */
-export type StageRunner = "jobs" | "command";
+export type StageRunner = "jobs" | "backfill" | "command";
 
 /**
- * Why a spec cannot run in pg-boss jobs, or `undefined` when it can:
+ * Why a spec cannot run in pg-boss jobs or in the backfill, or `undefined` when it can:
  * - a Message Batch (`:batch`) can take up to 24 h, while a job expires within minutes and is then
- *   retried, sending and paying for the batch again;
+ *   retried, sending and paying for the batch again. The backfill is no job, so it may use one;
  * - OpenAI's Decisions API has no published price yet, so its spend would be a guess (see
  *   `OPENAI_DECISIONS_PRICES`). `evaluate` and `assess` may still use it.
  */
-function unfitForJobs(spec: StageSpec): string | undefined {
+function unfitFor(runner: "jobs" | "backfill", spec: StageSpec): string | undefined {
   const [name, , mode] = spec.split(":");
-  if (mode === "batch") return "a Message Batch can take up to 24 h, longer than a job may run; use it only with the assess command";
+  if (runner === "jobs" && mode === "batch") return "a Message Batch can take up to 24 h, longer than a job may run; use it only with the assess and backfill commands";
   if (name === "openai-decisions") return "OpenAI has not published the Decisions API's price yet, so its spend cannot be budgeted";
   return undefined;
 }
 
 /**
  * The LLM stages the environment names (`LLM_FILTER`, `LLM_CLASSIFIER`, `LLM_EXTRACTOR`, `LLM_DEDUPLICATOR`), falling back
- * to the defaults. For `jobs`, a spec that cannot run in a job is refused up front, so the worker does
- * not start with it. API keys are read only when a model is called.
+ * to the defaults. For `jobs` and `backfill`, a spec that cannot run there is refused up front, so the
+ * command does not start with it. API keys are read only when a model is called.
  */
 export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: StageRunner = "command") {
   const specs = {
@@ -96,10 +96,10 @@ export function llmStagesFromEnv(env: NodeJS.ProcessEnv = process.env, runner: S
     LLM_EXTRACTOR: env.LLM_EXTRACTOR || DEFAULT_STAGE_SPECS.extractor,
     LLM_DEDUPLICATOR: env.LLM_DEDUPLICATOR || DEFAULT_STAGE_SPECS.judge,
   };
-  if (runner === "jobs") {
+  if (runner !== "command") {
     for (const [variable, spec] of Object.entries(specs)) {
-      const reason = unfitForJobs(spec);
-      if (reason) throw new Error(`${variable}="${spec}" cannot run in the pipeline's jobs: ${reason}.`);
+      const reason = unfitFor(runner, spec);
+      if (reason) throw new Error(`${variable}="${spec}" cannot run in the ${runner === "jobs" ? "pipeline's jobs" : "backfill"}: ${reason}.`);
     }
   }
   const transport = fetchLlmTransport();

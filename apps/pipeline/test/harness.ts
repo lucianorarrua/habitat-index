@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach } from "vitest";
 import { createPipeline } from "../src/composition.ts";
 import type { HttpClient } from "../src/http/http-client.ts";
 import { testDatabaseUrl } from "./env.ts";
-import type { Geocoder, LlmStages } from "../src/incidents/index.ts";
+import type { Geocoder, HistoryWindow, LlmStages } from "../src/incidents/index.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -23,12 +23,13 @@ export function usePipeline({
   llm = fakeLlm().stages,
   geocoders = [fakeGeocoder().geocoder],
   now,
-}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date } = {}) {
+  history,
+}: { exportDirectory?: () => string; http?: HttpClient; llm?: LlmStages; geocoders?: Geocoder[]; now?: () => Date; history?: HistoryWindow } = {}) {
   const url = testDatabaseUrl();
   const { db, close } = connect(url);
   // No cron or maintenance timers: a test runs jobs explicitly with `drainJobs()`.
   const jobs = new PgBoss({ connectionString: url, schedule: false, supervise: false });
-  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now } });
+  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history });
 
   beforeAll(async () => {
     await jobs.start();

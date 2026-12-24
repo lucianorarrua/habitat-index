@@ -163,6 +163,85 @@ describe("Anthropic adapter contract", () => {
   });
 });
 
+describe("Message Batches that do not go smoothly", () => {
+  const other = { ...robbery, url: "https://www.unosantafe.com.ar/policiales/muestra-n2.html", text: "Una muestra de arte." };
+  const ended = { id: "msgbatch_1", processing_status: "ended", results_url: null };
+  const line = (custom_id: string, result: unknown) => JSON.stringify({ custom_id, result });
+  const succeeded = { type: "succeeded", message: claudeMessage({ reportsIncident: true, discardReason: null }) };
+  const classifierOver = (transport: ReturnType<typeof fakeTransport>["transport"]) =>
+    anthropicModels({ model: "claude-haiku-5-5", transport, apiKey: key, batch: true, pollIntervalMs: 0 }).classifier();
+  const networkDown = () => {
+    throw new TypeError("fetch failed");
+  };
+
+  it("keeps waiting for a batch already paid for when the network fails while polling or reading its results", async () => {
+    const api = fakeTransport(
+      { id: "msgbatch_1", processing_status: "in_progress", results_url: null },
+      networkDown,
+      ended,
+      networkDown,
+      line("p0", succeeded),
+    );
+
+    const { answers } = await classifierOver(api.transport).classify([robbery]);
+
+    expect(answers).toEqual([{ reportsIncident: true }]);
+    expect(api.requests.filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+
+  it("marks failed only the request the API rejects as invalid", async () => {
+    const invalid = { type: "errored", error: { type: "error", error: { type: "invalid_request_error", message: "prompt is too long" } } };
+    const api = fakeTransport(ended, [line("p0", succeeded), line("p1", invalid)].join("\n"));
+
+    const { answers, usage } = await classifierOver(api.transport).classify([robbery, other]);
+
+    expect(answers).toEqual([{ reportsIncident: true }, { kind: "failed", reason: expect.stringContaining("prompt is too long") }]);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("sends again, in a new batch, only the requests that expired, keeping the answers already paid for", async () => {
+    const api = fakeTransport(ended, [line("p0", succeeded), line("p1", { type: "expired" })].join("\n"), ended, line("p0", succeeded));
+
+    const { answers, usage } = await classifierOver(api.transport).classify([robbery, other]);
+
+    expect(answers).toEqual([{ reportsIncident: true }, { reportsIncident: true }]);
+    expect(usage).toHaveLength(2);
+    const resent = api.requests.filter((r) => r.method === "POST")[1]!.body as { requests: unknown[] };
+    expect(resent.requests).toHaveLength(1);
+    expect(JSON.stringify(resent)).toContain("Una muestra de arte.");
+  });
+
+  it("gives up on requests that keep expiring, reporting what the others cost", async () => {
+    const results = [line("p0", succeeded), line("p1", { type: "expired" })].join("\n");
+    const expired = line("p0", { type: "expired" });
+    const api = fakeTransport(ended, results, ended, expired, ended, expired);
+
+    const error = await classifierOver(api.transport).classify([robbery, other]).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(LlmStageError);
+    expect((error as LlmStageError).usage).toHaveLength(1);
+  });
+});
+
+describe("the most a call can cost", () => {
+  it("covers a call that writes up to its token limit, at half price in a batch", () => {
+    const sonnet = (batch: boolean) =>
+      anthropicModels({ model: "claude-sonnet-5-5", transport: fakeTransport().transport, apiKey: key, batch }).extractor();
+
+    // 16,000 output tokens at $10/M are $0.16; the input adds a few cents at most.
+    expect(sonnet(false).maxCostUsd(robbery)).toBeGreaterThan(0.16);
+    expect(sonnet(false).maxCostUsd(robbery)).toBeLessThan(0.2);
+    expect(sonnet(true).maxCostUsd(robbery)).toBeCloseTo(sonnet(false).maxCostUsd(robbery) / 2, 10);
+  });
+
+  it("grows with the note's length, and the keyword filter is free", () => {
+    const jev = filterFrom("jev");
+
+    expect(jev.maxCostUsd({ ...robbery, text: "robo ".repeat(100_000) })).toBeGreaterThan(jev.maxCostUsd(robbery));
+    expect(filterFrom("keyword").maxCostUsd(robbery)).toBe(0);
+  });
+});
+
 describe("duplicate judge contract", () => {
   const incident = (id: string, title: string): DedupIncident => ({
     id,
@@ -324,6 +403,11 @@ describe("choosing the adapters at the composition root", () => {
 
     expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/LLM_EXTRACTOR="anthropic:claude-sonnet-5-5:batch" cannot run in the pipeline's jobs/);
     expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v2");
+  });
+
+  it("keeps OpenAI Decisions out of the backfill, whose budget needs a known price, but lets it use batches", () => {
+    expect(() => llmStagesFromEnv({ LLM_CLASSIFIER: "openai-decisions" }, "backfill")).toThrow(/price/);
+    expect(llmStagesFromEnv({ LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" }, "backfill").extractor.name).toContain("+batch");
   });
 
   it("keeps OpenAI Decisions out of the jobs until its price is published", () => {

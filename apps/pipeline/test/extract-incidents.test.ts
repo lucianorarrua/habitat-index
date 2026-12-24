@@ -297,8 +297,8 @@ describe("spend on models", () => {
     await pipeline.assessPublications([theft, art]);
 
     expect(await pipeline.spendByStage()).toEqual([
-      { stage: "classify", model: "fake/classifier", calls: 2, inputTokens: 2000, outputTokens: 200, costUsd: 0.002 },
-      { stage: "extract", model: "fake/extractor", calls: 1, inputTokens: 1000, outputTokens: 100, costUsd: 0.001 },
+      { budget: "monthly", stage: "classify", model: "fake/classifier", calls: 2, inputTokens: 2000, outputTokens: 200, costUsd: 0.002 },
+      { budget: "monthly", stage: "extract", model: "fake/extractor", calls: 1, inputTokens: 1000, outputTokens: 100, costUsd: 0.001 },
     ]);
   });
 

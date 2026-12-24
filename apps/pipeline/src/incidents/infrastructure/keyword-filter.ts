@@ -41,6 +41,7 @@ const CRIME_PATTERN = new RegExp(`(?<![a-z0-9])(?:${CRIME_STEMS.map(normalize).j
 export function keywordFilter(): PublicationFilter {
   return {
     name: "keyword-v1",
+    maxCostUsd: () => 0,
     async filter(publications) {
       const answers = publications.map(({ title, text }) => ({
         passes: CRIME_PATTERN.test(normalize(`${title ?? ""}\n${text}`)),

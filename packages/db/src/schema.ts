@@ -202,11 +202,14 @@ export const llmSpend = pgTable(
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull(),
     outputTokens: integer("output_tokens").notNull(),
+    /** What it counts against: the monthly ceiling, or the historical backfill's own one-off budget. */
+    budget: text("budget").notNull().default("monthly"),
     costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
     spentAt: timestamp("spent_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },
   (t) => [
     index("llm_spend_spent_at_idx").on(t.spentAt),
+    check("llm_spend_budget_check", sql`${t.budget} IN ('monthly', 'backfill')`),
     check("llm_spend_stage_check", sql`${t.stage} IN ('filter', 'classify', 'extract', 'deduplicate')`),
   ],
 );

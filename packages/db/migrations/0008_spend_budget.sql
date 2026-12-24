@@ -1,0 +1,2 @@
+ALTER TABLE "llm_spend" ADD COLUMN "budget" text DEFAULT 'monthly' NOT NULL;--> statement-breakpoint
+ALTER TABLE "llm_spend" ADD CONSTRAINT "llm_spend_budget_check" CHECK ("llm_spend"."budget" IN ('monthly', 'backfill'));
