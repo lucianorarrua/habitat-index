@@ -21,7 +21,7 @@ import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
 import { BACK_LABEL, type Panel } from "./panels.ts";
-import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, type LayerView, loadSecurityLayer } from "./security-layer.ts";
+import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage, type LayerView, loadSecurityLayer } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
 import { countIncidents } from "./text.ts";
@@ -199,10 +199,20 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const generatedAt = isReady ? load.data.generatedAt : undefined;
   const incidentsStillShown = isReady && showsMarks ? " Los hechos se siguen viendo." : "";
   const layerFailure = LAYER_LOAD_ERROR_MESSAGE + incidentsStillShown;
+  const layerMismatch = layer.status === "ready" ? layerMismatchMessage(layer.data, generatedAt) : undefined;
   const sources = [...(area.status === "ready" ? [area.data.source] : []), ...(layer.status === "ready" ? layer.data.sources : [])];
   const controls = (
     <div className="flex min-h-full flex-col gap-4">
-      <LayerBlock layer={layer} isOn={showsLayer} onToggle={toggleLayer} view={layerView} onViewChange={changeView} failure={layerFailure} onRetry={retryLayer} />
+      <LayerBlock
+        layer={layer}
+        isOn={showsLayer}
+        onToggle={toggleLayer}
+        view={layerView}
+        onViewChange={changeView}
+        failure={layerFailure}
+        mismatch={layerMismatch}
+        onRetry={retryLayer}
+      />
       <FilterPanel
         showsMarks={showsMarks}
         onShowsMarksChange={setShowsMarks}
@@ -288,6 +298,11 @@ export function App({ urbanArea }: { urbanArea: string }) {
               <Notice action="Reintentar" onAction={retryLayer}>
                 {layerFailure}
               </Notice>
+            </div>
+          )}
+          {layerMismatch && showsLayer && (
+            <div className="desktop:hidden">
+              <Notice>{layerMismatch}</Notice>
             </div>
           )}
           {baseMap === "unsupported" && (

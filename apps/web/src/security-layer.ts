@@ -1,11 +1,21 @@
-import { bandCount, type SecurityLayerExport, securityLayerExportSchema } from "@habitat/shared";
+import { bandCount, dayOf, type SecurityLayerExport, securityLayerExportSchema } from "@habitat/shared";
 import { cellToBoundary, isValidCell } from "h3-js";
 import { bandColor } from "./bands.ts";
+import { formatDay } from "./dates.ts";
 
 /** What a visitor reads while the Layer is on its way. */
 export const LAYER_LOADING_MESSAGE = "Cargando el índice…";
 /** What a visitor reads when the Layer cannot be loaded; the detail goes to the console. */
 export const LAYER_LOAD_ERROR_MESSAGE = "No pudimos cargar el índice.";
+
+/**
+ * What a visitor reads when the Layer was not exported together with the Incidents, as when only the Incidents could
+ * be updated: every export gives both files the same instant. Nothing while there are no Incidents to compare it with.
+ */
+export const layerMismatchMessage = ({ generatedAt }: SecurityLayerExport, incidentsGeneratedAt: string | undefined): string | undefined =>
+  incidentsGeneratedAt === undefined || incidentsGeneratedAt === generatedAt
+    ? undefined
+    : `El índice no se actualizó junto con los hechos: usa datos al ${formatDay(dayOf(generatedAt))}.`;
 
 /**
  * Reads an urban area's static security Layer (Capa del Índice de seguridad) and validates it against the shared

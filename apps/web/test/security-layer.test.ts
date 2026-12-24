@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cellFeatures, loadSecurityLayer, separatorZoom, zoneFeatures } from "../src/security-layer.ts";
+import { cellFeatures, layerMismatchMessage, loadSecurityLayer, separatorZoom, zoneFeatures } from "../src/security-layer.ts";
 import { banded, layerOf, withoutBand, zonesOf } from "./layer-fixture.ts";
 
 /** The Cell that holds the centre of Santa Fe (-31.6333, -60.7) at each resolution, and its average area by H3's published table. */
@@ -56,6 +56,19 @@ describe("the shapes of the Layer", () => {
     expect(zoneFeatures(layerOf([])).features).toEqual([]);
     expect(cellFeatures(layerOf([])).features).toEqual([]);
     expect(separatorZoom(layerOf([]))).toBe(0);
+  });
+});
+
+describe("a Layer next to the Incidents", () => {
+  const layer = layerOf([], { generatedAt: "2026-12-23T16:18:24.347Z" });
+
+  it("has nothing to say when both are of the same export, or there are no Incidents to compare it with", () => {
+    expect(layerMismatchMessage(layer, "2026-12-23T16:18:24.347Z")).toBeUndefined();
+    expect(layerMismatchMessage(layer, undefined)).toBeUndefined();
+  });
+
+  it.each(["2026-12-24T16:18:24.347Z", "2026-12-23T20:00:00.000Z"])("says its own date when the Incidents are of another export, %s", (incidentsGeneratedAt) => {
+    expect(layerMismatchMessage(layer, incidentsGeneratedAt)).toBe("El índice no se actualizó junto con los hechos: usa datos al 23/12/2026.");
   });
 });
 

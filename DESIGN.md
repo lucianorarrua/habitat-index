@@ -337,7 +337,9 @@ Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), Open
 ### Estados
 Foco visible de 3px en todo control. Con el teclado se recorren solo las marcas a la vista: las que quedan fuera del mapa o tapadas por el detalle, los créditos, un aviso o los botones de zoom vuelven al recorrido cuando se las ve. Si la marca con el foco deja de verse, el foco pasa al mapa. Si un botón desaparece al usarlo, el foco pasa a la cantidad de Hechos o, en la lista, al primer Hecho agregado. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo, y el aviso lo dice solo si se cargaron. Si el navegador no puede mostrar mapas, se ofrece la lista.
 
-La Capa y los Hechos cargan y fallan por separado. Mientras carga la Capa, su bloque dice «Cargando el índice…». Si falla, dice «No pudimos cargar el índice.» con un botón para reintentar, sin leyenda ni selector, y agrega «Los hechos se siguen viendo.» solo si se cargaron. En el celular, el mismo aviso va sobre el mapa.
+La Capa y los Hechos cargan y fallan por separado. Mientras carga la Capa, su bloque dice «Cargando el índice…». Si falla, dice «No pudimos cargar el índice.» con un botón para reintentar y el enlace «Cómo se calcula el índice», sin leyenda ni selector, y agrega «Los hechos se siguen viendo.» solo si se cargaron. En el celular, el mismo aviso va sobre el mapa.
+
+Si la Capa y los Hechos no son de la misma exportación, la Capa se sigue viendo y su bloque dice «El índice no se actualizó junto con los hechos: usa datos al 23/12/2026.», con la fecha de la Capa. En el celular, el mismo aviso va también sobre el mapa. Con la Capa apagada no aparece.
 
 ### Movimiento
 Solo para mostrar de dónde sale algo: el detalle y los paneles entran en 180ms y la baldosa elegida crece en 120ms. La Capa se prende, se apaga y cambia de vista sin transición. Con `prefers-reduced-motion`, sin animación.
