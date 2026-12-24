@@ -10,8 +10,7 @@ const HISTORY_SINCE = GRAN_SANTA_FE_HISTORY.since;
 
 /**
  * The MVP Sources of Gran Santa Fe, from priority 1 of `docs/relevamiento-fuentes-gran-santa-fe.md`.
- * Adding a Source with RSS or a sitemap only takes an entry here. Humanews stays out until the
- * maintainer decides about its Cloudflare block on AI crawlers.
+ * Adding a Source with RSS or a sitemap only takes an entry here.
  */
 export const GRAN_SANTA_FE_SOURCES: Source[] = [
   {
@@ -107,6 +106,24 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
         historical: true,
         schedule: "40 */3 * * *",
         since: HISTORY_SINCE,
+      },
+    ],
+  },
+  {
+    slug: "humanews",
+    name: "Humanews",
+    type: "portal",
+    feeds: [
+      // 30 items, about a week.
+      { kind: "rss", url: "https://humanews.info/rss.xml", schedule: "25 */2 * * *" },
+      // Every note since September 2026, all under /n/. Read from the month before the Source was added.
+      {
+        kind: "sitemap",
+        url: "https://humanews.info/sitemap.xml",
+        historical: true,
+        schedule: "0 6 * * *",
+        sections: ["n"],
+        since: "2026-11-24T03:00:00.000Z",
       },
     ],
   },
