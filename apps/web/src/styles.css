@@ -68,8 +68,8 @@
     outline-offset: 2px;
   }
 
-  .on-shell :focus-visible,
-  .on-shell:focus-visible {
+  .on-dark :focus-visible,
+  .on-dark:focus-visible {
     outline-color: var(--color-surface);
   }
 
@@ -153,12 +153,23 @@
   }
 }
 
+@keyframes chosen-in {
+  from {
+    scale: 0.6;
+  }
+}
+
+.mark-chosen .mark-figure {
+  animation: chosen-in 120ms var(--ease-settle);
+}
+
 .detail-in {
   animation: detail-in 180ms var(--ease-settle);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mark-figure,
+  .mark-chosen .mark-figure,
   .detail-in {
     animation: none;
     transition: none;

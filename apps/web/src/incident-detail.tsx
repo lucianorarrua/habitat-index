@@ -1,17 +1,10 @@
 import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
 import { type Ref, useEffect, useId, useRef } from "react";
-import { type SeverityBand, severityBand } from "./crime-groups.ts";
+import { BAND_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { ChevronIcon, CloseIcon } from "./icons.tsx";
 import { dateText, placeText } from "./text.ts";
 import { IncidentTile } from "./tile.tsx";
-
-const HEADER_STYLE: Record<SeverityBand | "none", string> = {
-  low: "bg-severity-low text-ink",
-  mid: "on-shell bg-severity-mid text-figure-light",
-  high: "on-shell bg-severity-high text-figure-light",
-  none: "bg-joint text-ink",
-};
 
 type Props = {
   ref: Ref<HTMLElement>;
@@ -29,11 +22,14 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
   const body = useRef<HTMLDivElement>(null);
   const incident = incidents[index]!;
   const { label, severity } = CRIME_TYPES[incident.crimeType];
+  const band = severityBand(incident.crimeType);
   const place = placeText(incident);
 
-  // Whoever uses a keyboard or a screen reader lands on what they opened.
+  // Whoever uses a keyboard or a screen reader lands on what they opened. Going to the next Incident keeps
+  // the focus on its button, and the title is announced instead.
+  useEffect(() => title.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
-    title.current?.focus({ preventScroll: true });
+    // In braces: `scrollTo` returns a promise in recent browsers, which React would take for a cleanup.
     body.current?.scrollTo(0, 0);
   }, [incident.id]);
 
@@ -43,7 +39,7 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
       aria-labelledby={titleId}
       className="detail-in absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-hidden rounded-t-panel bg-surface shadow-float desktop:inset-x-auto desktop:top-6 desktop:right-6 desktop:bottom-auto desktop:max-h-[calc(100%-5rem)] desktop:w-[372px] desktop:rounded-panel"
     >
-      <div className={`flex items-center gap-3 py-3 pr-2 pl-4 ${HEADER_STYLE[severityBand(incident.crimeType) ?? "none"]}`}>
+      <div className={`flex items-center gap-3 py-3 pr-2 pl-4 ${band ? BAND_STYLE[band] : "bg-joint text-ink"}`}>
         <IncidentTile type={incident.crimeType} size={44} />
         <p className="flex-1">
           <span className="block font-semibold">{label}</span>
@@ -55,7 +51,7 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
       </div>
 
       <div ref={body} className="scroll-slim overflow-y-auto p-4 desktop:p-5">
-        <h2 ref={title} id={titleId} tabIndex={-1} className="mb-3 text-title font-semibold text-balance outline-none">
+        <h2 ref={title} id={titleId} tabIndex={-1} aria-live="polite" className="mb-3 text-title font-semibold text-balance outline-none">
           {incident.title}
         </h2>
         <dl className="mb-6 grid grid-cols-[4.5rem_1fr] gap-y-1.5">
@@ -91,17 +87,26 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
 
       {incidents.length > 1 && (
         <nav className="flex items-center justify-between border-t border-joint px-1" aria-label="Hechos en este lugar">
-          <button type="button" className="grid size-11 place-items-center rounded-control hover:bg-joint disabled:opacity-35" aria-label="Hecho anterior" disabled={index === 0} onClick={() => onIndexChange(index - 1)}>
-            <ChevronIcon className="rotate-90" />
-          </button>
+          <StepButton label="Hecho anterior" turn="rotate-90" enabled={index > 0} onStep={() => onIndexChange(index - 1)} />
           <p className="tabular-nums" aria-live="polite">
             {index + 1} de {incidents.length} hechos en este lugar
           </p>
-          <button type="button" className="grid size-11 place-items-center rounded-control hover:bg-joint disabled:opacity-35" aria-label="Hecho siguiente" disabled={index === incidents.length - 1} onClick={() => onIndexChange(index + 1)}>
-            <ChevronIcon className="-rotate-90" />
-          </button>
+          <StepButton label="Hecho siguiente" turn="-rotate-90" enabled={index < incidents.length - 1} onStep={() => onIndexChange(index + 1)} />
         </nav>
       )}
     </section>
   );
 }
+
+/** At either end it stays focusable: a button that gets `disabled` while focused drops the focus. */
+const StepButton = ({ label, turn, enabled, onStep }: { label: string; turn: string; enabled: boolean; onStep: () => void }) => (
+  <button
+    type="button"
+    className="grid size-11 place-items-center rounded-control not-aria-disabled:hover:bg-joint aria-disabled:cursor-default aria-disabled:opacity-35"
+    aria-label={label}
+    aria-disabled={!enabled}
+    onClick={() => enabled && onStep()}
+  >
+    <ChevronIcon className={turn} />
+  </button>
+);

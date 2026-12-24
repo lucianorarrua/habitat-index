@@ -88,15 +88,16 @@ export const IncidentTile = ({ type, size }: { type: CrimeType; size: number }) 
 /** A group's tile where no severity applies, as in the filters: a group holds types of different severities. */
 export const GroupTile = ({ group, size }: { group: CrimeGroupId; size: number }) => <TileSvg group={group} tone="neutral" size={size} />;
 
-const clusterSize = (count: number) => (count < 10 ? 34 : count < 50 ? 42 : 50);
+const clusterLook = (count: number) =>
+  count < 10 ? { size: 34, fontSize: 14 } : count < 50 ? { size: 42, fontSize: 16 } : { size: 50, fontSize: 17 };
 
 /** Several Incidents in one mark. The ground stays neutral whatever the count: it counts reports, it does not judge the area. */
 export function ClusterTile({ count, bands }: { count: number; bands: BandCounts }) {
-  const size = clusterSize(count);
+  const { size, fontSize } = clusterLook(count);
   return (
     <span
       className="flex flex-col border-[1.5px] border-ink bg-surface text-ink outline-2 outline-surface"
-      style={{ width: size, height: size, minWidth: size, fontSize: size === 34 ? 14 : size === 42 ? 16 : 17 }}
+      style={{ width: size, height: size, minWidth: size, fontSize }}
     >
       <span className="grid flex-1 place-items-center leading-none font-bold tabular-nums">{count}</span>
       <span className="flex h-2 border-t border-ink">

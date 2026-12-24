@@ -39,6 +39,13 @@ export const SEVERITY_BANDS = [
 
 export type SeverityBand = (typeof SEVERITY_BANDS)[number]["id"];
 
+/** Each band's colour with a text colour that reads on it. */
+export const BAND_STYLE: Record<SeverityBand, string> = {
+  low: "bg-severity-low text-ink",
+  mid: "on-dark bg-severity-mid text-figure-light",
+  high: "on-dark bg-severity-high text-figure-light",
+};
+
 /** `null` for a type without severity (`otro`). */
 export function severityBand(type: CrimeType): SeverityBand | null {
   const { severity } = CRIME_TYPES[type];

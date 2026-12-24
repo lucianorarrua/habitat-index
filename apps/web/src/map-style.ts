@@ -10,7 +10,7 @@ const WATER = "#b9ccd0";
 const PARK = "#d3dccf";
 const STREET = "#fbfcfa";
 const STREET_MINOR = "#f1f3ef";
-const LABEL = "#55615c";
+const LABEL = "#5b6863";
 const LABEL_WATER = "#4a6268";
 
 const NAME: ExpressionSpecification = ["coalesce", ["get", "name:es"], ["get", "name"]];
@@ -33,10 +33,6 @@ export const MAP_STYLE: StyleSpecification = {
     { id: "green", type: "fill", source: BASE_MAP_SOURCE, "source-layer": "landcover", filter: ["==", ["get", "subclass"], "park"], paint: { "fill-color": PARK } },
     { id: "water", type: "fill", source: BASE_MAP_SOURCE, "source-layer": "water", paint: { "fill-color": WATER } },
     { id: "waterway", type: "line", source: BASE_MAP_SOURCE, "source-layer": "waterway", paint: { "line-color": WATER, "line-width": widthByZoom(10, 0.6, 16, 4) } },
-    {
-      id: "rail", type: "line", source: BASE_MAP_SOURCE, "source-layer": "transportation", minzoom: 12,
-      filter: classIn("rail"), paint: { "line-color": "#cfd4cf", "line-width": 1.2 },
-    },
     {
       id: "street-minor", type: "line", source: BASE_MAP_SOURCE, "source-layer": "transportation", minzoom: 12,
       filter: classIn("minor", "service", "track"),

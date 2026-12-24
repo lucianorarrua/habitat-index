@@ -1,16 +1,10 @@
 import { CRIME_TYPES, type CrimeType, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
-import { CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS, type SeverityBand } from "./crime-groups.ts";
+import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./crime-groups.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
 import { formatNumber } from "./text.ts";
 import { GroupTile } from "./tile.tsx";
-
-const BAND_STYLE: Record<SeverityBand, string> = {
-  low: "bg-severity-low text-ink",
-  mid: "bg-severity-mid text-figure-light",
-  high: "bg-severity-high text-figure-light",
-};
 
 type Props = {
   filters: Filters;
@@ -77,7 +71,8 @@ export function FilterPanel({ filters, onChange, incidents, hasData, withoutPlac
         <p className="mt-3 text-label text-shell-muted">
           Solo hechos publicados por medios locales y ubicados con precisión.
           {withoutPlace > 0 &&
-            ` ${withoutPlace === 1 ? "Hay 1 más que no está" : `Hay ${formatNumber(withoutPlace)} más que no están`} en el mapa porque solo se conoce la calle o el barrio.`}
+            ` ${withoutPlace === 1 ? "Hay 1 más que no está" : `Hay ${formatNumber(withoutPlace)} más que no están`} en el mapa porque solo se conoce la calle o el barrio.`}{" "}
+          Que un lugar no tenga marcas no quiere decir que no haya pasado nada.
         </p>
       </div>
     </div>

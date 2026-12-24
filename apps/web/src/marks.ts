@@ -21,6 +21,13 @@ const CLUSTER_RADIUS = 64;
 /** Identifies an exact point, so that Incidents geocoded to the same address share one mark. */
 export const placeKey = ({ coordinates }: ExportedIncident): string => coordinates.join(",");
 
+/** An Incident and those that share its exact point, the gravest first and then the latest. */
+export const samePlace = (incidents: ExportedIncident[], incident: ExportedIncident): ExportedIncident[] =>
+  incidents.filter((other) => placeKey(other) === placeKey(incident)).sort(gravestFirst);
+
+const gravestFirst = (a: ExportedIncident, b: ExportedIncident): number =>
+  severityOf(b.crimeType) - severityOf(a.crimeType) || b.occurredOn.localeCompare(a.occurredOn);
+
 type Place = { key: string; count: number } & BandCounts;
 
 export const countBands = (incidents: ExportedIncident[]): BandCounts => {
@@ -41,10 +48,8 @@ export function markIndex(incidents: ExportedIncident[]): (bounds: Bounds, zoom:
     if (place) place.push(incident);
     else places.set(key, [incident]);
   }
-  // The gravest first, then the latest: the first one gives the mark its look and opens first.
-  for (const place of places.values()) {
-    place.sort((a, b) => severityOf(b.crimeType) - severityOf(a.crimeType) || b.occurredOn.localeCompare(a.occurredOn));
-  }
+  // The first one gives the mark its place in the stack and opens first.
+  for (const place of places.values()) place.sort(gravestFirst);
 
   const index = new Supercluster<Place, Omit<Place, "key">>({
     radius: CLUSTER_RADIUS,

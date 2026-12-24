@@ -3,7 +3,7 @@ import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { severityOf } from "./crime-groups.ts";
+import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE } from "./map-style.ts";
 import { type Bounds, countBands, type Mark, markIndex, placeKey } from "./marks.ts";
 import { countIncidents, dateText, placeText } from "./text.ts";
@@ -26,7 +26,13 @@ const LOCALE = {
 const SELECTED_SIZE = 46;
 const TILE_SIZE = 27; // 24px of tile plus its light joint.
 
+const MAX_ZOOM = 18;
+
+export type BaseMapState = "ok" | "tiles-failed" | "unsupported";
+
 type View = { bounds: Bounds; zoom: number };
+
+type ClusterMark = Extract<Mark, { kind: "cluster" }>;
 
 type Props = {
   incidents: ExportedIncident[];
@@ -36,7 +42,7 @@ type Props = {
   onDismiss: () => void;
   /** The open detail, which covers part of the map: the chosen mark is kept clear of it. */
   detail: RefObject<HTMLElement | null>;
-  onBaseMapChange: (state: "ok" | "tiles-failed" | "unsupported") => void;
+  onBaseMapChange: (state: BaseMapState) => void;
 };
 
 export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, onBaseMapChange }: Props) {
@@ -58,7 +64,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
         style: MAP_STYLE,
         bounds: HOME,
         minZoom: 9,
-        maxZoom: 18,
+        maxZoom: MAX_ZOOM,
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,
@@ -99,7 +105,8 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       callbacks.current.onBaseMapChange("tiles-failed");
     });
     created.on("sourcedata", (event) => {
-      if (event.sourceId === BASE_MAP_SOURCE && event.isSourceLoaded) callbacks.current.onBaseMapChange("ok");
+      // Only a tile that arrives proves the base map works: a source that failed also counts as loaded.
+      if (event.sourceId === BASE_MAP_SOURCE && event.tile?.state === "loaded") callbacks.current.onBaseMapChange("ok");
     });
     updateView();
     setMap(created);
@@ -130,7 +137,11 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
     // Only when another Incident is chosen: afterwards the visitor moves the map freely.
   }, [map, selected?.id]);
 
-  const zoomTo = (mark: Extract<Mark, { kind: "cluster" }>) => map?.easeTo({ center: mark.coordinates, zoom: Math.min(mark.expansionZoom, 18), duration: 500 });
+  const zoomTo = (mark: ClusterMark) => {
+    // The cluster is about to come apart: the focus goes to the map, which stays.
+    map?.getCanvas().focus({ preventScroll: true });
+    map?.easeTo({ center: mark.coordinates, zoom: Math.min(mark.expansionZoom, MAX_ZOOM), duration: 500 });
+  };
 
   return (
     <>
@@ -163,6 +174,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
       {map && selected && (
         <MapMark
           key="selected"
+          chosen
           map={map}
           coordinates={selected.coordinates}
           order={20}
@@ -187,8 +199,11 @@ function placeLabel(incidents: ExportedIncident[]): string {
   return [CRIME_TYPES[incident!.crimeType].label, incident!.title, dateText(incident!)].join(". ");
 }
 
-function clusterLabel({ count, bands }: Extract<Mark, { kind: "cluster" }>): string {
-  return `${countIncidents(count)}: ${bands.low} de gravedad 1 a 3, ${bands.mid} de 4 a 6, ${bands.high} de 7 a 10.`;
+function clusterLabel({ count, bands }: ClusterMark): string {
+  const parts = SEVERITY_BANDS.map(({ id, label }) => `${bands[id]} de gravedad ${label}`);
+  const without = count - bands.low - bands.mid - bands.high;
+  if (without > 0) parts.push(`${without} sin gravedad asignada`);
+  return `${countIncidents(count)}: ${parts.join(", ")}.`;
 }
 
 type MapMarkProps = {
@@ -199,12 +214,14 @@ type MapMarkProps = {
   label: string;
   /** The exact point it stands for, so that focus can come back to it. */
   place?: string | undefined;
+  /** The one whose detail is open: it grows from the size it had. */
+  chosen?: boolean;
   onClick: () => void;
   children: ReactNode;
 };
 
 /** A React button held on the map by a MapLibre marker. */
-function MapMark({ map, coordinates, order, label, place, onClick, children }: MapMarkProps) {
+function MapMark({ map, coordinates, order, label, place, chosen = false, onClick, children }: MapMarkProps) {
   const [element] = useState(() => document.createElement("div"));
   const [longitude, latitude] = coordinates;
   const marker = useRef<maplibregl.Marker>(null);
@@ -230,7 +247,7 @@ function MapMark({ map, coordinates, order, label, place, onClick, children }: M
   return createPortal(
     <button
       type="button"
-      className="mark grid min-h-7 min-w-7 place-items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      className={`mark grid min-h-7 min-w-7 place-items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${chosen ? "mark-chosen" : ""}`}
       aria-label={label}
       data-place={place}
       onClick={(event) => {

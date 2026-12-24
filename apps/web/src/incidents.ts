@@ -1,7 +1,7 @@
 import { type IncidentExport, incidentExportSchema } from "@habitat/shared";
 
 /** What a visitor reads when the Incidents cannot be loaded; the detail goes to the console. */
-export const LOAD_ERROR_MESSAGE = "No pudimos cargar los hechos. Probá recargar la página.";
+export const LOAD_ERROR_MESSAGE = "No pudimos cargar los hechos. Probá de nuevo.";
 
 /**
  * Reads an urban area's static Incidents export and validates it against the shared schema. Any failure

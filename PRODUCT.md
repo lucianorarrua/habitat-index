@@ -12,7 +12,7 @@ Primario: quien busca dónde vivir en Gran Santa Fe. Compara barrios antes de mu
 
 ## Product Purpose
 
-Muestra en un mapa dónde ocurrieron los **Hechos** que publicaron los medios locales, con su tipo, gravedad, fecha y lugar, y el enlace a cada **Publicación** que los respalda. Existe porque los datos oficiales no bajan del departamento y lo que sí tiene lugar y fecha está disperso en cientos de notas. Funciona si alguien puede mirar una zona, entender qué pasó ahí y comprobarlo en la fuente.
+Muestra en un mapa dónde ocurrieron los **Hechos** que publicaron los medios locales, con su tipo, gravedad, fecha y lugar, y el enlace a cada **Publicación** que los respalda. Existe porque los datos oficiales no bajan del departamento y lo que sí tiene lugar y fecha está disperso en cientos de notas. Funciona si alguien puede mirar un lugar, entender qué pasó ahí y comprobarlo en la fuente.
 
 ## Positioning
 

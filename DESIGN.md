@@ -135,7 +135,7 @@ Un solo recorrido de óxidos, de claro a oscuro. Más oscuro es más grave, tamb
 - **Brand** (700, 1.5rem; 1.25rem en la barra del celular): el nombre del producto.
 - **Title** (600, 1.375rem, 1.22): el título neutro del Hecho.
 - **Body** (400, 0.9375rem, 1.45): todo lo demás.
-- **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas.
+- **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas. En 400, el texto de apoyo del panel.
 - **Credit** (400, 0.75rem): solo la atribución.
 
 Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans, la que sirve el proveedor de teselas.
@@ -183,24 +183,24 @@ Los grupos son un recurso de la interfaz: no cambian la taxonomía ni las graved
 - **En los filtros:** neutra, verde zaguán sobre cemento claro, porque un grupo reúne gravedades distintas.
 - **Orden:** si dos se superponen, la más grave queda arriba.
 - **Tamaño en el mapa:** 24px. El área táctil llega a 44px.
-- **Elegida:** crece a 46px y queda por encima del resto.
+- **Elegida:** crece a 46px, junta incluida, y queda por encima del resto.
 
 ### Agrupación (marcador de varios Hechos)
 Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se separan a medida que se acerca el mapa.
-- **Forma:** cuadrado cemento claro con borde de tinta, el número al centro y, abajo, una barra con la proporción de cada franja de Gravedad. Así un hecho grave no se pierde dentro del número.
+- **Forma:** cuadrado cemento claro con borde de tinta, el número al centro y, abajo, una barra con la proporción de cada rango de Gravedad. Así un hecho grave no se pierde dentro del número.
 - **Tamaño:** 34px hasta 9 Hechos, 42px hasta 49 y 50px desde 50. Crece poco a propósito.
 - **Al tocarla:** el mapa se acerca lo justo para que se abra.
 - **A escala de calle** (desde el zoom 16) solo quedan juntos los Hechos del mismo punto. Esa marca abre el detalle, que permite pasar de uno a otro.
 - **Con filtros:** se reagrupa con los Hechos que quedan, así que el número siempre coincide con lo filtrado.
 - **Lector de pantalla:** «38 hechos: 20 de gravedad 1 a 3, 12 de 4 a 6, 6 de 7 a 10. Acercar».
 
-**The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica la zona. Por eso no se tiñe de rojo ni se vuelve mancha.
+**The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica el lugar. Por eso no se tiñe de rojo ni se vuelve mancha.
 
 ### Filtros
 - **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación. Arranca en 12.
 - **Tipo de delito:** una casilla por grupo, con su baldosa y la cantidad de Hechos del período. Cada grupo se despliega para elegir tipos sueltos; si están marcados solo algunos, la casilla queda en estado intermedio.
 - Cada cambio se aplica en el momento, sin botón. Si no queda ningún Hecho, se dice y se ofrece restablecer los filtros.
-- Al pie: la escala de Gravedad, con sus tres franjas rotuladas, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión»).
+- Al pie: la escala de Gravedad, con sus tres rangos rotulados, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión. Que un lugar no tenga marcas no quiere decir que no haya pasado nada»).
 
 ### Detalle del Hecho
 - Encabezado con el color de la Gravedad, la baldosa, el Tipo de delito y «Gravedad N de 10».
@@ -209,7 +209,7 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 - Se cierra con el botón, con Escape o tocando el mapa.
 
 ### Mapa base
-Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media.
+Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media, y los del agua, un tono azulado (#4a6268).
 
 ### Atribución
 Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre y la fuente del polígono del núcleo.
@@ -227,14 +227,14 @@ Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mi
 
 ### Do:
 - **Do** usar la misma baldosa en el mapa, en los filtros y en el detalle.
-- **Do** decir qué falta: hechos sin ubicación precisa, fechas aproximadas, zonas sin publicaciones.
+- **Do** decir qué falta: hechos sin ubicación precisa, fechas aproximadas, lugares sin publicaciones.
 - **Do** usar los términos de `GLOSSARY.md`.
 
 ### Don't:
 - **Don't** usar pines de mapa, tarjetas con foto ni botones de «contactar»: es el vocabulario del portal inmobiliario.
 - **Don't** darle un color propio a un tipo de delito ni usar verde o azul en un marcador.
 - **Don't** usar mapas de calor, rojos brillantes, sirenas ni cintas: alarman y sugieren una densidad que los datos no prueban.
-- **Don't** calificar zonas con palabras como «peligroso» o «seguro».
+- **Don't** calificar lugares con palabras como «peligroso» o «seguro».
 - **Don't** repetir baldosas como fondo o adorno.
 
 ## Decisiones técnicas

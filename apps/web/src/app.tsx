@@ -6,9 +6,9 @@ import { DEFAULT_FILTERS, inPeriod } from "./filters.ts";
 import { CloseIcon } from "./icons.tsx";
 import { IncidentDetail } from "./incident-detail.tsx";
 import { IncidentList } from "./incident-list.tsx";
-import { IncidentMap } from "./incident-map.tsx";
+import { type BaseMapState, IncidentMap } from "./incident-map.tsx";
 import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
-import { markIndex, placeKey } from "./marks.ts";
+import { placeKey, samePlace } from "./marks.ts";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 
@@ -22,7 +22,9 @@ export function App({ urbanArea }: { urbanArea: string }) {
   const [area, setArea] = useState<UrbanAreaExport>();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<string>();
-  const [baseMap, setBaseMap] = useState<"ok" | "tiles-failed" | "unsupported">("ok");
+  // Each opening mounts a new detail, which takes the focus; going to the next Incident of the place does not.
+  const [opening, setOpening] = useState(0);
+  const [baseMap, setBaseMap] = useState<BaseMapState>("ok");
   const detail = useRef<HTMLElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
   const listDialog = useRef<HTMLDialogElement>(null);
@@ -63,20 +65,23 @@ export function App({ urbanArea }: { urbanArea: string }) {
     [recent, types],
   );
 
-  // An Incident that the filters leave out loses its detail too.
   const selected = visible.find((incident) => incident.id === selectedId);
-  const siblings = useMemo(() => {
-    if (!selected) return NONE;
-    const here = visible.filter((incident) => placeKey(incident) === placeKey(selected));
-    const [mark] = markIndex(here)([-180, -90, 180, 90], 18);
-    return mark?.kind === "place" ? mark.incidents : here;
-  }, [visible, selected]);
+  const siblings = useMemo(() => (selected ? samePlace(visible, selected) : NONE), [visible, selected]);
+
+  // An Incident that the filters leave out loses its detail for good: it must not open again with them.
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(undefined);
+  }, [selectedId, selected]);
 
   const closeDetail = useCallback(() => {
     const key = selected && placeKey(selected);
     const hadFocus = detail.current?.contains(document.activeElement);
     setSelectedId(undefined);
-    if (key && hadFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-place="${key}"]`)?.focus({ preventScroll: true }));
+    if (key && hadFocus) requestAnimationFrame(() => {
+        // Its mark may be inside a cluster: then the map itself takes the focus.
+        const back = document.querySelector<HTMLElement>(`[data-place="${key}"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
+        back?.focus({ preventScroll: true });
+      });
   }, [selected]);
 
   useEffect(() => {
@@ -88,28 +93,37 @@ export function App({ urbanArea }: { urbanArea: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selected, closeDetail]);
 
-  const select = useCallback((incident: ExportedIncident) => setSelectedId(incident.id), []);
+  const select = useCallback((incident: ExportedIncident) => {
+    setSelectedId(incident.id);
+    setOpening((count) => count + 1);
+  }, []);
   const openList = () => listDialog.current?.showModal();
-  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasData={load.status === "ready"} withoutPlace={withoutPlace} />;
-  const summary = load.status === "ready" ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : "No se pudieron cargar los hechos";
+  const isReady = load.status === "ready";
+  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasData={isReady} withoutPlace={withoutPlace} />;
+  const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
 
   return (
     <div className="flex h-dvh flex-col desktop:flex-row">
       <button
         type="button"
-        className="on-shell sr-only z-30 bg-shell px-4 font-semibold text-surface focus-visible:not-sr-only focus-visible:absolute focus-visible:top-2 focus-visible:left-2 focus-visible:h-11 focus-visible:rounded-control"
+        className="on-dark sr-only z-30 bg-shell px-4 font-semibold text-surface focus-visible:not-sr-only focus-visible:absolute focus-visible:top-2 focus-visible:left-2 focus-visible:h-11 focus-visible:rounded-control"
         onClick={openList}
       >
         Ver los hechos como lista
       </button>
 
-      <header className="on-shell flex shrink-0 items-center justify-between gap-3 bg-shell py-2 pr-2 pl-4 text-surface desktop:scroll-slim desktop:block desktop:h-full desktop:w-[348px] desktop:overflow-y-auto desktop:p-6">
+      <header className="on-dark flex shrink-0 items-center justify-between gap-3 bg-shell py-2 pr-2 pl-4 text-surface desktop:scroll-slim desktop:block desktop:h-full desktop:w-[348px] desktop:overflow-y-auto desktop:p-6">
         <div className="flex flex-col desktop:min-h-full">
           <h1 className="text-[1.25rem] leading-tight font-bold desktop:text-brand">Habitat Index</h1>
           <p className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
             {summary}
-            {load.status === "ready" && <span className="max-desktop:sr-only"> en Gran Santa Fe</span>}
+            {isReady && <span className="max-desktop:sr-only"> en Gran Santa Fe</span>}
           </p>
+          {load.status === "failed" && (
+            <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={() => setAttempt(attempt + 1)}>
+              Reintentar
+            </button>
+          )}
           <div className="mt-6 hidden flex-1 desktop:block">{panel}</div>
         </div>
         <button type="button" className="h-11 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={() => filterDialog.current?.showModal()}>
@@ -121,11 +135,6 @@ export function App({ urbanArea }: { urbanArea: string }) {
         <IncidentMap incidents={visible} selected={selected} onSelect={select} onDismiss={closeDetail} detail={detail} onBaseMapChange={setBaseMap} />
 
         <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16" aria-live="polite">
-          {load.status === "failed" && (
-            <Notice action="Reintentar" onAction={() => setAttempt(attempt + 1)}>
-              {LOAD_ERROR_MESSAGE}
-            </Notice>
-          )}
           {load.status === "ready" && visible.length === 0 && (
             load.data.incidents.length === 0 ? (
               <Notice>Todavía no hay hechos para mostrar.</Notice>
@@ -145,7 +154,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
 
         {selected && (
           <IncidentDetail
-            key={placeKey(selected)}
+            key={opening}
             ref={detail}
             incidents={siblings}
             index={Math.max(0, siblings.findIndex((incident) => incident.id === selected.id))}
@@ -161,17 +170,21 @@ export function App({ urbanArea }: { urbanArea: string }) {
         <Attribution source={area?.source} />
       </div>
 
-      <Sheet ref={filterDialog} title="Filtros" tone="shell" footer={`Ver ${countIncidents(visible.length)}`}>
+      <Sheet ref={filterDialog} title="Filtros" tone="shell" footer={isReady ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
         {panel}
       </Sheet>
       <Sheet ref={listDialog} title="Hechos" tone="surface" footer="Volver al mapa">
-        <IncidentList
-          incidents={visible}
-          onSelect={(incident) => {
-            listDialog.current?.close();
-            select(incident);
-          }}
-        />
+        {isReady ? (
+          <IncidentList
+            incidents={visible}
+            onSelect={(incident) => {
+              listDialog.current?.close();
+              select(incident);
+            }}
+          />
+        ) : (
+          <p>{summary}</p>
+        )}
       </Sheet>
     </div>
   );
@@ -196,7 +209,7 @@ type SheetProps = { ref: Ref<HTMLDialogElement>; title: string; tone: "shell" | 
 function Sheet({ ref, title, tone, footer, children }: SheetProps) {
   const isShell = tone === "shell";
   return (
-    <dialog ref={ref} aria-label={title} className={`h-dvh w-full desktop:w-[32rem] ${isShell ? "on-shell bg-shell text-surface" : "bg-surface"}`}>
+    <dialog ref={ref} aria-label={title} className={`h-dvh w-full desktop:w-[32rem] ${isShell ? "on-dark bg-shell text-surface" : "bg-surface"}`}>
       <div className="flex h-full flex-col">
         <form method="dialog" className="flex shrink-0 items-center justify-between py-2 pr-2 pl-4">
           <h2 className="text-title font-semibold">{title}</h2>
