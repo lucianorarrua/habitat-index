@@ -68,7 +68,7 @@ components:
   period-option:
     backgroundColor: "{colors.shell-deep}"
     textColor: "{colors.shell-muted}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.segment}"
     height: "44px"
   period-option-selected:
     backgroundColor: "{colors.surface}"
@@ -136,14 +136,14 @@ Un solo recorrido de óxidos, de claro a oscuro. Más oscuro es más grave, tamb
 - **Title** (600, 1.375rem, 1.22): el título neutro del Hecho.
 - **Body** (400, 0.9375rem, 1.45): todo lo demás.
 - **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas. En 400, el texto de apoyo del panel.
-- **Credit** (400, 0.75rem): solo la atribución.
+- **Credit** (400, 0.75rem): la atribución y, en 700, la cantidad en la esquina de una baldosa con varios Hechos.
 
 Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans, la que sirve el proveedor de teselas.
 
 ## Layout
 
 - **Escritorio (desde 1024px):** panel de filtros fijo a la izquierda (348px), mapa en el resto, detalle flotante arriba a la derecha (372px, a 24px de los bordes). El detalle no tapa el panel ni bloquea el mapa.
-- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, la cantidad de Hechos y el botón «Filtros», que abre una hoja. El detalle sube desde abajo, ocupa como mucho el 60% del alto y deja a la vista el marcador elegido.
+- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, la cantidad de Hechos con su período y el botón «Filtros», que abre una hoja. El detalle sube desde abajo, ocupa como mucho el 60% del alto y deja a la vista el marcador elegido.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
 
 ## Elevation & Depth
@@ -152,7 +152,7 @@ Plano por defecto. Una sola sombra, para lo que flota sobre el mapa: `0 6px 24px
 
 ## Shapes
 
-La baldosa tiene esquinas rectas, siempre. Los controles usan 6px y los paneles 8px. Las figuras no salen de la baldosa: no hay fondos ni guardas decorativas.
+La baldosa tiene esquinas rectas, siempre. Los controles usan 6px y los paneles 8px; por dentro, las opciones del período usan 4px y las casillas 3px. Las figuras no salen de la baldosa: no hay fondos ni guardas decorativas.
 
 ## Components
 
@@ -198,9 +198,9 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 **The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica el lugar. Por eso no se tiñe de rojo ni se vuelve mancha.
 
 ### Filtros
-- **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación. Arranca en 12.
+- **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación, que se muestra debajo («Datos al 24/12/2026»). Arranca en 12. La cantidad de Hechos siempre dice su período: «64 hechos en Gran Santa Fe, últimos 12 meses».
 - **Tipo de delito:** una casilla por grupo, con su baldosa y la cantidad de Hechos del período. Cada grupo se despliega para elegir tipos sueltos; si están marcados solo algunos, la casilla queda en estado intermedio.
-- Cada cambio se aplica en el momento, sin botón. Si no queda ningún Hecho, se dice y se ofrece restablecer los filtros.
+- Cada cambio se aplica en el momento, sin botón. Si el mapa queda vacío, se dice por qué: ningún Hecho coincide, o los que coinciden no tienen una ubicación precisa. Se ofrece restablecer los filtros solo si no son los iniciales.
 - Al pie: la escala de Gravedad, con sus tres rangos rotulados, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión. Que un lugar no tenga marcas no quiere decir que no haya pasado nada»).
 
 ### Detalle del Hecho
@@ -222,7 +222,7 @@ Foco visible de 3px en todo control. La casilla parcial lleva un guion y la vac�
 Solo para mostrar de dónde sale algo: el detalle entra en 180ms y la baldosa elegida crece en 120ms. Con `prefers-reduced-motion`, sin animación.
 
 ### Acceso sin mapa
-Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mismos Hechos filtrados en una lista. Sin eso, el mapa no se puede usar con lector de pantalla.
+Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mismos Hechos filtrados en una lista, que también dice cuántos faltan por no tener una ubicación precisa. Sin eso, el mapa no se puede usar con lector de pantalla.
 
 ## Do's and Don'ts
 

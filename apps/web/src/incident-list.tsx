@@ -1,18 +1,27 @@
 import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
 import { useMemo, useState } from "react";
-import { countIncidents, dateText, placeText } from "./text.ts";
+import { countIncidents, dateText, placeText, withoutPlaceText } from "./text.ts";
 import { IncidentTile } from "./tile.tsx";
 
 const PAGE = 50;
 
+type Props = {
+  incidents: ExportedIncident[];
+  /** How many Incidents pass the filters but have no precise place, so the list leaves them out as the map does. */
+  withoutPlace: number;
+  onSelect: (incident: ExportedIncident) => void;
+};
+
 /** The filtered Incidents without the map, latest first: the way in for whoever cannot use a map. */
-export function IncidentList({ incidents, onSelect }: { incidents: ExportedIncident[]; onSelect: (incident: ExportedIncident) => void }) {
+export function IncidentList({ incidents, withoutPlace, onSelect }: Props) {
   const [shown, setShown] = useState(PAGE);
   const sorted = useMemo(() => [...incidents].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn)), [incidents]);
 
   return (
     <>
-      <p className="mb-2 text-ink-soft">{countIncidents(incidents.length)} con los filtros elegidos, del más reciente al más antiguo.</p>
+      <p className="mb-2 text-ink-soft">
+        {countIncidents(incidents.length)} con los filtros elegidos, del más reciente al más antiguo. {withoutPlaceText(withoutPlace, "en el mapa ni en esta lista")}
+      </p>
       <ul>
         {sorted.slice(0, shown).map((incident) => {
           const { label, severity } = CRIME_TYPES[incident.crimeType];

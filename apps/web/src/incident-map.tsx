@@ -219,7 +219,7 @@ function placeLabel(incidents: ExportedIncident[]): string {
 }
 
 function clusterLabel({ count, bands }: ClusterMark): string {
-  const parts = SEVERITY_BANDS.map(({ id, label }) => `${bands[id]} de gravedad ${label}`);
+  const parts = SEVERITY_BANDS.map(({ id, label }, index) => `${bands[id]} de ${index === 0 ? "gravedad " : ""}${label}`);
   const without = count - bands.low - bands.mid - bands.high;
   if (without > 0) parts.push(`${without} sin gravedad asignada`);
   return `${countIncidents(count)}: ${parts.join(", ")}.`;

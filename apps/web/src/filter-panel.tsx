@@ -1,9 +1,10 @@
 import { CRIME_TYPES, type CrimeType, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
 import { BAND_STYLE, CRIME_GROUPS, type CrimeGroup, SEVERITY_BANDS } from "./crime-groups.ts";
+import { dayOf, formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
-import { formatNumber } from "./text.ts";
+import { formatNumber, withoutPlaceText } from "./text.ts";
 import { GroupTile } from "./tile.tsx";
 
 type Props = {
@@ -11,14 +12,15 @@ type Props = {
   onChange: (filters: Filters) => void;
   /** The mappable Incidents of the chosen period, whatever their type: what each group's count is taken from. */
   incidents: ExportedIncident[];
-  /** Without data there are no counts: a 0 would say that nothing happened. */
-  hasData: boolean;
+  /** When the data was exported. Without data there are no counts: a 0 would say that nothing happened. */
+  generatedAt: string | undefined;
   /** How many Incidents pass the filters but have no precise place, so the map cannot show them. */
   withoutPlace: number;
 };
 
 /** Period, crime types and the reading keys of the map. Every change applies at once. */
-export function FilterPanel({ filters, onChange, incidents, hasData, withoutPlace }: Props) {
+export function FilterPanel({ filters, onChange, incidents, generatedAt, withoutPlace }: Props) {
+  const hasData = generatedAt !== undefined;
   const periodName = useId();
   const counts = useMemo(() => {
     const byType = new Map<CrimeType, number>();
@@ -48,6 +50,7 @@ export function FilterPanel({ filters, onChange, incidents, hasData, withoutPlac
             </label>
           ))}
         </div>
+        {hasData && <p className="mt-2 text-label text-shell-muted tabular-nums">Datos al {formatDay(dayOf(generatedAt))}</p>}
       </fieldset>
 
       <fieldset>
@@ -69,17 +72,15 @@ export function FilterPanel({ filters, onChange, incidents, hasData, withoutPlac
           ))}
         </ul>
         <p className="mt-3 text-label text-shell-muted">
-          Solo hechos publicados por medios locales y ubicados con precisión.
-          {withoutPlace > 0 &&
-            ` ${withoutPlace === 1 ? "Hay 1 más que no está" : `Hay ${formatNumber(withoutPlace)} más que no están`} en el mapa porque solo se conoce la calle o el barrio.`}{" "}
-          Que un lugar no tenga marcas no quiere decir que no haya pasado nada.
+          Solo hechos publicados por medios locales y ubicados con precisión. {withoutPlaceText(withoutPlace, "en el mapa")} Que un lugar no
+          tenga marcas no quiere decir que no haya pasado nada.
         </p>
       </div>
     </div>
   );
 }
 
-type GroupProps = Pick<Props, "filters" | "onChange" | "hasData"> & { group: CrimeGroup; countOf: (types: readonly CrimeType[]) => number };
+type GroupProps = Pick<Props, "filters" | "onChange"> & { group: CrimeGroup; hasData: boolean; countOf: (types: readonly CrimeType[]) => number };
 
 function GroupFilter({ group, filters, onChange, countOf, hasData }: GroupProps) {
   const [open, setOpen] = useState(false);
@@ -90,7 +91,7 @@ function GroupFilter({ group, filters, onChange, countOf, hasData }: GroupProps)
   return (
     <li>
       <div className="flex items-center">
-        <label className="flex min-h-12 flex-1 items-center gap-3 hover:text-white">
+        <label className="flex min-h-12 flex-1 items-center gap-3">
           <input
             type="checkbox"
             className="size-[18px] shrink-0"
@@ -123,7 +124,7 @@ function GroupFilter({ group, filters, onChange, countOf, hasData }: GroupProps)
         <ul id={listId} hidden={!open} className="mb-2 pl-[30px]">
           {types.map((type) => (
             <li key={type}>
-              <label className="flex min-h-11 items-center gap-3 pr-8 hover:text-white">
+              <label className="flex min-h-11 items-center gap-3 pr-8">
                 <input
                   type="checkbox"
                   className="size-[18px] shrink-0"

@@ -10,8 +10,14 @@ export type Filters = { period: Period; types: ReadonlySet<CrimeType> };
 
 export const DEFAULT_FILTERS: Filters = { period: 12, types: ALL_CRIME_TYPES };
 
+/** The period as a count names it. Its last day is the one the data was exported, which the panel shows. */
+export const periodText = ({ period }: Filters): string => `últimos ${period} meses`;
+
 /** Whether some type of crime is left out, so that a count no longer speaks of all of them. */
 export const leavesTypesOut = ({ types }: Filters): boolean => types.size < ALL_CRIME_TYPES.size;
+
+/** Whether resetting the filters would change nothing. */
+export const areDefault = (filters: Filters): boolean => filters.period === DEFAULT_FILTERS.period && !leavesTypesOut(filters);
 
 export function inPeriod(incidents: ExportedIncident[], generatedAt: string, period: Period): ExportedIncident[] {
   const since = monthsBefore(dayOf(generatedAt), period);

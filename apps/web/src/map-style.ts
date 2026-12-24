@@ -38,7 +38,9 @@ export const MAP_STYLE: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    [MARK_ROOM_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, [BASE_MAP_SOURCE]: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
+    [MARK_ROOM_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    [BASE_MAP_SOURCE]: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
+  },
   layers: [
     { id: "ground", type: "background", paint: { "background-color": GROUND } },
     { id: "wood", type: "fill", source: BASE_MAP_SOURCE, "source-layer": "landcover", filter: classIn("wood"), paint: { "fill-color": PARK, "fill-opacity": 0.5 } },

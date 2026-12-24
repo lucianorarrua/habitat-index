@@ -2,7 +2,7 @@ import { type ExportedIncident, type IncidentExport, isPrecise, type UrbanAreaEx
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
 import { FilterPanel } from "./filter-panel.tsx";
-import { DEFAULT_FILTERS, inPeriod, leavesTypesOut } from "./filters.ts";
+import { areDefault, DEFAULT_FILTERS, inPeriod, leavesTypesOut, periodText } from "./filters.ts";
 import { CloseIcon } from "./icons.tsx";
 import { IncidentDetail } from "./incident-detail.tsx";
 import { IncidentList } from "./incident-list.tsx";
@@ -57,7 +57,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
 
   const { period, types } = filters;
   const recent = useMemo(() => (load.status === "ready" ? inPeriod(load.data.incidents, load.data.generatedAt, period) : NONE), [load, period]);
-  // Only an address or an intersection gets a mark: the centre of a street or a barrio is not the place.
+  // Only an address or an intersection gets a mark: the centre of a street or a neighborhood is not the place.
   const mappable = useMemo(() => recent.filter((incident) => isPrecise(incident.geocodedPrecision)), [recent]);
   const visible = useMemo(() => mappable.filter((incident) => types.has(incident.crimeType)), [mappable, types]);
   const withoutPlace = useMemo(
@@ -77,11 +77,12 @@ export function App({ urbanArea }: { urbanArea: string }) {
     const key = selected && placeKey(selected);
     const hadFocus = detail.current?.contains(document.activeElement);
     setSelectedId(undefined);
-    if (key && hadFocus) requestAnimationFrame(() => {
-        // Its mark may be inside a cluster: then the map itself takes the focus.
-        const back = document.querySelector<HTMLElement>(`[data-place="${key}"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
-        back?.focus({ preventScroll: true });
-      });
+    if (!key || !hadFocus) return;
+    requestAnimationFrame(() => {
+      // Its mark may be inside a cluster: then the map itself takes the focus.
+      const back = document.querySelector<HTMLElement>(`[data-place="${key}"]`) ?? document.querySelector<HTMLElement>(".maplibregl-canvas");
+      back?.focus({ preventScroll: true });
+    });
   }, [selected]);
 
   useEffect(() => {
@@ -99,7 +100,8 @@ export function App({ urbanArea }: { urbanArea: string }) {
   }, []);
   const openList = () => listDialog.current?.showModal();
   const isReady = load.status === "ready";
-  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} hasData={isReady} withoutPlace={withoutPlace} />;
+  const generatedAt = isReady ? load.data.generatedAt : undefined;
+  const panel = <FilterPanel filters={filters} onChange={setFilters} incidents={mappable} generatedAt={generatedAt} withoutPlace={withoutPlace} />;
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
 
   return (
@@ -117,7 +119,11 @@ export function App({ urbanArea }: { urbanArea: string }) {
           <h1 className="text-[1.25rem] leading-tight font-bold desktop:text-brand">Habitat Index</h1>
           <p className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
             {summary}
-            {isReady && <span className="max-desktop:sr-only">{leavesTypesOut(filters) ? " con estos filtros" : " en Gran Santa Fe"}</span>}
+            {isReady && (
+              <>
+                <span className="max-desktop:sr-only">{leavesTypesOut(filters) ? " con estos filtros" : " en Gran Santa Fe"}</span>, {periodText(filters)}
+              </>
+            )}
           </p>
           {load.status === "failed" && (
             <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={() => setAttempt(attempt + 1)}>
@@ -139,8 +145,10 @@ export function App({ urbanArea }: { urbanArea: string }) {
             load.data.incidents.length === 0 ? (
               <Notice>Todavía no hay hechos para mostrar.</Notice>
             ) : (
-              <Notice action="Restablecer filtros" onAction={() => setFilters(DEFAULT_FILTERS)}>
-                Ningún hecho coincide con estos filtros.
+              <Notice action={areDefault(filters) ? undefined : "Restablecer filtros"} onAction={() => setFilters(DEFAULT_FILTERS)}>
+                {withoutPlace > 0
+                  ? `Hay ${countIncidents(withoutPlace)} con estos filtros, pero ${withoutPlace === 1 ? "no tiene" : "ninguno tiene"} una ubicación precisa.`
+                  : "Ningún hecho coincide con estos filtros."}
               </Notice>
             )
           )}
@@ -177,6 +185,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
         {isReady ? (
           <IncidentList
             incidents={visible}
+            withoutPlace={withoutPlace}
             onSelect={(incident) => {
               listDialog.current?.close();
               select(incident);
@@ -190,7 +199,7 @@ export function App({ urbanArea }: { urbanArea: string }) {
   );
 }
 
-function Notice({ children, action, onAction }: { children: ReactNode; action?: string; onAction?: () => void }) {
+function Notice({ children, action, onAction }: { children: ReactNode; action?: string | undefined; onAction?: () => void }) {
   return (
     <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 rounded-panel bg-surface px-4 py-2 text-center shadow-float">
       <p className="py-1.5">{children}</p>
