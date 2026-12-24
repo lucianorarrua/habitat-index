@@ -1,6 +1,6 @@
 ---
 name: Habitat Index
-description: Mapa de Hechos de Gran Santa Fe, con el lenguaje de los pisos de mosaico calcáreo
+description: Mapa de Hechos y del Índice de seguridad de Gran Santa Fe, con el lenguaje de los pisos de mosaico calcáreo
 colors:
   shell: "#1f463d"
   shell-deep: "#16352e"
@@ -17,6 +17,13 @@ colors:
   figure-light: "#fbf3e6"
   water: "#b9ccd0"
   park: "#d3dccf"
+  band-5: "#cacfe0"
+  band-4: "#aeb1d0"
+  band-3: "#9592b8"
+  band-2: "#7b6b97"
+  band-1: "#6a4775"
+  hatch: "#b4bcb6"
+  hatch-strong: "#8f9a94"
 typography:
   title:
     fontFamily: "Asap Variable, system-ui, sans-serif"
@@ -78,23 +85,32 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.panel}"
     width: "372px"
+  cell-panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.panel}"
+    width: "372px"
+  compact-legend:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.panel}"
 ---
 
 # Design System: Habitat Index
 
-> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10).
+> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51).
 
 ## Overview
 
 **Creative North Star: "El piso del zaguán"**
 
-Los pasillos de las casas santafesinas tienen pisos de mosaico calcáreo: pocas piezas geométricas, pigmentos minerales planos y un dibujo que se entiende al mirarlo entero. El mapa usa ese lenguaje. Cada grupo de **Tipos de delito** es una baldosa con una figura que se reconoce sin leyenda, el color de la baldosa dice la **Gravedad**, y los **Hechos** se apoyan sobre un mapa gris cemento que no compite con ellos.
+Los pasillos de las casas santafesinas tienen pisos de mosaico calcáreo: pocas piezas geométricas, pigmentos minerales planos y un dibujo que se entiende al mirarlo entero. El mapa usa ese lenguaje. Cada grupo de **Tipos de delito** es una baldosa con una figura que se reconoce sin leyenda, el color de la baldosa dice la **Gravedad**, y los **Hechos** se apoyan sobre un mapa gris cemento que no compite con ellos. Debajo, la **Capa** tiñe el suelo con un segundo pigmento, el ciruela, que dice la **Franja** de cada **Celda**.
 
 Es una herramienta para mirar con calma. No alarma, no vende y no aconseja: muestra qué se publicó, dónde fue y quién lo cuenta. El mosaico aporta la paleta, la tipografía, la densidad y la baldosa; los controles son los de siempre.
 
 **Key Characteristics:**
 - La baldosa es la única pieza expresiva, y siempre significa algo.
-- Los colores cálidos son la escala de Gravedad y no se usan para nada más.
+- Los colores cálidos son la escala de Gravedad, y del celeste grisáceo al ciruela va la de Franjas. Ninguna de las dos se usa para nada más.
 - Solo tema claro: se usa de día, en casa o en la calle, comparando con tiempo.
 
 ## Colors
@@ -115,6 +131,24 @@ Un solo recorrido de óxidos, de claro a oscuro. Más oscuro es más grave, tamb
 | 7 a 10 | Rojo óxido (#5e1712) | Dibujo claro (#fbf3e6) |
 | Sin gravedad (`otro`) | Cemento claro (#f8f9f7) | Tinta media (#5b6863) |
 
+### Tertiary: la escala de Franjas
+
+Un solo recorrido, de niebla a ciruela. Más oscuro es más Hechos cerca, o más graves, también en escala de grises.
+
+| Franja | Fondo | Texto encima |
+|---|---|---|
+| 5, menos Hechos o más leves | Niebla (#cacfe0) | Tinta |
+| 4 | Lavanda gris (#aeb1d0) | Tinta |
+| 3 | Lavanda (#9592b8) | Tinta |
+| 2 | Malva (#7b6b97) | Cemento claro |
+| 1, más Hechos o más graves | Ciruela (#6a4775) | Cemento claro |
+
+Si un núcleo usa menos Franjas, los extremos son siempre Niebla y Ciruela, y las del medio se reparten entre los otros tres. Con más de cinco no se distinguen: hay que rediseñar la escala.
+
+**Celdas sin Franja.** No llevan un color de la escala, porque cualquiera se leería como un resultado.
+- **Datos insuficientes:** rayado diagonal fino, Rayado (#b4bcb6) sobre Cemento. En las muestras de la leyenda y del panel, Rayado fuerte (#8f9a94), porque son chicas.
+- **No residencial:** el mapa de siempre, sin ninguna marca. Son sobre todo islas, bañados y campo, y marcarlas llevaría la vista adonde no vive casi nadie.
+
 ### Neutral
 - **Cemento** (#e3e6e2): suelo del mapa. **Cemento claro** (#f8f9f7): superficies de lectura.
 - **Junta** (#d8ddd8): líneas divisorias. **Tinta** (#1d2623) y **Tinta media** (#5b6863): texto.
@@ -124,16 +158,18 @@ Un solo recorrido de óxidos, de claro a oscuro. Más oscuro es más grave, tamb
 ### Named Rules
 **The Colour Is Severity Rule.** El color dice la **Gravedad** y la figura dice el grupo. Un Hecho más grave nunca se ve más leve que otro por su color, así que los tipos no tienen color propio.
 
-**The No Good Green Rule.** Ningún Hecho es verde ni azul: se leerían como algo bueno. El verde es del panel y no aparece en la escala.
+**The No Good Green Rule.** Ningún Hecho es verde ni azul: se leerían como algo bueno. El verde es del panel y no aparece en la escala. Tampoco una **Franja** es verde: aprobaría un lugar donde solo se publicaron menos Hechos, o más leves.
 
-**The Reserved Scale Rule.** Los tres colores de Gravedad no se usan para decorar, ni para botones, casillas o errores.
+**The Reserved Scale Rule.** Los tres colores de Gravedad y los cinco de Franja no se usan para decorar, ni para botones, casillas o errores.
+
+**The Two Scales Rule.** Los óxidos son de los Hechos y el ciruela es del suelo. Una baldosa nunca lleva color de Franja, y una Celda nunca lleva color de Gravedad.
 
 ## Typography
 
 **Fuente única:** Asap (Omnibus-Type, fundición argentina; licencia OFL), servida desde la propia web. Tiene ancho parejo, se lee bien en tamaños chicos y sus esquinas apenas suaves acompañan a la baldosa sin imitarla.
 
 - **Brand** (700, 1.5rem; 1.25rem en la barra del celular): el nombre del producto.
-- **Title** (600, 1.375rem, 1.22): el título neutro del Hecho.
+- **Title** (600, 1.375rem, 1.22): el título neutro del Hecho, la frase que explica una Franja, el nombre de un Barrio y los títulos de sección de la metodología.
 - **Body** (400, 0.9375rem, 1.45): todo lo demás.
 - **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas. En 400, el texto de apoyo del panel.
 - **Credit** (400, 0.75rem): la atribución y, en 700, la cantidad en la esquina de una baldosa con varios Hechos.
@@ -142,10 +178,10 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 
 ## Layout
 
-- **Escritorio (desde 1024px):** panel de filtros fijo a la izquierda (348px), mapa en el resto, detalle flotante arriba a la derecha (372px, a 24px de los bordes). El detalle no tapa el panel ni bloquea el mapa.
-- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, la cantidad de Hechos con su período y el botón «Filtros», que abre una hoja. El detalle sube desde abajo, ocupa como mucho el 60% del alto y deja a la vista el marcador elegido.
-- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle es la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. Lo demás sigue como en el celular.
-- **Al girar el celular o cambiar el tamaño de la ventana,** el marcador elegido sigue en la parte libre del mapa, salvo que la persona haya movido el mapa hasta dejar de verlo.
+- **Escritorio (desde 1024px):** panel fijo a la izquierda (348px) con la Capa y los filtros, mapa en el resto, y arriba a la derecha una tarjeta flotante (372px, a 24px de los bordes) para el detalle de un Hecho o el panel de una Celda, una Zona o un Barrio. Hay una sola tarjeta a la vez, que no tapa el panel ni bloquea el mapa.
+- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, la cantidad de Hechos con su período y el botón «Capa y filtros», que abre una hoja con lo mismo que el panel del escritorio. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
+- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. Lo demás sigue como en el celular.
+- **Al girar el celular o cambiar el tamaño de la ventana,** el marcador, la Celda o la Zona que se eligió sigue en la parte libre del mapa, salvo que la persona haya movido el mapa hasta dejar de verlo.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
 
 ## Elevation & Depth
@@ -199,45 +235,133 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 
 **The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica el lugar. Por eso no se tiñe de rojo ni se vuelve mancha.
 
+### Panel: dos bloques
+El panel del escritorio y la hoja «Capa y filtros» del celular tienen dos bloques separados por una línea. Cada uno empieza con su casilla.
+1. **«Índice de seguridad»** prende y apaga la Capa. Apagada, se ocultan su selector y su leyenda.
+2. **«Hechos en el mapa»** muestra u oculta los marcadores. Los filtros siguen a la vista aunque estén ocultos, porque también valen para la lista y para el panel de Barrio.
+
+**Al entrar** están prendidos los dos, en hexágonos y con los filtros iniciales: se ve la comparación junto con los Hechos que la explican.
+
+### Capa del Índice de seguridad
+**Palabras.** El nombre es «Índice de seguridad», pero la interfaz describe Hechos y no califica lugares: ni «seguro» o «peligroso», ni «más segura» o «menos segura».
+- En la interfaz, una **Celda** se llama «hexágono», que es lo que se ve. Es la única excepción al término de `GLOSSARY.md`; en el código y en los documentos sigue siendo Celda. **Zona**, **Franja** y **Barrio** se llaman igual.
+- La Franja siempre va con su total («Franja 2 de 5») y con su frase:
+
+| Franja | Frase |
+|---|---|
+| 5 | «Entre las partes de Gran Santa Fe con menos hechos publicados, o más leves» |
+| 4 | «Menos hechos publicados, o más leves, que en la mayor parte de Gran Santa Fe» |
+| 3 | «En la mitad de la escala de Gran Santa Fe» |
+| 2 | «Más hechos publicados, o más graves, que en la mayor parte de Gran Santa Fe» |
+| 1 | «Entre las partes de Gran Santa Fe con más hechos publicados, o más graves» |
+
+Con otra cantidad de Franjas, las frases de los extremos no cambian; las demás usan la de su mitad, y la del medio existe solo si la cantidad es impar.
+
+- **Suma ponderada:** siempre con «Más alta es más hechos cerca, o más graves» y con el rango del núcleo («En Gran Santa Fe va de 7,2 a 50,1»), porque va al revés que el número de Franja. Lleva un decimal, con coma.
+
+**En el mapa**
+- Los colores son opacos y van debajo del agua, las calles y los rótulos: la laguna y los ríos siguen siendo agua, y las calles se leen sobre cualquier Franja. Tapan los parques.
+- **Hexágonos:** una línea Cemento de 1px separa los que tienen Franja. Se omite cuando el hexágono mide menos de 24px en pantalla, porque taparía el color.
+- **Zonas:** los mismos colores sin líneas internas, con un contorno Tinta de 1,5px en cada una. Las Celdas sin Franja se ven igual que en hexágonos.
+- **Elegida:** la Celda o la Zona lleva un borde Tinta de 3,5px con otro Cemento claro por fuera, encima de las calles y debajo de los rótulos y las marcas.
+
+**Selector:** «Hexágonos» y «Zonas», con la misma forma que el período. Cambiar de vista no mueve el mapa. Si hay una Celda elegida, sigue elegida, y una Zona pasa a la Celda que se tocó.
+
+**Leyenda,** debajo del selector:
+- Las Franjas en una fila, de la 5 a la 1, cada una con su número. Va de claro a oscuro, como la de Gravedad. En los extremos, «Menos hechos o más leves» y «Más hechos o más graves».
+- «Datos insuficientes», con su rayado, y «Sin marca: casi no hay viviendas», con el color del suelo.
+- «Compara partes de Gran Santa Fe entre sí, con todos los tipos de delito de los últimos 24 meses. Los filtros de abajo no lo cambian.» Los meses salen del corte de la Capa exportada. Sigue el enlace «Cómo se calcula».
+
+**Leyenda compacta,** solo en el celular y la tableta: «Índice de seguridad», las Franjas sin números, y «Menos hechos» y «Más» en los extremos. Es un botón que abre la hoja «Capa y filtros». No aparece con la Capa apagada ni con una hoja abierta.
+
+**Qué abre cada toque**
+- Un marcador o una agrupación gana siempre sobre la Celda que tiene debajo.
+- En cualquier otro punto del núcleo, incluida el agua, se abre la Celda, o la Zona si es esa vista y la Celda tiene Franja. Tocarla otra vez la cierra.
+- Fuera del núcleo, o con la Capa apagada, el toque cierra lo que esté abierto.
+
+### Panel de Celda
+- **Encabezado** con el color de la Franja, un hexágono, «Franja 2 de 5» y «Cerca de San José y Las Delicias». Una Celda no tiene nombre propio: se usan los dos Barrios que más nombran los Hechos que más aportan o, si no nombran ninguno, el lugar del que más aporta.
+- **Título:** la frase de la Franja.
+- **«Suma ponderada»**, con su aclaración y el rango del núcleo.
+- **«Hechos que cuentan»**, con la cantidad y «De este hexágono y de los que lo rodean, que valen la mitad». El peso sale de la Capa exportada; si no es un solo anillo, dice «que valen menos».
+- **«Los 5 que más aportan»**, de mayor a menor: baldosa, título, fecha, lugar y su aporte a la suma. Si hay 5 o menos, «Cuánto aporta cada uno».
+- Al final, «Cómo se calcula el índice».
+
+Cada Hecho abre su detalle, que arriba suma **«Volver al hexágono»**; la Celda sigue marcada en el mapa. Los filtros no cambian este panel. Un Hecho sin marcador se abre igual, y su detalle dice «Ubicación aproximada: no tiene marcador en el mapa» o «Los filtros lo dejan afuera del mapa».
+
+**Sin Franja,** el encabezado es Junta con texto Tinta, y no hay suma ponderada:
+- **Datos insuficientes:** «No hay suficientes hechos publicados cerca para comparar». Debajo, «No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado», y los Hechos cercanos que trae la exportación, sin su aporte, o que no hay ninguno.
+- **No residencial:** «Acá casi no hay viviendas». Debajo, por qué no entra en la comparación y, si hubo Hechos, que cuentan para los hexágonos vecinos.
+
+### Panel de Zona
+- **Encabezado:** «Zona de Franja 2 de 5», con la cantidad de hexágonos y su superficie.
+- **Título:** la frase de la Franja. Debajo, «Una zona junta hexágonos vecinos de la misma franja. No es un barrio ni un límite oficial».
+- **«Suma ponderada»**, de la más baja a la más alta de sus hexágonos. No se suman entre sí, porque un mismo Hecho cuenta en varios.
+- **«Ver los hechos de este punto»** abre el panel de la Celda que se tocó, sin salir de la vista de Zonas.
+
+### Panel de Barrio
+Muestra los Hechos de ubicación aproximada, que no llevan marcador. No depende de la Capa.
+- **Se abre desde dos lugares:** el botón «Ver los que no tienen marcador», al pie de los filtros, que abre la lista de Barrios con la cantidad de cada uno; y el nombre del Barrio en el detalle de un Hecho. Los nombres de barrio del mapa no se tocan: compiten con la Celda y no siempre coinciden con los de las Publicaciones.
+- **Lista de Barrios:** alfabética, en una hoja «Hechos sin marcador». Al pie dice cuántos Hechos no nombran ninguno y por eso no están ahí.
+- **Panel:** encabezado Junta con «Barrio» y «Según lo nombran las publicaciones»; de título, el nombre. Debajo, cuántos Hechos no tienen marcador, por qué, y cuántos del mismo Barrio sí están en el mapa. Después, los que no lo tienen, del más reciente al más antiguo.
+- Respeta los filtros. Cada Hecho abre su detalle, con «Volver al barrio».
+- En el mapa no se marca nada: no hay polígonos de Barrios.
+
+### Página de metodología
+En `/metodologia`, para leer y no para operar. Se enlaza desde la leyenda y desde los paneles de Celda y de Zona, y abre en la misma pestaña.
+- **Encabezado:** una barra verde zaguán con el nombre del producto y «Volver al mapa», que lo deja como estaba: posición, vista y filtros.
+- **Cuerpo:** una sola columna de hasta 68 caracteres sobre Cemento claro, con texto Body, subtítulos Title y sin tarjetas. Las tablas (Gravedades, parámetros, fuentes) usan líneas Junta.
+- Las escalas de Franjas y de Gravedad se ven igual que en el panel.
+- Los límites tienen su propia sección, con el mismo peso que la fórmula, y no van en letra chica.
+- Si la Capa no carga, el texto se lee igual, cada valor dice «sin dato» y un aviso arriba explica por qué.
+
 ### Filtros
+Van en el bloque «Hechos en el mapa». Cambian los marcadores, la lista y el panel de Barrio, nunca la Capa.
 - **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación, que se muestra debajo («Datos al 24/12/2026. El mapa cubre los últimos 24 meses»). Arranca en 12. No hay un período más largo porque la exportación llega hasta ahí: la web baja el archivo entero, y sin límite pesaría más cada día. La cantidad de Hechos siempre dice su período: «64 hechos en Gran Santa Fe, últimos 12 meses».
 - **Tipo de delito:** una casilla por grupo, con su baldosa y la cantidad de Hechos del período. Cada grupo se despliega para elegir tipos sueltos; si están marcados solo algunos, la casilla queda en estado intermedio.
 - Cada cambio se aplica en el momento, sin botón. Si el mapa queda vacío, se dice por qué: ningún Hecho coincide, o los que coinciden no tienen una ubicación precisa. Se ofrece restablecer los filtros solo si no son los iniciales.
-- Al pie: la escala de Gravedad, con sus tres rangos rotulados, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión. Que un lugar no tenga marcas no quiere decir que no haya pasado nada»).
+- Al pie: la escala de Gravedad, con sus tres rangos rotulados, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión. Que un lugar no tenga marcas no quiere decir que no haya pasado nada»). Si hay Hechos sin marcador, sigue el botón «Ver los que no tienen marcador».
 
 ### Detalle del Hecho
 - Encabezado con el color de la Gravedad, la baldosa, el Tipo de delito y «Gravedad N de 10».
 - Título neutro, fecha (con «fecha aproximada» si corresponde) y lugar, con el barrio cuando se conoce. Debajo, la localidad y, en un robo de auto o moto, el vehículo; si ninguna Publicación los dice, «Sin dato».
 - «Publicaciones que lo cuentan»: medio, fecha y enlace, al mismo tamaño que el resto del texto. Abren en otra pestaña.
-- Se cierra con el botón, con Escape o tocando el mapa.
+- Se cierra con el botón, con Escape o tocando el mapa; con la Capa prendida, ese toque abre además la Celda que esté ahí.
 
 ### Mapa base
-Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media (los barrios, desde que abre el mapa, y corridos si una marca los taparía), y los del agua, un tono azulado (#4a6268).
+Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media (los barrios, desde que abre el mapa, y corridos si una marca los taparía), y los del agua, un tono azulado (#4a6268). Con la Capa prendida, los rótulos de calles y barrios pasan a Tinta con un borde Cemento claro de 1,7px: en Tinta media se pierden sobre las Franjas oscuras.
 
 ### Atribución
-Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre y la fuente del polígono del núcleo.
+Siempre a la vista, nunca plegada detrás de un ícono: Georef (CC-BY 4.0), OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre, la fuente del polígono del núcleo y las que liste la Capa exportada, como la del censo.
 
 ### Estados
 Foco visible de 3px en todo control. Con el teclado se recorren solo las marcas a la vista: las que quedan fuera del mapa o tapadas por el detalle, los créditos, un aviso o los botones de zoom vuelven al recorrido cuando se las ve. Si la marca con el foco deja de verse, el foco pasa al mapa. Si un botón desaparece al usarlo, el foco pasa a la cantidad de Hechos o, en la lista, al primer Hecho agregado. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo, y el aviso lo dice solo si se cargaron. Si el navegador no puede mostrar mapas, se ofrece la lista.
 
+La Capa y los Hechos cargan y fallan por separado. Mientras carga la Capa, su bloque dice «Cargando el índice…». Si falla, dice «No pudimos cargar el índice.» con un botón para reintentar, sin leyenda ni selector, y agrega «Los hechos se siguen viendo.» solo si se cargaron. En el celular, el mismo aviso va sobre el mapa.
+
 ### Movimiento
-Solo para mostrar de dónde sale algo: el detalle entra en 180ms y la baldosa elegida crece en 120ms. Con `prefers-reduced-motion`, sin animación.
+Solo para mostrar de dónde sale algo: el detalle y los paneles entran en 180ms y la baldosa elegida crece en 120ms. La Capa se prende, se apaga y cambia de vista sin transición. Con `prefers-reduced-motion`, sin animación.
 
 ### Acceso sin mapa
 Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mismos Hechos filtrados en una lista, que también dice cuántos faltan por no tener una ubicación precisa. Sin eso, el mapa no se puede usar con lector de pantalla.
+
+La lista tiene dos vistas, «Hechos» e «Índice». **«Índice»** tiene un encabezado por Franja, de la 1 a la 5, con su frase, y debajo sus hexágonos por suma ponderada, de mayor a menor. Cada uno se nombra por su «Cerca de…», dice su suma y cuántos Hechos cuentan, y abre su panel. Al final, los de datos insuficientes que tienen Hechos cerca, y cuántos más no tienen Franja y por qué.
+
+**Con teclado, en el mapa:** las flechas lo mueven. Mientras el foco está en el mapa y la Capa está prendida, una cruz marca el centro de su parte libre, y Enter abre la Celda o la Zona que está ahí. Al abrirse un panel, el foco va a su título; Escape lo cierra y el foco vuelve a donde estaba.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** usar la misma baldosa en el mapa, en los filtros y en el detalle.
-- **Do** decir qué falta: hechos sin ubicación precisa, fechas aproximadas, lugares sin publicaciones.
+- **Do** decir qué falta: hechos sin ubicación precisa, fechas aproximadas, lugares sin publicaciones, Celdas con datos insuficientes.
 - **Do** usar los términos de `GLOSSARY.md`.
 
 ### Don't:
 - **Don't** usar pines de mapa, tarjetas con foto ni botones de «contactar»: es el vocabulario del portal inmobiliario.
 - **Don't** darle un color propio a un tipo de delito ni usar verde o azul en un marcador.
-- **Don't** usar mapas de calor, rojos brillantes, sirenas ni cintas: alarman y sugieren una densidad que los datos no prueban.
-- **Don't** calificar lugares con palabras como «peligroso» o «seguro».
+- **Don't** usar mapas de calor, rojos brillantes, sirenas ni cintas: alarman y sugieren una densidad que los datos no prueban. La Capa no es un mapa de calor: tiene bordes, cinco pasos con nombre, y dice dónde faltan datos.
+- **Don't** calificar lugares con palabras como «peligroso» o «seguro», tampoco comparando («más segura»). «Índice de seguridad» es el nombre de la Capa, no un adjetivo para un lugar.
+- **Don't** pintar una Celda sin Franja con un color de la escala, ni dejar que parezca la mejor del mapa.
 - **Don't** repetir baldosas como fondo o adorno.
 
 ## Decisiones técnicas
