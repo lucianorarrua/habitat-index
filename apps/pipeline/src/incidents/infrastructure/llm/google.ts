@@ -25,8 +25,8 @@ export type GoogleOptions = { model: string; transport: LlmTransport; apiKey: ()
 export function googleModels({ model, transport, apiKey, concurrency = 4 }: GoogleOptions) {
   const price = priceOf(GOOGLE_PRICES, model, "Google");
 
-  const call: StructuredCall = (requests, task) =>
-    callEach(requests, concurrency, async (request) => {
+  const call: StructuredCall = (requests, task, record) =>
+    callEach(requests, { concurrency, record }, async (request) => {
       const response = await callJson<GenerateContentResponse>(transport, {
         method: "POST",
         url: `${API}/models/${model}:generateContent`,

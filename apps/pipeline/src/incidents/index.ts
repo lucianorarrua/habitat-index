@@ -37,6 +37,7 @@ export type {
   LlmUsage,
   PublicationClassifier,
   PublicationFilter,
+  RecordSpend,
   SpendLedger,
   SpendStage,
   StageResult,

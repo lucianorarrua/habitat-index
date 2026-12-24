@@ -1,5 +1,5 @@
 import { DISCARD_REASONS, type DiscardReason, type PublicationText } from "../../domain/extraction.ts";
-import type { Classification, LlmUsage, PublicationClassifier, PublicationFilter, StageResult } from "../../domain/ports.ts";
+import type { Classification, LlmUsage, PublicationClassifier, PublicationFilter, RecordSpend, StageResult } from "../../domain/ports.ts";
 import { maxCallCost, type Price } from "./answers.ts";
 import { CONTEXT, DISCARD_REASON_GUIDE, FILTER_QUESTION, PROMPT_VERSION, publicationPrompt, REPORTS_INCIDENT_OPTION } from "./prompts.ts";
 import { callEach } from "./transport.ts";
@@ -45,9 +45,10 @@ export function decisionStages(adapter: string, price: Price, decide: Decide, { 
   const run = <A>(
     publications: PublicationText[],
     question: "filter" | "classify",
+    record: RecordSpend | undefined,
     read: (decision: { probability?: number; choice?: string }) => A,
   ): Promise<StageResult<A>> =>
-    callEach(publications, concurrency, async (publication) => {
+    callEach(publications, { concurrency, record }, async (publication) => {
       const { usage, ...decision } = await decide(publication, question);
       return { answer: read(decision), usage };
     });
@@ -55,13 +56,13 @@ export function decisionStages(adapter: string, price: Price, decide: Decide, { 
     filter: (): PublicationFilter => ({
       name,
       maxCostUsd: maxCostOf(FILTER_INSTRUCTIONS),
-      filter: (publications) => run(publications, "filter", ({ probability }) => ({ passes: (probability ?? 1) >= threshold })),
+      filter: (publications, record) => run(publications, "filter", record, ({ probability }) => ({ passes: (probability ?? 1) >= threshold })),
     }),
     classifier: (): PublicationClassifier => ({
       name,
       maxCostUsd: maxCostOf(CLASSIFIER_INSTRUCTIONS),
-      classify: (publications) =>
-        run(publications, "classify", ({ choice }): Classification => {
+      classify: (publications, record) =>
+        run(publications, "classify", record, ({ choice }): Classification => {
           if (choice === undefined || choice === INCIDENT_CHOICE) return { reportsIncident: true };
           const reason = (DISCARD_REASONS as readonly string[]).includes(choice) ? (choice as DiscardReason) : "other";
           return { reportsIncident: false, discardReason: reason };

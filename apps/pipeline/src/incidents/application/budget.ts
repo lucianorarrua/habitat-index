@@ -1,4 +1,4 @@
-import type { BudgetName, CostBound, LlmUsage, SpendLedger, SpendStage } from "../domain/ports.ts";
+import { type BudgetName, type CostBound, LlmStageError, type LlmUsage, type RecordSpend, type SpendLedger, type SpendStage, type StageResult } from "../domain/ports.ts";
 
 /** The monthly ceiling on model spend, in USD: once reached, the LLM stages stop until next month. */
 export const MONTHLY_BUDGET_USD = 20;
@@ -19,6 +19,23 @@ export interface Budget {
   /** The first of `items` whose calls may be made now, none once the budget is spent. */
   affordable<T>(items: T[], maxCostUsd: CostBound<T>): Promise<T[]>;
   record(stage: SpendStage, usage: LlmUsage[]): Promise<void>;
+}
+
+/**
+ * Makes a stage's calls and returns their answers, with what they cost recorded in the budget: each direct call as
+ * soon as it answers, so a run that is cut leaves unrecorded only those under way, and at the end, even when
+ * the stage fails, whatever nobody recorded.
+ */
+export async function recordingSpend<A>(budget: Budget, stage: SpendStage, call: (record: RecordSpend) => Promise<StageResult<A>>) {
+  let result: StageResult<A>;
+  try {
+    result = await call((usage) => budget.record(stage, [usage]));
+  } catch (error) {
+    if (error instanceof LlmStageError) await budget.record(stage, error.usage);
+    throw error;
+  }
+  await budget.record(stage, result.usage);
+  return result.answers;
 }
 
 const recorder = (ledger: SpendLedger, name: BudgetName, now: () => Date) => (stage: SpendStage, usage: LlmUsage[]) =>

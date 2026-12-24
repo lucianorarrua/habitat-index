@@ -86,8 +86,8 @@ export function anthropicModels({ model, transport, apiKey, batch = false, journ
     }
   };
 
-  const oneByOne: StructuredCall = (requests, task) =>
-    callEach(requests, concurrency, async (request) => {
+  const oneByOne: StructuredCall = (requests, task, record) =>
+    callEach(requests, { concurrency, record }, async (request) => {
       const message = await callJson<Message>(transport, {
         method: "POST",
         url: `${API}/messages`,

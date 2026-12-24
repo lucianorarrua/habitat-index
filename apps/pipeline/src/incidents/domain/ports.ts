@@ -77,7 +77,7 @@ export interface DuplicateJudge {
   readonly name: string;
   readonly maxCostUsd: CostBound<DuplicateQuestion>;
   readonly alreadyPaid?: AlreadyPaid<DuplicateQuestion>;
-  judge(questions: DuplicateQuestion[]): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
+  judge(questions: DuplicateQuestion[], record?: RecordSpend): Promise<StageResult<{ verdict: DuplicateVerdict }>>;
 }
 
 /** A pending Incident as a reviewer sees it. */
@@ -106,6 +106,9 @@ export interface ExportTarget {
 /** Tokens a model call used and what it cost. */
 export type LlmUsage = { model: string; inputTokens: number; outputTokens: number; costUsd: number };
 
+/** Records what one call cost. Until it resolves the cost is not safe, and if it rejects no more calls may be made. */
+export type RecordSpend = (usage: LlmUsage) => Promise<void>;
+
 /** The stage of the pipeline that spent on a model. */
 export type SpendStage = "filter" | "classify" | "extract" | "deduplicate";
 
@@ -122,14 +125,16 @@ export const isCallFailure = (answer: object): answer is CallFailure =>
   "kind" in answer && answer.kind === "failed" && "reason" in answer && typeof answer.reason === "string";
 
 /**
- * What a stage answered, in the order of its input, and every call it paid for: `usage` covers the
- * calls whose answer was a failure too, but not those whose cost the adapter already recorded itself.
+ * What a stage answered, in the order of its input, and what its calls cost: `usage` covers the calls whose
+ * answer was a failure too, but not those whose cost is already recorded. A stage given a `record` hands it the
+ * cost of each direct call as soon as it answers, and a batch's is recorded by its journal.
  */
 export type StageResult<A> = { answers: (A | CallFailure)[]; usage: LlmUsage[] };
 
 /**
  * A stage call that could not finish (the provider is down, the key is wrong): the run fails and is
- * retried, but `usage` holds what the calls made before it cost, so the budget still sees them.
+ * retried, but `usage` holds what the calls made before it cost and nobody recorded yet, so the budget still
+ * sees them.
  */
 export class LlmStageError extends Error {
   readonly usage: LlmUsage[];
@@ -166,7 +171,7 @@ export interface PublicationFilter {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
   readonly alreadyPaid?: AlreadyPaid<PublicationText>;
-  filter(publications: PublicationText[]): Promise<StageResult<{ passes: boolean }>>;
+  filter(publications: PublicationText[], record?: RecordSpend): Promise<StageResult<{ passes: boolean }>>;
 }
 
 export type Classification = { reportsIncident: true } | { reportsIncident: false; discardReason: DiscardReason };
@@ -176,7 +181,7 @@ export interface PublicationClassifier {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
   readonly alreadyPaid?: AlreadyPaid<PublicationText>;
-  classify(publications: PublicationText[]): Promise<StageResult<Classification>>;
+  classify(publications: PublicationText[], record?: RecordSpend): Promise<StageResult<Classification>>;
 }
 
 export type Extraction = { incidents: IncidentDraft[]; discardReason: DiscardReason | null };
@@ -186,7 +191,7 @@ export interface IncidentExtractor {
   readonly name: string;
   readonly maxCostUsd: CostBound<PublicationText>;
   readonly alreadyPaid?: AlreadyPaid<PublicationText>;
-  extract(publications: PublicationText[]): Promise<StageResult<Extraction>>;
+  extract(publications: PublicationText[], record?: RecordSpend): Promise<StageResult<Extraction>>;
 }
 
 /** What a spend counts against: the monthly ceiling, or the historical backfill's one-off budget. */

@@ -51,7 +51,11 @@ export function drizzleBatchJournal(db: Db, budget: BudgetName): BatchJournal {
     },
 
     async cancel(intent) {
-      await db.delete(llmBatches).where(isIntent(intent));
+      const cancelled = await db
+        .delete(llmBatches)
+        .where(sql`${isIntent(intent)} AND ${llmBatches.batchId} IS NULL`)
+        .returning({ id: llmBatches.id });
+      if (cancelled.length === 0) throw new Error("The Message Batch to cancel is not unconfirmed any more: something else settled it meanwhile.");
     },
 
     async unconfirmed() {

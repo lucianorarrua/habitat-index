@@ -7,6 +7,7 @@ import {
   isCallFailure,
   type PublicationClassifier,
   type PublicationFilter,
+  type RecordSpend,
   type StageResult,
 } from "../../domain/ports.ts";
 import { parseClassification, parseDuplicateVerdict, parseExtraction, parseFilterAnswer } from "./answers.ts";
@@ -42,8 +43,8 @@ export const TASKS = {
 /** One question for a model: its user turn, and a key that names it in errors (a Publication's URL). */
 export type ModelRequest = { key: string; prompt: string };
 
-/** Asks a model the task about every request, answering one JSON object per request, in order. */
-export type StructuredCall = (requests: ModelRequest[], task: StructuredTask) => Promise<StageResult<Record<string, unknown>>>;
+/** Asks a model the task about every request, answering one JSON object per request, in order. See `StageResult` for `record`. */
+export type StructuredCall = (requests: ModelRequest[], task: StructuredTask, record?: RecordSpend) => Promise<StageResult<Record<string, unknown>>>;
 
 /** Which of the requests an earlier run already sent and paid for, so asking again only reads their answers. */
 export type AlreadySent = (requests: ModelRequest[], task: StructuredTask) => Promise<boolean[]>;
@@ -77,32 +78,32 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
       name,
       maxCostUsd: maxCostOf(TASKS.filter),
       ...paidFor(TASKS.filter, asRequests),
-      async filter(publications) {
-        return mapAnswers(await call(asRequests(publications), TASKS.filter), parseFilterAnswer);
+      async filter(publications, record) {
+        return mapAnswers(await call(asRequests(publications), TASKS.filter, record), parseFilterAnswer);
       },
     }),
     classifier: (): PublicationClassifier => ({
       name,
       maxCostUsd: maxCostOf(TASKS.classify),
       ...paidFor(TASKS.classify, asRequests),
-      async classify(publications) {
-        return mapAnswers(await call(asRequests(publications), TASKS.classify), parseClassification);
+      async classify(publications, record) {
+        return mapAnswers(await call(asRequests(publications), TASKS.classify, record), parseClassification);
       },
     }),
     extractor: (): IncidentExtractor => ({
       name,
       maxCostUsd: maxCostOf(TASKS.extract),
       ...paidFor(TASKS.extract, asRequests),
-      async extract(publications) {
-        return mapAnswers(await call(asRequests(publications), TASKS.extract), parseExtraction);
+      async extract(publications, record) {
+        return mapAnswers(await call(asRequests(publications), TASKS.extract, record), parseExtraction);
       },
     }),
     judge: (): DuplicateJudge => ({
       name: `${adapter}@${JUDGE_PROMPT_VERSION}`,
       maxCostUsd: (question) => boundOf(TASKS.deduplicate, judgeRequest(question).prompt),
       ...paidFor(TASKS.deduplicate, (questions: DuplicateQuestion[]) => questions.map(judgeRequest)),
-      async judge(questions) {
-        return mapAnswers(await call(questions.map(judgeRequest), TASKS.deduplicate), parseDuplicateVerdict);
+      async judge(questions, record) {
+        return mapAnswers(await call(questions.map(judgeRequest), TASKS.deduplicate, record), parseDuplicateVerdict);
       },
     }),
   };

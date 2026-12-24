@@ -63,7 +63,7 @@ export interface BatchJournal {
   open(requests: string[], purpose: BatchPurpose): Promise<string>;
   /** The API created the intent's batch, under this id. Throws when the intent is gone, or is another batch's. */
   confirm(intent: string, batchId: string): Promise<void>;
-  /** The intent's batch was never created. */
+  /** The intent's batch was never created. Throws when the intent is gone or was confirmed. */
   cancel(intent: string): Promise<void>;
   /** The oldest intent neither confirmed nor cancelled. */
   unconfirmed(): Promise<BatchIntent | undefined>;

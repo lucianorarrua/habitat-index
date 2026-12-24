@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { backfillLock } from "../src/backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "../src/cli-errors.ts";
 import { createPipeline } from "../src/composition.ts";
-import { anthropicModels, anthropicSentBatches, checkedBeforePaying, drizzleBatchJournal, keywordFilter, type LlmResponse, UnconfirmedBatch } from "../src/incidents/index.ts";
+import { anthropicModels, anthropicSentBatches, checkedBeforePaying, drizzleBatchJournal, keywordFilter, type LlmResponse, type LlmTransport, UnconfirmedBatch } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { testDatabaseUrl } from "./env.ts";
 import { fakeBatchApi } from "./fake-batch-api.ts";
@@ -16,14 +16,16 @@ import { usePipeline } from "./harness.ts";
 const history = { since: "2024-12-01T03:00:00.000Z", until: "2026-12-01T03:00:00.000Z" };
 const api = fakeBatchApi();
 
-/** The backfill as one process runs it: its own connection, with the batches and the journal the others see. */
-function startProcess({ budgetUsd = 10, classifier = "claude-haiku-5-5", direct = false, transport = api.transport } = {}) {
+/** The backfill, or a `daily` command, as one process runs it: its own connection, with the batches and the journal the others see. */
+function startProcess({ budgetUsd = 10, classifier = "claude-haiku-5-5", direct = false, concurrency = 1, daily = false, transport = api.transport } = {}) {
   const url = testDatabaseUrl();
   const { db } = connect(url);
   const lock = backfillLock(db);
-  const checked = checkedBeforePaying(lock.check, { transport, journal: drizzleBatchJournal(db, "backfill") });
+  const journal = drizzleBatchJournal(db, daily ? "monthly" : "backfill");
+  // As main.ts does, only the backfill checks its lock.
+  const checked = daily ? { transport, journal } : checkedBeforePaying(lock.check, { transport, journal });
   const options = { ...checked, apiKey: () => "test-key", pollIntervalMs: 0 };
-  const batched = (model: string) => anthropicModels({ ...options, model, batch: !direct, concurrency: 1 });
+  const batched = (model: string) => anthropicModels({ ...options, model, batch: !direct, concurrency });
   const pipeline = createPipeline(db, {
     exportDirectory: tmpdir,
     http: fakeHttp().client,
@@ -253,6 +255,105 @@ describe("a backfill whose lock is lost, its connection dropped", () => {
   });
 });
 
+describe("direct calls, each paid for as soon as it answers", () => {
+  /** 0.002 USD a call with Haiku, and 0.04 with Sonnet: more than what its bound leaves out of a small budget. */
+  const usage = { input_tokens: 10_000, output_tokens: 2000 };
+  const answer = JSON.stringify({ reportsIncident: true, discardReason: null, incidents: [draft({ crimeType: "robo" })], verdict: "different" });
+
+  /** A Messages API that answers every call, except as `instead` says of the nth, and counts those it charged. */
+  const messagesApi = (instead: (call: number) => LlmResponse | "hang" | undefined = () => undefined) => {
+    const calls = { made: 0, charged: 0 };
+    const transport: LlmTransport = async () => {
+      const other = instead(++calls.made);
+      if (other === "hang") return new Promise<never>(() => {});
+      if (!other || other.status === 200) calls.charged++;
+      return other ?? message(answer);
+    };
+    return { calls, transport };
+  };
+  const message = (text: string, stop_reason = "end_turn"): LlmResponse => ({
+    status: 200,
+    body: JSON.stringify({ content: [{ type: "text", text }], stop_reason, usage }),
+  });
+
+  /** Runs until the calls from the nth on get no answer, and every answered one is recorded; then the process dies. */
+  async function cutAt(nth: number, work: (run: ReturnType<typeof startProcess>) => Promise<unknown>, daily = false) {
+    const { calls, transport } = messagesApi((call) => (call >= nth ? "hang" : undefined));
+    const run = startProcess({ direct: true, concurrency: 4, daily, transport });
+    void work(run).catch(() => {});
+    try {
+      await expect.poll(() => calls.made).toBe(nth + 3);
+      await expect.poll(async () => (await pipeline.spendByStage()).reduce((total, { calls }) => total + calls, 0)).toBe(nth - 1);
+    } finally {
+      await run.kill();
+    }
+    expect(calls.charged).toBe(nth - 1);
+  }
+
+  it("are recorded when a run dies in the middle of the classification, so the next one's budget counts them", async () => {
+    await publish(12);
+    await cutAt(8, (run) => run.backfill());
+
+    // Seven calls at 0.002 USD leave nothing of what may go to assessing, though one call would fit in it.
+    const { calls, transport } = messagesApi();
+    expect(await backfill({ direct: true, transport, budgetUsd: 0.015 })).toMatchObject({ assessed: 0, deferred: 12 });
+    expect(calls.made).toBe(0);
+    expect(await backfill({ direct: true, transport, budgetUsd: 0.05, classifier: "claude-haiku-5-5" })).toMatchObject({ deferred: 12 });
+    expect(calls.made).toBeGreaterThan(0);
+  });
+
+  it("are recorded when a run dies in the middle of the extraction, and once each when the next one ends", async () => {
+    await publish(8);
+    await cutAt(12, (run) => run.backfill());
+    expect(await pipeline.spendByStage()).toMatchObject([
+      { stage: "classify", calls: 8 },
+      { stage: "extract", calls: 3 },
+    ]);
+
+    const { calls, transport } = messagesApi();
+    expect(await backfill({ direct: true, concurrency: 4, transport })).toMatchObject({ assessed: 8 });
+
+    expect(await callsRecorded()).toBe(11 + calls.charged);
+  });
+
+  it("are recorded on the month's budget when a daily command dies", async () => {
+    await publish(12);
+    const urls = (await pipeline.publications()).map(({ url }) => url);
+    await cutAt(8, (run) => run.assessPublications(urls), true);
+
+    expect(await pipeline.spendByStage()).toMatchObject([{ budget: "monthly", stage: "classify", calls: 7 }]);
+  });
+
+  it("are recorded once each when one fails and others give no usable answer", async () => {
+    await publish(8);
+    const { calls, transport } = messagesApi((call) => {
+      if (call === 3) return { status: 401, body: "" };
+      if (call === 4) return message(answer, "max_tokens");
+      if (call === 5) return message("", "refusal");
+      return call === 6 ? message("not JSON") : undefined;
+    });
+
+    await expect(backfill({ direct: true, concurrency: 4, transport })).rejects.toThrow(/answered 401/);
+
+    expect(calls).toEqual({ made: 8, charged: 7 });
+    expect(await callsRecorded()).toBe(7);
+  });
+
+  it("stop when what one cost cannot be recorded", async () => {
+    await publish(12);
+    const { calls, transport } = messagesApi();
+    const { db, close } = connect(testDatabaseUrl());
+    await db.execute(sql`ALTER TABLE llm_spend ADD CONSTRAINT refuses_all CHECK (false)`);
+    try {
+      await expect(backfill({ direct: true, concurrency: 4, transport })).rejects.toThrow(/0\.002 USD[\s\S]*could not be recorded/);
+    } finally {
+      await db.execute(sql`ALTER TABLE llm_spend DROP CONSTRAINT refuses_all`);
+      await close();
+    }
+    expect(calls.made).toBe(4);
+  });
+});
+
 describe("a batch the API may have created without telling us", () => {
   const failing = () => backfill().catch((error: unknown) => error);
   const resolve = async (id: string | null) => {
@@ -427,6 +528,9 @@ it("a batch whose record is gone is an error that names it: its cost could not b
     const other = await journal.open(["a"], { stage: "classify", model: "m" });
     await journal.confirm(other, "b2");
     await expect(journal.confirm(other, "b3")).rejects.toThrow(/b3/);
+    // Nor is it cancelled as never created, by whoever saw it unconfirmed, or cancelled twice.
+    await expect(journal.cancel(other)).rejects.toThrow(/unconfirmed/);
+    await expect(journal.cancel(intent)).rejects.toThrow(/unconfirmed/);
     expect(await journal.unbilled()).toEqual([{ batchId: "b2", model: "m" }]);
   } finally {
     await close();

@@ -12,7 +12,7 @@ import {
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository } from "../domain/ports.ts";
-import type { Budget } from "./budget.ts";
+import { type Budget, recordingSpend } from "./budget.ts";
 
 /** How many Incidents one run of each stage takes. */
 const STAGE_BATCH = 200;
@@ -101,9 +101,7 @@ export const deduplicateIncidents =
       const [paid] = (await judge.alreadyPaid?.(asked)) ?? [];
       const questions = paid ? asked : await budget.affordable(asked, judge.maxCostUsd);
       if (questions.length === 0) return "unsure" as const;
-      const { answers, usage } = await judge.judge(questions);
-      await budget.record("deduplicate", usage);
-      const answer = answers[0];
+      const [answer] = await recordingSpend(budget, "deduplicate", (record) => judge.judge(questions, record));
       return !answer || isCallFailure(answer) ? ("unsure" as const) : answer.verdict;
     }
 

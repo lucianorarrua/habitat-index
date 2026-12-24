@@ -10,9 +10,12 @@ import {
   type LlmRequest,
   type LlmResponse,
   LlmStageError,
+  type LlmTransport,
+  type LlmUsage,
   memoryBatchJournal,
   openAiDecisions,
   type PublicationText,
+  type RecordSpend,
   typeSafeJev,
 } from "../../src/incidents/index.ts";
 import { fakeBatchApi } from "../fake-batch-api.ts";
@@ -38,6 +41,25 @@ const robbery: PublicationText = {
   text: "Robo en Candioti\n\nAnoche asaltaron un kiosco en Bv. Gálvez al 1200.",
   publishedOn: "2026-12-01",
 };
+
+const incident = (id: string, title: string): DedupIncident => ({
+  id,
+  crimeType: "robo",
+  occurredOn: "2026-12-01",
+  occurredOnApproximate: false,
+  locationText: "Moreno al 3600",
+  neighborhood: "Sur",
+  localityHint: "Santa Fe",
+  title,
+  location: { longitude: -60.7, latitude: -31.633 },
+  geocodedPrecision: "address",
+  urbanArea: "gran-santa-fe",
+  geocoder: "georef",
+  status: "confirmed",
+  reviewReason: null,
+  dismissalReason: null,
+  possibleDuplicateOf: null,
+});
 
 const extraction = {
   discardReason: null,
@@ -308,25 +330,6 @@ describe("the most a call can cost", () => {
 });
 
 describe("duplicate judge contract", () => {
-  const incident = (id: string, title: string): DedupIncident => ({
-    id,
-    crimeType: "robo",
-    occurredOn: "2026-12-01",
-    occurredOnApproximate: false,
-    locationText: "Moreno al 3600",
-    neighborhood: "Sur",
-    localityHint: "Santa Fe",
-    title,
-    location: { longitude: -60.7, latitude: -31.633 },
-    geocodedPrecision: "address",
-    urbanArea: "gran-santa-fe",
-    geocoder: "georef",
-    status: "confirmed",
-    reviewReason: null,
-    dismissalReason: null,
-    possibleDuplicateOf: null,
-  });
-
   it("asks Claude about both Incidents and how far apart they are, and reads its verdict", async () => {
     const api = fakeTransport(claudeMessage({ verdict: "same" }), claudeMessage({ verdict: "maybe" }));
     const judge = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).judge();
@@ -445,6 +448,31 @@ describe("TypeSafe Jev adapter contract", () => {
     expect(filtered.answers).toEqual([{ passes: true }]);
     expect(classified.answers).toEqual([{ reportsIncident: true }]);
     expect(filtered.usage).toEqual([{ model: "jev-latest", inputTokens: 1000, outputTokens: 12, costUsd: 0.000042 }]);
+  });
+});
+
+describe("recording what each direct call costs", () => {
+  const google = { candidates: [{ content: { parts: [{ text: "{}" }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1000 } };
+  const decided = { model: "m", answers: [], usage: { input_tokens: 1000, output_tokens: 10 } };
+  const provider = { apiKey: key, concurrency: 1 };
+  const pair = { a: incident("a", "Robo"), b: incident("b", "Robo"), distanceMeters: 300 };
+
+  it.each([
+    ["Claude's filter", claudeMessage({}), (transport: LlmTransport, record: RecordSpend) => anthropicModels({ ...provider, transport, model: "claude-haiku-5-5" }).filter().filter([robbery, robbery], record)],
+    ["Claude's extractor", claudeMessage(extraction), (transport: LlmTransport, record: RecordSpend) => anthropicModels({ ...provider, transport, model: "claude-sonnet-5-5" }).extractor().extract([robbery, robbery], record)],
+    ["Claude's judge", claudeMessage({}), (transport: LlmTransport, record: RecordSpend) => anthropicModels({ ...provider, transport, model: "claude-haiku-5-5" }).judge().judge([pair, pair], record)],
+    ["Gemini's classifier", google, (transport: LlmTransport, record: RecordSpend) => googleModels({ ...provider, transport, model: "gemini-2.5-flash-lite" }).classifier().classify([robbery, robbery], record)],
+    ["OpenAI Decisions' filter", decided, (transport: LlmTransport, record: RecordSpend) => openAiDecisions({ transport, apiKey: key }).filter().filter([robbery, robbery], record)],
+    ["Jev's classifier", { ...decided, answers: {} }, (transport: LlmTransport, record: RecordSpend) => typeSafeJev({ transport, apiKey: key }).classifier().classify([robbery, robbery], record)],
+  ])("%s hands each one over once, and leaves none to record at the end", async (_, response, ask) => {
+    const recorded: LlmUsage[] = [];
+
+    const { answers, usage } = await ask(fakeTransport(response, response).transport, async (used) => void recorded.push(used));
+
+    expect(answers).toHaveLength(2);
+    expect(recorded).toHaveLength(2);
+    expect(recorded.every(({ costUsd }) => costUsd > 0)).toBe(true);
+    expect(usage).toEqual([]);
   });
 });
 

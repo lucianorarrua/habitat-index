@@ -6,15 +6,15 @@ import {
   type AssessmentRepository,
   type IncidentExtractor,
   isCallFailure,
-  LlmStageError,
   type PublicationClassifier,
   type PublicationFilter,
   type SentBatches,
   type CostBound,
+  type RecordSpend,
   type SpendStage,
   type StageResult,
 } from "../domain/ports.ts";
-import type { Budget } from "./budget.ts";
+import { type Budget, recordingSpend } from "./budget.ts";
 
 /** How many Publications one sweep of `assessPending` takes. */
 const PENDING_SWEEP = 50;
@@ -42,9 +42,10 @@ export type AssessmentSummary = { assessed: AssessedPublication[]; deferred: str
  * the extractor, whose Incidents go through taxonomy v1's rules before they are stored with their
  * provenance. Each stage works on the whole list at once, so an adapter can batch it.
  *
- * Every call a stage pays for is recorded, even when the stage then fails. Each stage calls the model only
- * for the Publications the budget still affords, in as many rounds as that takes, and the rest are deferred
- * (left unassessed). Those an interrupted run already paid for need no budget: they go first, on their own.
+ * Every call a stage pays for is recorded as soon as it answers (see `recordingSpend`), even when the stage then
+ * fails. Each stage calls the model only for the Publications the budget still affords, in as many rounds as
+ * that takes, and the rest are deferred (left unassessed). Those an interrupted run already paid for need no
+ * budget: they go first, on their own.
  * A Publication the model cannot answer for is marked failed, so no sweep pays for it again.
  * Idempotent: an assessed Publication is skipped.
  */
@@ -75,7 +76,7 @@ export const assessPublications =
       name: SpendStage,
       waiting: PublicationText[],
       { maxCostUsd, alreadyPaid }: { maxCostUsd: CostBound<PublicationText>; alreadyPaid?: AlreadyPaid<PublicationText> },
-      call: (publications: PublicationText[]) => Promise<StageResult<A>>,
+      call: (publications: PublicationText[], record: RecordSpend) => Promise<StageResult<A>>,
       settle: (publication: PublicationText, answer: A) => Promise<boolean>,
     ): Promise<PublicationText[]> {
       const next: PublicationText[] = [];
@@ -91,16 +92,10 @@ export const assessPublications =
           }
           left = left.slice(round.length);
         }
-        let result: StageResult<A>;
-        try {
-          result = await call(round);
-        } catch (error) {
-          if (error instanceof LlmStageError) await budget.record(name, error.usage);
-          throw error;
-        }
-        await budget.record(name, result.usage);
-        for (const [i, publication] of round.entries()) {
-          const answer = result.answers[i];
+        const asked = round;
+        const answers = await recordingSpend(budget, name, (record) => call(asked, record));
+        for (const [i, publication] of asked.entries()) {
+          const answer = answers[i];
           if (answer === undefined) throw new Error(`The ${name} stage gave no answer for ${publication.url}.`);
           if (isCallFailure(answer)) {
             const failure = answer.reason;
@@ -119,17 +114,17 @@ export const assessPublications =
       return false;
     };
 
-    const passing = await stage("filter", publications, filter, (list) => filter.filter(list), async ({ url }, { passes }) => {
+    const passing = await stage("filter", publications, filter, (list, record) => filter.filter(list, record), async ({ url }, { passes }) => {
       if (passes) return true;
       await conclude(url, { outcome: "filtered_out", provenance }, { url, outcome: "filtered_out" });
       return false;
     });
 
-    const reporting = await stage("classify", passing, classifier, (list) => classifier.classify(list), async ({ url }, answer) =>
+    const reporting = await stage("classify", passing, classifier, (list, record) => classifier.classify(list, record), async ({ url }, answer) =>
       answer.reportsIncident ? true : discard(url, answer.discardReason),
     );
 
-    await stage("extract", reporting, extractor, (list) => extractor.extract(list), async ({ url, publishedOn }, answer) => {
+    await stage("extract", reporting, extractor, (list, record) => extractor.extract(list, record), async ({ url, publishedOn }, answer) => {
       const incidents = applyTaxonomyRules(answer.incidents, publishedOn);
       // Everything reported was excluded by the taxonomy, or the extractor found nothing to date and place.
       if (incidents.length === 0) return discard(url, answer.discardReason ?? "excluded_by_taxonomy");
