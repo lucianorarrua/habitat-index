@@ -185,14 +185,19 @@ describe("a backfill cut while its batches are under way", () => {
 });
 
 describe("a backfill whose lock is lost, its connection dropped", () => {
-  /** Drops the connection that holds the backfill's lock, as a restart of Postgres does, once the API is asked for `path`. */
+  /**
+   * Drops the connection that holds the backfill's lock, as a restart of Postgres does, once the API is asked for
+   * `path`. Only in this database: `pg_locks` lists the whole server's, where other suites may hold theirs.
+   */
   const loseLockAt = (path: string, answer?: LlmResponse) => {
     let lost = false;
     api.intercept(async ({ url }) => {
       if (lost || !url.endsWith(path)) return undefined as never;
       lost = true;
       const { db, close } = connect(testDatabaseUrl());
-      const dropped = await db.execute(sql`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted`);
+      const dropped = await db.execute(sql`
+        SELECT pg_terminate_backend(pid) FROM pg_locks
+        WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
       await close();
       expect(dropped).toHaveLength(1);
       return answer as never;
