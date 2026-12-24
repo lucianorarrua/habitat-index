@@ -131,7 +131,7 @@ export type Recomparison = {
  * An unknown date says only that the crime happened well before the note that recalls it, maybe years. So one that
  * matched none so far is also compared with those of the same type that happened at least `UNDATED_PAST_DAYS` before that note, and with others of unknown
  * date, by place alone (see `mayRecall`). A dated one looks, the other way round, for those that recall it, and takes
- * in every one. The search goes on after each join, so that the order they arrive in matters no more than its cap makes it:
+ * in every one. The search goes on after each join, so that the order they arrive in seldom matters (docs/calibracion-deduplicacion.md lists when it does):
  * `RECALL_CANDIDATES` questions for each report, first about those at the same door, then those that name a place in common,
  * then the nearest. Here too only a "same" has any effect.
  *
@@ -260,8 +260,9 @@ export const deduplicateIncidents =
         }
       }
       let settled = target ? await join(target, incoming) : incoming;
-      // A dated one that the report changed neither in type nor in place was already compared with those that may recall it.
-      const isNews = !target || hasUnknownDate(target) || settled.crimeType !== target.crimeType || settled.location !== target.location;
+      // A dated one that the report changed in neither type, place nor date was already compared with those that may recall it.
+      const isNews =
+        !target || hasUnknownDate(target) || settled.crimeType !== target.crimeType || settled.location !== target.location || settled.occurredOn !== target.occurredOn;
       if (measured && isNews && incoming.dismissalReason !== "outside_urban_area") settled = await joinRecalls(settled, asked);
       if (settled.id !== incoming.id) continue;
       if (doubtful && incoming.status !== "dismissed" && !recomparison) {

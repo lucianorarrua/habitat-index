@@ -9,11 +9,11 @@ Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`)
 - a menos de **X = 1000 m**; o
 - cuando la distancia no dice nada (alguno está ubicado solo en la calle, las dos notas nombran el barrio en el que se ubicó a uno, o alguno no tiene ubicación), si las notas no nombran localidades distintas y nombran una calle, un barrio o un lugar en común.
 
-Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es de 30 días después o más, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada no cambia qué se une ni con qué fecha queda, salvo por el tope y por el primer límite de abajo.
+Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es de 30 días después o más, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada casi nunca cambia qué se une ni con qué fecha queda. Las excepciones son el tope y los casos que figuran en los límites de abajo.
 
 Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM y solo "el mismo" une, y queda la fecha conocida. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
 
-Los 30 días evitan unir dos crímenes distintos del mismo lugar cuando una nota cuenta uno reciente y recuerda otro viejo ("esta semana le robaron tres veces; años atrás ya le habían robado"). Si se unen dos **Hechos** sin fecha, queda como provisoria la de la nota más vieja, para que un crimen cercano a ella tampoco entre a través de la otra.
+Los 30 días evitan unir dos crímenes distintos del mismo lugar cuando una nota cuenta uno reciente y recuerda otro viejo ("esta semana le robaron tres veces; años atrás ya le habían robado"). Si se unen dos **Hechos** sin fecha, queda como provisoria la de la nota más vieja, para que un crimen cercano a ella tampoco entre después a través de la otra. No lo evita si el crimen se une a la otra nota antes de que llegue la más vieja (ver los límites).
 
 ### Prueba con casos reales
 
@@ -36,7 +36,11 @@ Una segunda corrida no encontró nada más. Es una muestra chica, de una base co
 ### Límites conocidos
 
 - Un **Hecho** sin fecha ni ubicación cuya nota no nombra ningún lugar en común con la otra no se compara fuera de los **N = 3 días**. Puede unirse a través de otra nota de esos días que sí tenga lugar, pero solo si llega antes que ella.
-- Un **Hecho** con fecha de entre 4 y 30 días antes de la nota no se compara, aunque sea el mismo. Tampoco uno de los **N = 3 días** cercanos que no sea candidato por las reglas comunes: los puntos de venta de drogas de Pompeya quedan separados del mismo **Hecho** cargado con la fecha del derribo.
+- Un **Hecho** con fecha de entre 4 y 29 días antes de la nota no se compara, aunque sea el mismo. Tampoco uno de los **N = 3 días** cercanos que no sea candidato por las reglas comunes: los puntos de venta de drogas de Pompeya quedan separados del mismo **Hecho** cargado con la fecha del derribo.
+- El orden de llegada cambia el resultado en estos casos:
+  - **Una cadena con la regla de los 30 días.** Un crimen del 2026-11-17 y dos notas sin fecha, del 2026-12-01 y del 2027-02-01. Si las notas se unen primero, el crimen queda aparte, porque está a 14 días de la más vieja. Si la nota de febrero llega cuando está el crimen y todavía no la de diciembre, se une al crimen, y la de diciembre queda pendiente. Para que pase, el juez tiene que equivocarse o contradecirse, o el extractor haber dejado sin fecha un crimen del último mes.
+  - **Un barrio que se pierde al unir.** Si un **Hecho** ubicado solo en el barrio se une con uno que tiene la dirección exacta, queda el lugar del segundo y se descarta el texto del primero, con el barrio. Una nota posterior sin ubicación que nombra ese barrio ya no lo encuentra; si llega antes de esa unión, sí.
+  - **Un Hecho descartado porque no fue un delito** (`ruled_out`). Si el descarte llega primero, la nota sin fecha queda pendiente, porque no se compara con descartados. Si llega después, la nota queda descartada con él.
 - Dentro de los **N = 3 días** sí se compara con las reglas comunes, así que ahí el juez todavía puede confundir un crimen viejo con uno de esos días.
 - Solo se busca entre los del mismo **Tipo de delito**, no entre tipos que pueden ser el mismo caso.
 - Si hay más de 3 candidatos y el correcto no está entre los primeros, queda pendiente para una revisión humana.

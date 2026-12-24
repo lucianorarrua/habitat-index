@@ -401,6 +401,40 @@ describe("an Incident whose date is unknown and one that happened long before", 
     });
   });
 
+  it.each([
+    ["29 days before the note, it is not compared", "2026-11-02", "first", 0],
+    ["29 days before the note, it is not compared", "2026-11-02", "last", 0],
+    ["30 days before the note, it is compared", "2026-11-01", "first", 1],
+    ["30 days before the note, it is compared", "2026-11-01", "last", 1],
+  ] as const)("when the crime happened %s (%s), when the note comes %s", async (_, day, order, questions) => {
+    llm.judgeSays("different");
+    const crime = () => publish("crimen", "Mataron a un hombre.", day);
+    const arrivals = order === "first" ? [recalled, crime] : [crime, recalled];
+    for (const arrive of arrivals) await settle([await arrive()]);
+
+    expect(llm.seen.judge).toHaveLength(questions);
+  });
+
+  it.each([
+    ["approximate", "exact", "note"],
+    ["approximate", "note", "exact"],
+    ["exact", "approximate", "note"],
+    ["exact", "note", "approximate"],
+    ["note", "approximate", "exact"],
+    ["note", "exact", "approximate"],
+  ] as const)("become one when an exact date puts the crime far enough before the note: %s, %s, %s", async (...order) => {
+    llm.script("días atrás", { incidents: [{ ...DATED, dateApproximate: true }] });
+    llm.judgeSays("same");
+    const arrive = {
+      approximate: () => publish("aproximada", "Un crimen de días atrás.", "2026-11-04"),
+      exact: () => publish("exacta", "Mataron a un hombre.", "2026-11-01"),
+      note: recalled,
+    };
+    for (const name of order) await settle([await arrive[name]()]);
+
+    expect(await summary()).toEqual([["Un homicidio", "confirmed", null, "2026-11-01", null, 3]]);
+  });
+
   it.each(["dated first", "dated between", "dated last"])("two notes that recall it months apart end in it, %s", async (order) => {
     llm.judgeSays("same");
     const other = () => publish("otro-recuerdo", "Otro aniversario del crimen.", "2026-08-01");
