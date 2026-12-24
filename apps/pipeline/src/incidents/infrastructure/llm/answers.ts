@@ -37,6 +37,7 @@ export function parseExtraction(answer: Json): Extraction {
         occurredOn: asString(incident.occurredOn),
         daysBeforePublication: asInteger(incident.daysBeforePublication),
         dateApproximate: incident.dateApproximate === true,
+        undatedPast: incident.undatedPast === true,
         locationText: asString(incident.locationText),
         localityHint: asString(incident.localityHint),
         neighborhood: asString(incident.neighborhood),

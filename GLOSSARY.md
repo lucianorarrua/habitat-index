@@ -78,8 +78,8 @@ _Avoid_: Delito (para la instancia), incidente, evento, caso
 _Code_: Incident
 
 **Hecho pendiente de revisión**:
-**Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado o ubicación no resuelta. Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
-_Code_: status `pending_review`, ReviewReason (`other_type`, `unconfirmed_cause`, `possible_duplicate`, `unresolved_location`)
+**Hecho** que no entra al índice ni al mapa hasta que se resuelva una duda: tipo `otro`, causa sin confirmar (por ejemplo, una muerte que podría ser un accidente), posible duplicado, ubicación no resuelta o fecha desconocida (la nota lo cuenta como algo pasado sin decir cuándo). Una **Publicación** posterior o una revisión humana lo confirma o lo descarta.
+_Code_: status `pending_review`, ReviewReason (`other_type`, `unconfirmed_cause`, `possible_duplicate`, `unresolved_location`, `unknown_date`)
 
 **Hecho descartado**:
 **Hecho** que queda guardado pero nunca entra al índice ni al mapa: cae fuera de todo **Núcleo urbano** cargado, o una **Publicación** de seguimiento o una revisión humana lo desmintió (la muerte fue un accidente). Su **Publicación** queda guardada igual.

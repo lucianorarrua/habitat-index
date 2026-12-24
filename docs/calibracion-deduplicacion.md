@@ -2,6 +2,10 @@
 
 Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando están a menos de **X = 1000 m** y sus fechas difieren en **N = 3 días** o menos. Entre los candidatos, los que están a menos de **150 m**, el mismo día exacto y ambos ubicados en una dirección o una intersección se fusionan sin consultar al modelo; el resto lo decide un LLM y, si duda, quedan separados y pendientes como posible duplicado. Los valores viven en `apps/pipeline/src/incidents/domain/placement.ts`.
 
+## Hechos sin fecha conocida
+
+Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) se compara usando el día de la **Publicación**, así que solo encuentra **Hechos** de los **N = 3 días** cercanos a la nota. Decide siempre el LLM y solo "el mismo" fusiona: una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+
 ## Hechos pendientes sin ubicación
 
 Un **Hecho** pendiente de revisión que no tiene ubicación no puede ser candidato por distancia. Si una **Publicación** posterior no coincide con ningún **Hecho** ubicado, se la compara además con hasta **3** pendientes sin ubicación del mismo **Tipo de delito**, con fechas que difieren en **N = 3 días** o menos (los más cercanos en fecha primero). Si los dos nombran una localidad, tiene que ser la misma; si alguno no la nombra, puede estar en cualquiera. Quedan afuera los que comparten una **Publicación** con el entrante y los que tienen abierta una duda de posible duplicado.

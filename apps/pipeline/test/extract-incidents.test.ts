@@ -99,6 +99,27 @@ describe("extract the Incidents a Publication supports", () => {
     ]);
   });
 
+  it("a past crime told with no date waits for review, rather than taking the Publication's day; the rest keep theirs", async () => {
+    llm.script("petitorio", {
+      incidents: [
+        { crimeType: "homicidio", title: "Tiempo atrás", daysBeforePublication: null, undatedPast: true },
+        { crimeType: "homicidio", title: "Ayer no, tiempo atrás", daysBeforePublication: 0, undatedPast: true },
+        { crimeType: "homicidio", title: "De 2020", occurredOn: "2020-02-11", daysBeforePublication: null, undatedPast: true },
+        { crimeType: "robo", title: "Reciente", daysBeforePublication: null },
+      ],
+    });
+
+    await pipeline.assessPublications([await publish("petitorio", "Los vecinos firman un petitorio.")]);
+
+    const incidents = await pipeline.extractedIncidents();
+    expect(Object.fromEntries(incidents.map((i) => [i.title, [i.status, i.reviewReason, i.occurredOn, i.occurredOnApproximate]]))).toEqual({
+      "Tiempo atrás": ["pending_review", "unknown_date", "2026-12-01", true],
+      "Ayer no, tiempo atrás": ["pending_review", "unknown_date", "2026-12-01", true],
+      "De 2020": ["confirmed", null, "2020-02-11", false],
+      Reciente: ["confirmed", null, "2026-12-01", true],
+    });
+  });
+
   it("applies taxonomy v1's rules: bullet wounds, búnkers, domestic exclusion by type and unconfirmed deaths", async () => {
     llm.script("le dispararon", { incidents: [{ crimeType: "robo_con_arma", gunshotWound: true, locationText: "robo" }] });
     llm.script("derribaron", { incidents: [{ crimeType: "otro", drugSalePoint: true, locationText: "búnker" }] });

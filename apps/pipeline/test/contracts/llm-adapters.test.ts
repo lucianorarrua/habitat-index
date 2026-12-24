@@ -70,6 +70,7 @@ const extraction = {
       occurredOn: null,
       daysBeforePublication: 1,
       dateApproximate: false,
+      undatedPast: false,
       locationText: "Bv. Gálvez al 1200",
       localityHint: "Santa Fe",
       neighborhood: "Candioti",
@@ -114,7 +115,7 @@ describe("Anthropic adapter contract", () => {
     expect(answers).toEqual([{ discardReason: null, incidents: [expect.objectContaining({ crimeType: "robo_con_arma", daysBeforePublication: 1 })] }]);
     // 2000 input tokens (cache reads counted as input) at $2/M and 300 output at $10/M.
     expect(usage).toEqual([{ model: "claude-sonnet-5-5", inputTokens: 2000, outputTokens: 300, costUsd: 0.007 }]);
-    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5@extract-v2");
+    expect(extractor.name).toBe("anthropic/claude-sonnet-5-5@extract-v3");
   });
 
   it("reports a refusal as that Publication's failure instead of reading it as an answer, and still bills it", async () => {
@@ -338,7 +339,7 @@ describe("duplicate judge contract", () => {
 
     const { answers, usage } = await judge.judge([question, question]);
 
-    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v2");
+    expect(judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v3");
     expect(answers).toEqual([{ verdict: "same" }, { verdict: "unsure" }]);
     expect(usage).toHaveLength(2);
     const prompt = JSON.stringify((api.requests[0]!.body as { messages: unknown }).messages);
@@ -359,8 +360,8 @@ describe("duplicate judge contract", () => {
   });
 
   it("is chosen with LLM_DEDUPLICATOR, Claude Haiku by default", () => {
-    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v2");
-    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v2");
+    expect(llmStagesFromEnv({}).judge.name).toBe("anthropic/claude-haiku-5-5@dedup-v3");
+    expect(llmStagesFromEnv({ LLM_DEDUPLICATOR: "google:gemini-2.5-flash-lite" }).judge.name).toBe("google/gemini-2.5-flash-lite@dedup-v3");
     expect(() => llmStagesFromEnv({ LLM_DEDUPLICATOR: "jev" })).toThrow(/cannot act as the judge/);
   });
 });
@@ -486,9 +487,9 @@ describe("choosing the adapters at the composition root", () => {
     const stages = llmStagesFromEnv({ LLM_FILTER: "jev", LLM_CLASSIFIER: "google:gemini-2.5-flash-lite" });
 
     expect([stages.filter.name, stages.classifier.name, stages.extractor.name]).toEqual([
-      "typesafe/jev-latest@extract-v2",
-      "google/gemini-2.5-flash-lite@extract-v2",
-      "anthropic/claude-sonnet-5-5@extract-v2",
+      "typesafe/jev-latest@extract-v3",
+      "google/gemini-2.5-flash-lite@extract-v3",
+      "anthropic/claude-sonnet-5-5@extract-v3",
     ]);
   });
 
@@ -496,7 +497,7 @@ describe("choosing the adapters at the composition root", () => {
     const env = { LLM_EXTRACTOR: "anthropic:claude-sonnet-5-5:batch" };
 
     expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/LLM_EXTRACTOR="anthropic:claude-sonnet-5-5:batch" cannot run in the pipeline's jobs/);
-    expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v2");
+    expect(llmStagesFromEnv(env, "command").extractor.name).toBe("anthropic/claude-sonnet-5-5+batch@extract-v3");
   });
 
   it("keeps OpenAI Decisions out of the backfill, whose budget needs a known price, but lets it use batches", () => {
@@ -514,6 +515,6 @@ describe("choosing the adapters at the composition root", () => {
     const env = { LLM_FILTER: "openai-decisions" };
 
     expect(() => llmStagesFromEnv(env, "jobs")).toThrow(/price/);
-    expect(llmStagesFromEnv(env, "command").filter.name).toBe("openai-decisions/gpt-6-luna@extract-v2");
+    expect(llmStagesFromEnv(env, "command").filter.name).toBe("openai-decisions/gpt-6-luna@extract-v3");
   });
 });
