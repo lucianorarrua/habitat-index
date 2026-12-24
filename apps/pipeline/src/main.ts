@@ -7,7 +7,7 @@ import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
 import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner } from "./incidents/index.ts";
+import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
@@ -257,9 +257,17 @@ function resolutionOf(action: string, args: string[]): Resolution {
   throw new UsageError("Usage: resolve <id> confirm | dismiss | merge <into-id> | locate <longitude> <latitude> [precision]");
 }
 
+/** Whether this command compares Incidents. */
+const deduplicates =
+  ["worker", "scan", "assess", "place", "reprocess"].includes(name) ||
+  (name === "backfill" && !BACKFILL_ACTIONS.has(args[0] ?? "")) ||
+  (name === "resolve" && args[1] === "locate");
+
 const command = commands[name];
 try {
   if (!command) throw new UsageError(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
+  const warning = deduplicates ? unmeasuredJudgeWarning(llm.judge.name) : undefined;
+  if (warning) console.warn(warning);
   await command(...args);
 } catch (error) {
   // An error the operator caused prints its message alone; any other surfaces with its stack trace.

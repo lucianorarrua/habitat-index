@@ -8,11 +8,17 @@ Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`)
 
 ## El mismo hecho contado de otra manera
 
-Si un **Hecho** no coincide con ninguno por tipo y distancia, se lo compara con hasta **3** confirmados de fechas que difieren en **N = 3 días** o menos (primero los que nombran una calle o un barrio en común, y después los más cercanos) en dos casos que aparecieron con notas reales el 2026-12-24:
+Si un **Hecho** no coincide con ninguno por tipo y distancia, se lo compara con hasta **3** confirmados de fechas que difieren en **N = 3 días** o menos (primero los que nombran una calle o un barrio en común, y después los más cercanos) en tres casos que aparecieron con notas reales el 2026-12-24:
 
 - **Tipos que pueden ser el mismo caso**, a menos de **X**, aunque las notas nombren localidades distintas: un herido de bala que después muere, o un robo del que solo una nota menciona el arma. Los grupos están en `SAME_CRIME_TYPES`.
-- **Ubicado solo en la calle**: el punto puede caer en cualquier parte de la calle, a kilómetros, así que la distancia no dice nada. Se comparan si las notas nombran una calle o un barrio en común, y no localidades distintas.
+- **Ubicado solo en la calle**: el punto puede caer en cualquier parte de la calle, a kilómetros, así que la distancia no dice nada. Se comparan si las notas no nombran localidades distintas y, a más de **X**, solo si además nombran una calle o un barrio en común.
 - **Ubicado solo en el barrio**: igual que con la calle, si las notas nombran un lugar en común la distancia no descarta el par ni se le dice al modelo. "Barrio Favaloro, Colastiné" quedó a 11 km de "Favaloro, Colastiné Norte". Si no nombran nada en común, se comparan solo a menos de **X**.
+
+Para saber si dos notas nombran un lugar en común no cuentan las palabras genéricas ("vía pública", "galpón", "obra en construcción": `COMMON_PLACE_WORDS`). Si además nombran barrios distintos, una sola palabra en común tampoco alcanza.
+
+Los dos tienen que estar confirmados. Por eso la corrida diaria no compara dos **Hechos** lejanos ubicados a nivel de barrio si alguno está pendiente de revisión. `reprocess` sí los compara cuando lo pendiente es solo un posible duplicado, porque reabre esa duda antes de comparar. Es una diferencia conocida y aceptada: un par así puede seguir separado hasta el próximo `reprocess`.
+
+Al unir dos **Hechos** queda la ubicación más precisa y, si empatan, la del más viejo. La excepción es la que puso una persona (`resolve <id> locate`): gana siempre, aunque la otra sea más precisa. Si las dos las puso una persona, vale la regla general.
 
 Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** más grave, con el título que lo cuenta. Si el modelo duda, falla o no queda presupuesto, los dos quedan pendientes como posible duplicado, igual que con los del mismo tipo. La excepción es cuando ninguna distancia respalda la duda (alguno está ubicado solo en la calle, o en un barrio que las dos notas nombran, o están a más de **X**): los dos siguen confirmados. Vale solo para esta comparación: dos del mismo tipo a menos de **X** ya se compararon antes, por tipo y distancia, y ahí la duda los deja pendientes aunque alguno esté ubicado solo en la calle, salvo que el punto sea el de un barrio que las dos notas nombran.
 
@@ -52,7 +58,7 @@ Antes de activar las comparaciones por barrio y las de un **Hecho** sin ubicaci�
 
 **De 21 pares distintos no unió ninguno.** De 18 del mismo hecho unió 10, dudó en 7 y separó 1. Del par restante las notas no alcanzan para saberlo, y el modelo dudó.
 
-Por eso las comparaciones quedan activadas y la pregunta sigue llevando solo título, tipo, fecha y lugar. Agregar un fragmento de cada nota podría recuperar parte de las 7 dudas; queda para #22, y obligaría a repetir esta muestra.
+Por eso las comparaciones quedan activadas para ese juez, y solo para ese (ver "Jueces medidos"), y la pregunta sigue llevando solo título, tipo, fecha y lugar. Agregar un fragmento de cada nota podría recuperar parte de las 7 dudas; queda para #22, y obligaría a repetir esta muestra.
 
 | Par | Esperado | Respuesta |
 |---|---|---|
@@ -97,11 +103,24 @@ Por eso las comparaciones quedan activadas y la pregunta sigue llevando solo tí
 | Intento de robo de un vacuno en la zona de la Costa (2026-12-21) / Intento de robo en una vivienda de calle Gaboto (2026-12-23) | distintos | distintos |
 | Hurto de productos en un bazar (2026-12-21) / Hurto de un árbol de Navidad en el hall de un edificio (2026-12-23) | distintos | distintos |
 
-Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría otro modelo. El juez por defecto (`anthropic:claude-haiku-5-5`) no se pudo medir, porque la licencia de Claude Code no lo ofrece y no había clave de API: **antes de usarlo, o de cambiar el juez, hay que repetir la muestra**. Photon no respondía durante el ensayo, así que los **Hechos** que dependen de él conservaron la ubicación que ya tenían. Los pares equivalentes del conjunto de evaluación tampoco se pudieron medir por eso; se hace con `calibrate-dedup --judge`.
+Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría otro modelo. El juez por defecto (`anthropic:claude-haiku-5-5`) no se pudo medir, porque la licencia de Claude Code no lo ofrece y no había clave de API: **antes de habilitarle estas comparaciones, a él o a cualquier otro juez, hay que repetir la muestra**. Photon no respondía durante el ensayo, así que los **Hechos** que dependen de él conservaron la ubicación que ya tenían. Los pares equivalentes del conjunto de evaluación tampoco se pudieron medir por eso; se hace con `calibrate-dedup --judge`.
+
+### Jueces medidos
+
+Las comparaciones que agregó #38 y que ninguna distancia respalda corren solo con un juez de la lista `MEASURED_JUDGES` (`apps/pipeline/src/incidents/domain/measured-judges.ts`). Cada entrada es proveedor, modelo y versión del prompt. Hoy hay una: `claude-code/claude-sonnet-5-6@dedup-v5`. El proveedor cuenta: el mismo modelo por la API de Anthropic no se midió, así que es otro juez.
+
+Con cualquier otro, incluido el juez por defecto, no se comparan:
+
+- dos **Hechos** a más de **X**, con alguno ubicado solo en el barrio y ninguno solo en la calle;
+- un **Hecho** sin ubicación con uno ya ubicado que llegó antes, ni con uno de otro tipo;
+- dos **Hechos**, con alguno ubicado solo en la calle o sin ubicación, cuyas notas nombran distintas partes de una misma ciudad ("Colastiné" y "Santa Fe");
+- ningún par sin distancia, una vez que el modelo dudó de otro **Hecho** más cercano.
+
+El resto de las comparaciones corre igual. Vale para la corrida diaria, `backfill` y `reprocess`, y el comando avisa al empezar que el juez no está medido. El `worker` no acepta jueces `claude-code`, así que hoy nunca hace estas comparaciones: solo se hacen con `assess`, `place`, `backfill` y `reprocess`.
 
 ## Hechos pendientes sin ubicación
 
-Un **Hecho** pendiente de revisión que no tiene ubicación no puede ser candidato por distancia. Si una **Publicación** posterior no coincide con ningún **Hecho** ubicado, se la compara además con hasta **3** pendientes sin ubicación del mismo **Tipo de delito**, con fechas que difieren en **N = 3 días** o menos (los más cercanos en fecha primero). Si los dos nombran una localidad, tiene que ser la misma ciudad, contando lo que incluye cada una (`docs/nucleo-gran-santa-fe.md`): "Colastiné" y "Santa Fe" lo son, "Santo Tomé" y "Santa Fe" no. Si alguno no la nombra, puede estar en cualquiera. También se comparan los de tipos que pueden ser el mismo caso, si además nombran un lugar en común. Quedan afuera los que comparten una **Publicación** con el entrante y los que tienen abierta una duda de posible duplicado.
+Un **Hecho** pendiente de revisión que no tiene ubicación no puede ser candidato por distancia. Si una **Publicación** posterior no coincide con ningún **Hecho** ubicado, se la compara además con hasta **3** pendientes sin ubicación del mismo **Tipo de delito**, con fechas que difieren en **N = 3 días** o menos (primero los que nombran un lugar en común, y después los más cercanos en fecha). Si los dos nombran una localidad, tiene que ser la misma ciudad, contando lo que incluye cada una (`docs/nucleo-gran-santa-fe.md`): "Colastiné" y "Santa Fe" lo son, "Santo Tomé" y "Santa Fe" no. Si alguno no la nombra, puede estar en cualquiera. También se comparan los de tipos que pueden ser el mismo caso, si además nombran un lugar en común. Quedan afuera los que comparten una **Publicación** con el entrante y los que tienen abierta una duda de posible duplicado.
 
 Sin distancia no hay fusión "segura": decide siempre el LLM, que recibe el lugar tal como lo escribe cada nota y sabe que no hay distancia. Solo "el mismo" fusiona. El **Hecho** acumula las **Publicaciones** y toma el lugar del seguimiento si lo tiene. Si sigue sin ubicación, una confirmación no lo confirma: queda pendiente, ahora solo por la ubicación. Un descarte sí lo descarta. Si el modelo duda o dice que son distintos, quedan separados y **no** se marcan como posible duplicado, para que coincidir solo en la localidad nunca saque del mapa un **Hecho** confirmado. Con el presupuesto mensual agotado, también quedan separados.
 
@@ -150,5 +169,5 @@ Límites de la medición: son 4 notas de solo 2 **Hechos** reales. Se hizo sobre
 ## Cuándo recalibrar
 
 - Cuando cambie el prompt del extractor o el geocodificador.
-- Cuando cambie el prompt o el modelo del juez de duplicados: repetir las dos muestras con el modelo real. Si une aunque sea un par distinto, no activar el cambio.
+- Cuando cambie el prompt o el modelo del juez de duplicados: repetir las dos muestras con el modelo real. Si une aunque sea un par distinto, no activar el cambio. Si no une ninguno, agregarlo a `MEASURED_JUDGES`; hasta entonces, las comparaciones sin distancia no corren con él.
 - Cuando se agreguen grupos de duplicados al conjunto de evaluación.

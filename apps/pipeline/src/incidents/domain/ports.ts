@@ -36,6 +36,8 @@ export type IncidentToGeocode = Pick<DedupIncident, "id" | "status" | "reviewRea
 
 /** The Incidents the geocoding and deduplication stages work on. No candidate is one a reviewer told apart from the Incident. */
 export interface PlacementRepository {
+  /** The Incident, if it exists. Within `decide` or `rehearse`, nobody else can change it from then on until that ends. */
+  find(id: string): Promise<DedupIncident | undefined>;
   /**
    * Up to `limit` Incidents not geocoded yet: those never tried first, in the order they were reported,
    * then those deferred, the longest ago first.
@@ -119,7 +121,8 @@ export type PendingIncident = ExtractedIncidentRecord;
 /** The Incidents waiting for a reviewer, and the decisions a reviewer takes. */
 export interface ReviewRepository {
   pending(): Promise<PendingIncident[]>;
-  find(id: string): Promise<DedupIncident | undefined>;
+  /** Runs `work`, one reviewer's decision, as a whole: stored when it ends, undone when it fails. */
+  decide<T>(work: (repo: ReviewRepository & PlacementRepository) => Promise<T>): Promise<T>;
   /** Records that a reviewer told the two Incidents apart, so they are never compared again. */
   markDistinct(id: string, otherId: string): Promise<void>;
   /** Records that a reviewer decided on the Incident. */

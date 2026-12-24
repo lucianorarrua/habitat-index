@@ -169,3 +169,17 @@ it("two Incidents a reviewer told apart are not asked about again, even after on
   expect(llm.seen.judge).toEqual([]);
   expect(await pipeline.extractedIncidents()).toHaveLength(2);
 });
+
+it("asks a located one first about those with no place that name a place in common, however many are closer in date", async () => {
+  for (const n of [1, 2, 3]) {
+    llm.script(`ajeno ${n}`, { incidents: [{ ...UNPLACED, title: `Ajeno ${n}`, locationText: "una vivienda", neighborhood: null, localityHint: null, daysBeforePublication: 0 }] });
+  }
+  await settleInOrder("Sin lugar.", "Ajeno 1.", "Ajeno 2.", "Ajeno 3.");
+  llm.seen.judge.length = 0;
+  llm.judgeSays((a, b) => ([a, b].includes("Homicidio sin lugar") ? "same" : "different"));
+
+  const incidents = await settle([await publish("death", "Murió.")]);
+
+  expect(llm.seen.judge).toEqual([["Homicidio sin lugar", "Homicidio a tiros"]]);
+  expect(incidents).toHaveLength(4);
+});

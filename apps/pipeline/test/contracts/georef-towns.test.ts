@@ -47,8 +47,31 @@ describe("Georef contract: where a town is (recorded responses)", () => {
     },
   );
 
-  it("does not trust a locality that is the Incident's own neighborhood", async () => {
-    expect(await locate("Rosario", "Rosario")).toBeNull();
+  it.each([
+    ["Rosario", "Rosario"],
+    ["Rosario", "barrio Rosario"],
+    ["Rosario", "B° ROSARIO"],
+    ["Rosario, Santa Fe", "Rosario"],
+  ])("does not trust a locality that is the Incident's own neighborhood: %s, %s", async (locality, neighborhood) => {
+    http.requests.length = 0;
+
+    expect(await locate(locality, neighborhood)).toBeNull();
+    expect(http.requests).toEqual([]);
+  });
+
+  it.each([
+    ["Villa Adelina, Santo Tomé", null],
+    ["Villa Adelina (Santo Tomé)", null],
+    ["Villa Adelina, Santo Tomé, Santa Fe", null],
+    ["Villa Adelina, ciudad de Santa Fe", null],
+    ["Las Heras, Santa Fe Capital", null],
+    ["barrio Las Heras", "Las Heras"],
+    ["B° Las Heras", null],
+  ])("%s is in the urban area or a neighborhood of who knows where: it answers null without asking", async (locality, neighborhood) => {
+    http.requests.length = 0;
+
+    expect(await locate(locality, neighborhood)).toBeNull();
+    expect(http.requests).toEqual([]);
   });
 
   it("fails when Georef is down, so the Incident waits for a later run", async () => {

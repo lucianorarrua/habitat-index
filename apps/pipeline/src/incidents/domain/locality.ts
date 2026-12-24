@@ -15,6 +15,15 @@ export const samePlaceName = (a: string, b: string) => normalizePlaceName(a) ===
 /** What introduces a town or a neighborhood without being part of its name. */
 const KIND = /^(?:(?:la\s+)?(?:ciudad|localidad|provincia|distrito|partido|departamento)\s+de(?:l)?\s+|barrio\s+|b[°º]\s*)/i;
 
+/** What introduces a neighborhood, in a normalized text: "barrio" or "B°". */
+const NEIGHBORHOOD_KIND = /^(?:barrio(?:\s+|$)|b\.?\s*[°º]\s*)/;
+
+/** A neighborhood's name alone: "barrio Chalet" and "B° Chalet" are "chalet". */
+export const neighborhoodName = (neighborhood: string) => normalizePlaceName(neighborhood).replace(NEIGHBORHOOD_KIND, "");
+
+/** Whether the text says that what it names is a neighborhood: "barrio Las Heras". */
+export const isWordedAsNeighborhood = (text: string) => NEIGHBORHOOD_KIND.test(normalizePlaceName(text));
+
 /** The names a locality is worded with, the finest first: "9 de Julio (Corrientes)" gives "9 de Julio" and "Corrientes". */
 export const localityNames = (locality: string): string[] =>
   locality

@@ -7,6 +7,7 @@ export type {
   PlaceQuery,
 } from "./domain/placement.ts";
 export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, mayBeSameCrime, mayBeSameUnlocated, mayShareLocality, SURE_DUPLICATE_METERS, UNLOCATED_CANDIDATES } from "./domain/placement.ts";
+export { isMeasuredJudge, MEASURED_JUDGES, unmeasuredJudgeWarning } from "./domain/measured-judges.ts";
 export { type City, sameTown } from "./domain/locality.ts";
 export type {
   DismissalReason,
@@ -69,7 +70,7 @@ export {
   settledNone,
 } from "./application/place-incidents.ts";
 export { IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
-export { IncidentsWaiting, type IncidentSummary, ReprocessBudgetSpent, ReprocessInterrupted, reprocessIncidents, type ReprocessReport } from "./application/reprocess.ts";
+export { GEOCODER_FAILURES_LIMIT, IncidentsWaiting, type IncidentSummary, ReprocessBudgetSpent, ReprocessInterrupted, reprocessIncidents, type ReprocessReport } from "./application/reprocess.ts";
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";
 export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-repository.ts";
 export { rememberingJudge } from "./infrastructure/remembering-judge.ts";

@@ -7,6 +7,7 @@ import {
   type IncidentDraft,
   type IncidentExtractor,
   LlmStageError,
+  MEASURED_JUDGES,
   type LlmUsage,
   type PublicationClassifier,
   type PublicationFilter,
@@ -52,12 +53,14 @@ export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
  * unscripted Publications pass the filter and report no crime. The duplicate judge answers `unsure`
  * unless a test sets its verdict with `judgeSays`. Every model call costs `costPerCall` USD, and the
  * Publications each stage saw (and the pairs of titles the judge was asked about, with their distances) are recorded.
+ * The judge goes by the name of a measured one unless told otherwise, so that it is asked about every pair.
  */
-export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) {
+export function fakeLlm({ costPerCall = 0.001, judgeName = MEASURED_JUDGES[0]! }: { costPerCall?: number; judgeName?: string } = {}) {
   const scripts = new Map<string, Script>();
   const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][], distances: [] as (number | null)[] };
   let cost = costPerCall;
   let judgeDown = false;
+  let meanwhile: (() => Promise<unknown>) | undefined;
   let verdict: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict) = "unsure";
 
   const scriptOf = (publication: PublicationText) =>
@@ -106,11 +109,14 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
   };
 
   const judge: DuplicateJudge = {
-    name: "fake/judge@test-v1",
+    name: judgeName,
     maxCostUsd,
     async judge(questions) {
       seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
       seen.distances.push(...questions.map((question) => question.distanceMeters));
+      const other = meanwhile;
+      meanwhile = undefined;
+      await other?.();
       if (judgeDown) return { answers: questions.map(() => callFailure("provider outage")), usage: [] };
       return { answers: questions.map(({ a, b }) => ({ verdict: typeof verdict === "function" ? verdict(a.title ?? "", b.title ?? "") : verdict })), usage: usage("fake/judge", questions.length) };
     },
@@ -130,6 +136,10 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
     judgeFails() {
       judgeDown = true;
     },
+    /** Runs `work` in the middle of the judge's next call, as another process would. */
+    onceJudging(work: () => Promise<unknown>) {
+      meanwhile = work;
+    },
     /** Changes what each later model call costs. */
     costEachCall(usd: number) {
       cost = usd;
@@ -139,6 +149,7 @@ export function fakeLlm({ costPerCall = 0.001 }: { costPerCall?: number } = {}) 
       cost = costPerCall;
       verdict = "unsure";
       judgeDown = false;
+      meanwhile = undefined;
       for (const list of Object.values(seen)) list.length = 0;
     },
   };

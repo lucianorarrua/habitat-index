@@ -3,9 +3,10 @@ import { type Geocoder, georefGeocoder, georefTownGeocoder, landmarkGeocoder, ne
 import type { UrbanArea } from "./urban-areas/index.ts";
 
 /**
- * The geocoders of an urban area, in the order they are asked, from the finest place to the coarsest: its landmarks,
- * Georef's and then OpenStreetMap's streets (docs/adr/0002), the neighborhoods they do not know, OpenStreetMap's
- * areas, and the towns that only tell an Incident lies elsewhere.
+ * The geocoders of an urban area, in the order they are asked: first its landmarks, placed no finer than a neighborhood but
+ * which the others would mistake for a street or an area of that name; then Georef's and OpenStreetMap's streets
+ * (docs/adr/0002), the neighborhoods they do not know, OpenStreetMap's areas, and the towns that only tell an Incident
+ * lies elsewhere.
  */
 export function geocodersFor({ province, mainLocality, cities, places }: UrbanArea, http: HttpClient): Geocoder[] {
   const known = { places, cities, defaultLocality: mainLocality };

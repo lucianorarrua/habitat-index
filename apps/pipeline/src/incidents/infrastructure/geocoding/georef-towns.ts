@@ -1,6 +1,6 @@
 import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts";
 import type { GeocodedPlace } from "../../domain/placement.ts";
-import { type City, cityOf, localityNames, samePlaceName } from "../../domain/locality.ts";
+import { certainCityOf, type City, cityOf, isWordedAsNeighborhood, localityNames, neighborhoodName, samePlaceName } from "../../domain/locality.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { GEOREF_API, officialName } from "./georef.ts";
 
@@ -19,8 +19,9 @@ export type GeorefTownsOptions = {
  * Georef's list of provinces and towns, the last geocoder asked: it says no more than where the locality is, so that an
  * Incident nobody could place is seen to lie outside the urban area. It answers `null`, which leaves the Incident to a
  * reviewer, when there is a doubt: the Publication names no locality, or one that is also a part of the urban area's
- * cities ("Abasto" is a neighborhood of Santa Fe and a town of La Plata) or the Incident's own neighborhood, or Georef
- * lists no place by that very name.
+ * cities ("Abasto" is a neighborhood of Santa Fe and a town of La Plata), one said to be a neighborhood ("barrio Las Heras")
+ * or to lie in one of those cities ("Villa Adelina, Santo Tomé"), or the Incident's own neighborhood, or Georef lists no
+ * place by that very name.
  */
 export function georefTownGeocoder({ http, province, cities, baseUrl = GEOREF_API }: GeorefTownsOptions): Geocoder {
   /** Names already looked up; a failed lookup is not kept, so it is asked again. */
@@ -55,11 +56,15 @@ export function georefTownGeocoder({ http, province, cities, baseUrl = GEOREF_AP
     name: "georef-towns",
     async locate({ locality, neighborhood }) {
       if (!locality || cityOf(cities, locality)) return null;
-      if (neighborhood && samePlaceName(neighborhood, locality)) return null;
-      const names = localityNames(locality);
-      const inProvince = names.length > 1 && samePlaceName(names.at(-1)!, province);
+      if (isWordedAsNeighborhood(locality)) return null;
+      const all = localityNames(locality);
+      // "Rosario, Santa Fe" ends in the province, but "Villa Adelina, ciudad de Santa Fe" in the city of that name.
+      const inProvince = all.length > 1 && samePlaceName(all.at(-1)!, province) && !/ciudad\s+de\s+[^,()]+\)?\s*$/i.test(locality);
+      const names = inProvince ? all.slice(0, -1) : all;
+      if (names.slice(1).some((name) => certainCityOf(cities, name))) return null;
+      if (neighborhood && names.length === 1 && neighborhoodName(neighborhood) === neighborhoodName(names[0]!)) return null;
       // The broadest first: "Virreyes, San Fernando, Buenos Aires" is told by its province.
-      for (const name of (inProvince ? names.slice(0, -1) : names).reverse()) {
+      for (const name of names.toReversed()) {
         if (cityOf(cities, name)) continue;
         const place = await lookUp(name, inProvince);
         if (place) return place;

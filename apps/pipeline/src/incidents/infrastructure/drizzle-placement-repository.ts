@@ -307,6 +307,9 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       }
     },
 
+    // A transaction runs queries, and nested transactions, as the database itself does.
+    decide: (work) => db.transaction((tx) => work(drizzlePlacementRepository(tx as unknown as Db))),
+
     async markDistinct(id, otherId) {
       await db.execute(
         sql`INSERT INTO ${distinctIncidents} (incident_id, other_id) VALUES (least(${id}::uuid, ${otherId}::uuid), greatest(${id}::uuid, ${otherId}::uuid)) ON CONFLICT DO NOTHING`,
@@ -320,7 +323,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
     pending: () => extractedWhere(db, sql`${incidents.status} = 'pending_review'`),
 
     async find(id) {
-      const [row] = await db.select().from(incidents).where(sql`${incidents.id} = ${id}`);
+      const [row] = await db.select().from(incidents).where(sql`${incidents.id} = ${id}`).for("update");
       return row ? toDedupIncident(row) : undefined;
     },
 

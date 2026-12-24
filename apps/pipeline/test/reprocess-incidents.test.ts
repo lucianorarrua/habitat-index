@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { IncidentsWaiting, ReprocessBudgetSpent, ReprocessInterrupted } from "../src/incidents/index.ts";
+import { GEOCODER_FAILURES_LIMIT, IncidentNotFound, IncidentsWaiting, ReprocessBudgetSpent, ReprocessInterrupted } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -206,6 +206,48 @@ describe("reprocessing the Incidents already stored", () => {
     expect(await standing()).toMatchObject({ Uno: ["confirmed", null, 2], Dos: ["dismissed", "ruled_out", 1] });
   });
 
+  it("marks a doubt by how both stand once every merge is done", async () => {
+    const death = { crimeType: "homicidio", locationText: "Moreno 3600", locationPrecision: "address" };
+    llm.script("hallazgo", { incidents: [{ ...death, title: "Hallazgo", unconfirmedCause: true }] });
+    llm.script("vecino", { incidents: [{ ...death, title: "Vecino", locationText: "Moreno 3100" }] });
+    llm.script("homicidio", { incidents: [{ ...death, title: "Homicidio", locationText: "Moreno 3601" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Moreno 3100", CLOSE);
+    georef.knows("Moreno 3601", [PLACES.downtownSantaFe[0], PLACES.downtownSantaFe[1] - 0.002]);
+    await settle([await publish("a", "Un hallazgo.")]);
+    await settle([await publish("b", "Un vecino.", "2026-12-02")]);
+    await settle([await publish("c", "Un homicidio.", "2026-12-03")]);
+    expect(await standing()).toMatchObject({ Hallazgo: ["pending_review", "unconfirmed_cause", 1], Homicidio: ["pending_review", "possible_duplicate", 1] });
+    // At another distance, the pair is another question for the model.
+    georef.knows("Moreno 3601", [PLACES.downtownSantaFe[0], PLACES.downtownSantaFe[1] - 0.003]);
+    llm.judgeSays((a, b) => ([a, b].includes("Vecino") ? "unsure" : "same"));
+
+    await pipeline.reprocessIncidents({ apply: true });
+
+    // The merge confirmed the cause: only the doubt with "Vecino", which both already had, is left.
+    const after = await standing();
+    expect(after).toEqual({ Hallazgo: ["pending_review", "possible_duplicate", 2], Vecino: ["pending_review", "possible_duplicate", 1] });
+    await pipeline.reprocessIncidents({ apply: true });
+    expect(await standing()).toEqual(after);
+  });
+
+  it("a person's decision on one that is being merged away waits, and then is told it no longer exists", async () => {
+    await keptApartByAWrongPoint();
+    const id = await idOf("Cartera");
+    llm.judgeSays("same");
+    let outcome: Promise<unknown> | undefined;
+    llm.onceJudging(async () => {
+      outcome = pipeline.resolveIncident(id, { action: "dismiss" }).then(() => "done", (error: unknown) => error);
+      // Time for it to reach the Incident, which this run holds.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    await pipeline.reprocessIncidents({ apply: true });
+
+    expect(await outcome).toBeInstanceOf(IncidentNotFound);
+    expect(await standing()).toEqual({ Arrebato: ["confirmed", null, 2] });
+  });
+
   it("changes nothing when the model does not answer about some pair", async () => {
     await keptApartByAWrongPoint();
     const before = await stored();
@@ -243,5 +285,58 @@ describe("reprocessing the Incidents already stored", () => {
     await pipeline.geocodeIncidents();
 
     await expect(pipeline.reprocessIncidents()).rejects.toThrow(IncidentsWaiting);
+  });
+});
+
+describe("reprocessing while a geocoder fails", () => {
+  const fallback = fakeGeocoder("fake-photon");
+  const both = usePipeline({ llm: llm.stages, geocoders: [georef.geocoder, fallback.geocoder] });
+  const notes = scenario(both);
+  const places = async () => (await both.extractedIncidents()).map((i) => [i.title, i.status, i.location]);
+
+  beforeEach(async () => {
+    fallback.reset();
+    await both.loadUrbanArea(GRAN_SANTA_FE);
+    await both.loadSources([AIRE]);
+  });
+
+  /** `count` robberies at their own addresses, too many days apart to be compared. */
+  async function incidentsAt(count: number) {
+    for (let n = 0; n < count; n++) {
+      llm.script(`nota ${n}.`, { incidents: [{ crimeType: "robo", title: `Robo ${n}`, locationText: `Moreno ${n}`, neighborhood: null }] });
+      georef.knows(`Moreno ${n}`, PLACES.downtownSantaFe);
+    }
+    llm.judgeSays("different");
+    const urls = [];
+    for (let n = 0; n < count; n++) urls.push(await notes.publish(`n${n}`, `Una nota ${n}.`, `2026-12-${String(1 + n * 4).padStart(2, "0")}`));
+    await notes.settle(urls);
+  }
+
+  it.each([
+    ["elsewhere", PLACES.colastine, "address"],
+    ["outside the urban area", PLACES.parana, "address"],
+  ] as const)("leaves unchecked, where it was, one that a later geocoder puts %s", async (_, point, precision) => {
+    await incidentsAt(1);
+    const before = await places();
+    fallback.knows("Moreno 0", [point[0], point[1]], precision);
+    georef.goDown();
+
+    expect(await both.reprocessIncidents({ apply: true })).toMatchObject({ relocated: [], dismissed: [], unchecked: 1 });
+
+    expect(await places()).toEqual(before);
+  });
+
+  it("stops asking it after several failures in a row, and tells every one left unchecked", async () => {
+    const count = GEOCODER_FAILURES_LIMIT + 2;
+    await incidentsAt(count);
+    const before = await places();
+    for (let n = 0; n < count; n++) fallback.knows(`Moreno ${n}`, PLACES.parana, "none");
+    georef.goDown();
+    georef.queries.length = 0;
+
+    expect(await both.reprocessIncidents({ apply: true })).toMatchObject({ dismissed: [], unchecked: count });
+
+    expect(georef.queries).toHaveLength(GEOCODER_FAILURES_LIMIT);
+    expect(await places()).toEqual(before);
   });
 });

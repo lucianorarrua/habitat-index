@@ -1,6 +1,6 @@
 import { CRIME_TYPES, type CrimeType, isPrecise, type Point, precisionRank } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "./extraction.ts";
-import { type City, normalizePlaceName, sameTown } from "./locality.ts";
+import { type City, neighborhoodName, normalizePlaceName, sameTown } from "./locality.ts";
 
 /**
  * Deduplication thresholds, calibrated on the golden set's duplicate groups (see
@@ -147,9 +147,15 @@ export const LOOSE_CANDIDATES = 3;
 const COMMON_PLACE_WORDS = new Set([
   ...["calle", "calles", "avenida", "bulevar", "pasaje", "ruta", "barrio", "zona", "ciudad", "vivienda"],
   ...["esquina", "interseccion", "inmediaciones", "altura", "entre"],
-  ...["santa", "santo", "tome", "norte", "oeste", "general"],
-  ...["casa", "domicilio", "departamento", "edificio", "sector", "conocido", "local", "comercio", "kiosco", "predio", "parada", "colectivos"],
-  ...["frente", "cerca", "cercanias", "interior", "puerta", "vereda", "plaza", "parque", "club", "hospital", "escuela", "sobre", "metros"],
+  ...["santa", "santo", "tome", "norte", "este", "oeste", "noreste", "noroeste", "sureste", "sudeste", "suroeste", "sudoeste", "villa", "localidad", "paraje"],
+  ...["general", "coronel", "gobernador", "intendente", "presidente", "monsenor", "obispo", "padre", "doctor"],
+  ...["casa", "casas", "viviendas", "domicilio", "departamento", "edificio", "inmueble", "propiedad", "pension", "patio", "cochera", "garaje", "terreno", "baldio", "descampado"],
+  ...["sector", "conocido", "lugar", "hecho", "otro", "limite", "acceso", "cruce", "camino", "autopista", "cuadra", "cuadras", "peatonal", "puente", "terraplen", "campo", "laguna", "arroyo", "banado"],
+  ...["local", "locales", "comercio", "comercios", "comercial", "negocio", "kiosco", "verduleria", "barberia", "farmacia", "supermercado", "almacen", "agencia", "banco", "fabrica", "taller", "deposito", "galpon", "obra", "construccion"],
+  ...["predio", "parada", "colectivos", "colectivo", "terminal", "omnibus", "estacion", "servicio", "auto", "vehiculo", "playa", "estacionamiento"],
+  ...["frente", "cerca", "cercanias", "interior", "puerta", "vereda", "sobre", "metros", "hallado", "abandonado", "abandonada"],
+  ...["publica", "publico", "privado", "espacio", "municipal", "provincial", "nacional", "popular", "plaza", "parque", "club", "cancha", "futbol", "asociacion"],
+  ...["hospital", "salud", "dispensario", "escuela", "jardin", "biblioteca", "iglesia", "capilla", "cementerio", "comisaria", "destacamento"],
 ]);
 
 const placeWords = ({ locationText }: Pick<DedupIncident, "locationText">) =>
@@ -157,24 +163,34 @@ const placeWords = ({ locationText }: Pick<DedupIncident, "locationText">) =>
     .split(/[^a-z0-9]+/)
     .filter((word) => /^[a-z]{4,}$/.test(word) && !COMMON_PLACE_WORDS.has(word));
 
-/** A neighborhood's name alone: "barrio Chalet" and "B° Chalet" are "chalet". */
-const neighborhoodName = (neighborhood: string | null) =>
-  normalizePlaceName(neighborhood ?? "").replace(/^(?:barrio(?:\s+|$)|b\.?\s*[°º]\s*)/, "");
-
 /** Whether the place `text` words names the neighborhood, as whole words: "vivienda en barrio Chalet" names "Chalet". */
 function namesNeighborhood(text: string | null, neighborhood: string | null): boolean {
   const spaced = (name: string) => ` ${name.split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `;
-  const name = spaced(neighborhoodName(neighborhood));
+  const name = spaced(neighborhoodName(neighborhood ?? ""));
   return name.trim() !== "" && spaced(normalizePlaceName(text ?? "")).includes(name);
 }
 
-/** Whether two notes name the same neighborhood, as such or in how they word the place, or a street in common. */
+/** The neighborhood a note gives, as such or in how it words the place: "vía pública, barrio Chalet". */
+const neighborhoodOf = ({ neighborhood, locationText }: DedupIncident) =>
+  neighborhood ?? /\b(?:barrio\s+|b\.?\s*[°º]\s*)([^,()]+)/.exec(normalizePlaceName(locationText ?? ""))?.[1] ?? null;
+
+/** Whether each note names a neighborhood and they are not one: "Candioti" and "Candioti Sur" may be. */
+function nameDifferentNeighborhoods(a: DedupIncident, b: DedupIncident): boolean {
+  const [one, other] = [neighborhoodOf(a), neighborhoodOf(b)];
+  return one !== null && other !== null && !namesNeighborhood(one, other) && !namesNeighborhood(other, one);
+}
+
+/**
+ * Whether two notes name the same neighborhood, as such or in how they word the place, or a street in common. When they
+ * name different neighborhoods, one word in common is no proof: it may be a generic one that `COMMON_PLACE_WORDS` lacks.
+ */
 export function namePlaceInCommon(a: DedupIncident, b: DedupIncident): boolean {
-  const neighborhood = neighborhoodName(a.neighborhood);
-  if (neighborhood !== "" && neighborhood === neighborhoodName(b.neighborhood)) return true;
+  const neighborhood = neighborhoodName(a.neighborhood ?? "");
+  if (neighborhood !== "" && neighborhood === neighborhoodName(b.neighborhood ?? "")) return true;
   if (namesNeighborhood(a.locationText, b.neighborhood) || namesNeighborhood(b.locationText, a.neighborhood)) return true;
   const words = new Set(placeWords(a));
-  return placeWords(b).some((word) => words.has(word));
+  const inCommon = new Set(placeWords(b).filter((word) => words.has(word)));
+  return inCommon.size > (nameDifferentNeighborhoods(a, b) ? 1 : 0);
 }
 
 const isPlacedAt = (precision: LocationPrecision, a: DedupIncident, b: DedupIncident) =>
@@ -221,6 +237,21 @@ export function mayBeSameUnlocated(cities: City[], incoming: DedupIncident, cand
   return namePlaceInCommon(incoming, candidate) && (sameType || (isCrimeCertain(incoming) && isCrimeCertain(candidate)));
 }
 
+/**
+ * Whether any judge may be asked about two placed Incidents that may be the same crime (see `mayBeSameCrime`). When far
+ * apart, or in different parts of one city, only the words of the notes tell them apart, so it takes one whose
+ * mistakes were measured (see `isMeasuredJudge`).
+ */
+export const mayAskAnyJudge = (a: DedupIncident, b: DedupIncident, distanceMeters: number): boolean =>
+  isPlacedAt("street", a, b) ? mayShareLocality([], a, b) : distanceMeters <= DEDUP_RADIUS_METERS;
+
+/**
+ * The same as `mayAskAnyJudge` when one has no place (see `mayBeSameUnlocated`): only about a pending one with no place,
+ * of the same type, when the notes name no two localities, not even two of one city.
+ */
+export const mayAskAnyJudgeUnlocated = (incoming: DedupIncident, candidate: DedupIncident): boolean =>
+  candidate.location === null && incoming.crimeType === candidate.crimeType && mayShareLocality([], incoming, candidate);
+
 /** Two candidates placed precisely, close together, on the same exact day need no model to be merged. */
 export function isSureDuplicate(a: Dated, b: Dated, distanceMeters: number): boolean {
   return (
@@ -260,13 +291,18 @@ export type Merged = Standing & {
   geocoder: string | null;
 };
 
+/** What the provenance names as the geocoder of an Incident a reviewer placed by hand. */
+export const REVIEWER_GEOCODER = "reviewer";
+
+const isPlacedByReviewer = ({ geocoder, location }: DedupIncident) => geocoder === REVIEWER_GEOCODER && location !== null;
+
 /** The vehicle a merged Incident of type `crimeType` stores: only a vehicle theft has one, whichever report tells it. */
 const mergedVehicle = (crimeType: CrimeType, target: DedupIncident, incoming: DedupIncident) =>
   crimeType === "robo_vehiculo" ? (target.vehicle ?? incoming.vehicle) : null;
 
 /**
- * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the more precise place,
- * with the other's locality when its own report names none, an exact date over an approximate one, any date over
+ * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the place a
+ * reviewer gave, even over a more precise one, or else the more precise place (its own when they tie), with the other's locality when its own report names none, an exact date over an approximate one, any date over
  * an unknown one, and the more severe crime type with the title that tells it, unless that type is only a guess
  * (a death whose cause is not confirmed yet). When the type it ends with is a vehicle theft it also takes the
  * vehicle that either tells; any other type has none. A pending Incident is recalculated from the new report,
@@ -275,7 +311,9 @@ const mergedVehicle = (crimeType: CrimeType, target: DedupIncident, incoming: De
  */
 export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
-  const place = morePrecise ? incoming : target;
+  const byReviewer = isPlacedByReviewer(incoming);
+  const placedByIncoming = byReviewer === isPlacedByReviewer(target) ? morePrecise : byReviewer;
+  const place = placedByIncoming ? incoming : target;
   const datedByIncoming = hasUnknownDate(target)
     ? !hasUnknownDate(incoming)
     : target.occurredOnApproximate && !incoming.occurredOnApproximate && !hasUnknownDate(incoming);

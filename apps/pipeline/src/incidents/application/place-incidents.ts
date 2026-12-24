@@ -9,6 +9,8 @@ import {
   isSureDuplicate,
   knownDistance,
   LOOSE_CANDIDATES,
+  mayAskAnyJudge,
+  mayAskAnyJudgeUnlocated,
   mayBeSameCrime,
   mayBeSameUnlocated,
   mayFollowUp,
@@ -21,6 +23,7 @@ import {
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type PlacementRepository } from "../domain/ports.ts";
+import { isMeasuredJudge } from "../domain/measured-judges.ts";
 import { type Budget, recordingSpend } from "./budget.ts";
 
 /** How many Incidents one run of each stage takes. */
@@ -32,21 +35,22 @@ export type GeocodingSummary = { placed: number; unresolved: number; dismissed: 
 /** Whether a geocoding run settled no Incident: deferring one is no progress, so it does not count. */
 export const settledNone = ({ placed, unresolved, dismissed }: GeocodingSummary) => placed + unresolved + dismissed === 0;
 
+/** Where the geocoders put a place (see `locateWith`). */
+export type Located = { place: GeocodedPlace; geocoder: string; afterFailure: boolean } | { place: null; deferred: boolean };
+
 /**
  * Where the geocoders, tried in order, put a place: the first that resolves it wins. A geocoder that
- * errs (it is down) counts as failed, so the next one tries; `deferred` says none resolved it while one
+ * errs (it is down) counts as failed, so the next one tries; `afterFailure` says one asked before the winner
+ * erred, so it may have placed it elsewhere, and `deferred` says none resolved it while one
  * erred, so it may resolve later. A geocoder answers `null` for a place it cannot resolve, a request it
  * rejects for good included, so that is never deferred.
  */
-export async function locateWith(
-  geocoders: Geocoder[],
-  query: PlaceQuery,
-): Promise<{ place: GeocodedPlace; geocoder: string } | { place: null; deferred: boolean }> {
+export async function locateWith(geocoders: Geocoder[], query: PlaceQuery): Promise<Located> {
   let erred = false;
   for (const geocoder of geocoders) {
     try {
       const place = await geocoder.locate(query);
-      if (place) return { place, geocoder: geocoder.name };
+      if (place) return { place, geocoder: geocoder.name, afterFailure: erred };
     } catch {
       erred = true;
     }
@@ -116,12 +120,17 @@ export type Recomparison = {
  * of the same type (or a related one, when they name a place in common) within `DEDUP_WINDOW_DAYS`, in the same town
  * when both name one, and with no open doubt about duplicates, the closest in date first (up to `UNLOCATED_CANDIDATES`). With no distance to go by,
  * the model always decides, and only a "same" merges: a doubt keeps them apart without marking them
- * possible duplicates, so a matching town alone never takes a confirmed Incident off the map.
+ * possible duplicates, so a matching town alone never takes a confirmed Incident off the map. Those that name a place in
+ * common go first here too.
+ *
+ * A judge that was not measured (see `isMeasuredJudge`) is not asked about the pairs that only the words of the notes
+ * tell apart: see `mayAskAnyJudge` and `mayAskAnyJudgeUnlocated`. Nor, once a nearer one left a doubt, about any with no known distance.
  */
 export const deduplicateIncidents =
   (repo: PlacementRepository, judge: DuplicateJudge, budget: Budget, cities: City[], recomparison?: Recomparison) =>
   async (limit = STAGE_BATCH): Promise<DeduplicationSummary> => {
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
+    const measured = isMeasuredJudge(judge.name);
 
     async function ask(a: DedupIncident, b: DedupIncident, distanceMeters: number | null) {
       const asked = [{ a, b, distanceMeters }];
@@ -134,6 +143,7 @@ export const deduplicateIncidents =
 
     for (const incoming of await repo.undeduplicated(limit)) {
       summary.compared++;
+      const byPlaceInCommon = (a: DedupIncident, b: DedupIncident) => Number(namePlaceInCommon(incoming, b)) - Number(namePlaceInCommon(incoming, a));
       // Nothing to compare: it is outside every urban area, or it has no place to compare.
       const comparable = incoming.location !== null && incoming.dismissalReason !== "outside_urban_area";
       const candidates = comparable
@@ -154,13 +164,15 @@ export const deduplicateIncidents =
         // An unknown date, or a neighborhood both name, brings them together by chance: a doubt then takes neither off the map.
         if (verdict === "unsure" && !sharesNamedArea(candidate, incoming) && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubt(candidate);
       }
+      const doubtsSameType = doubtful !== undefined;
       // A doubt does not end the search: a "same" still wins over it.
       if (!target && comparable) {
         const compared = new Set(candidates.map(({ incident }) => incident.id));
         const loose = (await repo.placedCandidates(incoming, typesOfSameCrime(incoming.crimeType), DEDUP_WINDOW_DAYS))
           .filter(({ incident, distanceMeters }) => !compared.has(incident.id) && mayBeSameCrime(cities, incoming, incident, distanceMeters))
+          .filter(({ incident, distanceMeters }) => measured || (mayAskAnyJudge(incoming, incident, distanceMeters) && !(doubtsSameType && knownDistance(incoming, incident, distanceMeters) === null)))
           // The sort is stable: each half stays nearest first.
-          .sort((a, b) => Number(namePlaceInCommon(incoming, b.incident)) - Number(namePlaceInCommon(incoming, a.incident)))
+          .sort((a, b) => byPlaceInCommon(a.incident, b.incident))
           .slice(0, LOOSE_CANDIDATES);
         for (const { incident: candidate, distanceMeters } of loose) {
           const verdict = await ask(candidate, incoming, knownDistance(candidate, incoming, distanceMeters));
@@ -173,9 +185,14 @@ export const deduplicateIncidents =
       }
       if (!target && incoming.dismissalReason !== "outside_urban_area") {
         const types = typesOfSameCrime(incoming.crimeType);
-        const mayBeSame = (candidate: DedupIncident) => mayBeSameUnlocated(cities, incoming, candidate);
+        const mayBeSame = (candidate: DedupIncident) =>
+          mayBeSameUnlocated(cities, incoming, candidate) && (measured || (!doubtsSameType && mayAskAnyJudgeUnlocated(incoming, candidate)));
         const located = incoming.location ? [] : (await repo.locatedCandidates(incoming, types, DEDUP_WINDOW_DAYS)).filter(mayBeSame).slice(0, LOOSE_CANDIDATES);
-        const unlocated = (await repo.unlocatedCandidates(incoming, types, DEDUP_WINDOW_DAYS)).filter(mayBeSame).slice(0, UNLOCATED_CANDIDATES);
+        const unlocated = (await repo.unlocatedCandidates(incoming, types, DEDUP_WINDOW_DAYS))
+          .filter(mayBeSame)
+          // Stable too: each half stays closest in date first.
+          .sort(byPlaceInCommon)
+          .slice(0, UNLOCATED_CANDIDATES);
         for (const candidate of [...located, ...unlocated]) {
           if ((await ask(candidate, incoming, null)) === "same") {
             target = candidate;

@@ -1,11 +1,10 @@
 import type { LocationPrecision } from "../domain/extraction.ts";
 import type { City } from "../domain/locality.ts";
-import { CONFIRMED, type DedupIncident, type GeocodedPlace, type PlaceQuery, placementOf } from "../domain/placement.ts";
+import { CONFIRMED, type DedupIncident, type GeocodedPlace, type PlaceQuery, placementOf, REVIEWER_GEOCODER } from "../domain/placement.ts";
 import { precisionRank } from "@habitat/shared";
 import { type DuplicateJudge, type Geocoder, isCallFailure, type ReprocessedIncident, type ReprocessRepository } from "../domain/ports.ts";
 import type { Budget } from "./budget.ts";
-import { deduplicateIncidents, locateWith } from "./place-incidents.ts";
-import { REVIEWER_GEOCODER } from "./review.ts";
+import { deduplicateIncidents, type Located, locateWith } from "./place-incidents.ts";
 
 /** What an operator needs to recognize an Incident by. */
 export type IncidentSummary = Pick<DedupIncident, "id" | "title" | "crimeType" | "occurredOn" | "locationText" | "neighborhood" | "localityHint" | "status">;
@@ -18,7 +17,7 @@ export type ReprocessReport = {
   merged: { kept: IncidentSummary; absorbed: IncidentSummary }[];
   /** Possible duplicates the model now tells apart, or that no rule compares any more: confirmed, or left with their other doubt. */
   settled: IncidentSummary[];
-  /** Incidents left where they were because a geocoder was down. */
+  /** Incidents left where they were because a geocoder failed, even if a later one placed them: it may have placed them elsewhere. */
   unchecked: number;
 };
 
@@ -29,7 +28,30 @@ export class ReprocessInterrupted extends Error {}
 /** Some Incidents still wait to be compared for the first time. */
 export class IncidentsWaiting extends Error {}
 
-type Located = { place: GeocodedPlace; geocoder: string } | { place: null; deferred: boolean };
+/**
+ * After how many failures in a row a run stops asking a geocoder: it is down or refusing this machine, and asking it
+ * about hundreds more Incidents only takes time and may prolong the refusal. A lone failure or two does not stop it.
+ */
+export const GEOCODER_FAILURES_LIMIT = 5;
+
+/** The geocoder, which fails at once, with nothing asked, after `GEOCODER_FAILURES_LIMIT` failures in a row. */
+function givingUp(geocoder: Geocoder): Geocoder {
+  let failures = 0;
+  return {
+    name: geocoder.name,
+    async locate(query) {
+      if (failures >= GEOCODER_FAILURES_LIMIT) throw new Error(`${geocoder.name} failed ${failures} times in a row: it is not asked again in this run.`);
+      try {
+        const place = await geocoder.locate(query);
+        failures = 0;
+        return place;
+      } catch (error) {
+        failures++;
+        throw error;
+      }
+    },
+  };
+}
 
 const summaryOf = ({ id, title, crimeType, occurredOn, locationText, neighborhood, localityHint, status }: DedupIncident): IncidentSummary => ({
   id, title, crimeType, occurredOn, locationText, neighborhood, localityHint, status,
@@ -38,19 +60,27 @@ const summaryOf = ({ id, title, crimeType, occurredOn, locationText, neighborhoo
 /** Everything of an Incident that a pass may change: two equal states give the same next pass. */
 const stateOf = (incidents: ReprocessedIncident[]) => JSON.stringify(incidents.map((i) => [i.id, i]).sort(([a], [b]) => (a! < b! ? -1 : 1)));
 
+/**
+ * How far apart, in degrees, two points still count as one: about a centimeter, far below what any geocoder tells
+ * apart, so that only rounding on the way to the database and back is ignored.
+ */
+const SAME_POINT_DEGREES = 1e-7;
+
 const isMoved = (incident: DedupIncident, { point, precision }: GeocodedPlace) =>
   incident.location === null ||
   incident.geocodedPrecision !== precision ||
-  Math.abs(incident.location.longitude - point.longitude) > 1e-7 ||
-  Math.abs(incident.location.latitude - point.latitude) > 1e-7;
+  Math.abs(incident.location.longitude - point.longitude) > SAME_POINT_DEGREES ||
+  Math.abs(incident.location.latitude - point.latitude) > SAME_POINT_DEGREES;
 
 /**
  * Locates and compares again the Incidents already processed, with today's rules and from what was extracted of their
  * Publications, which are not read again. By default it only tells what would change: everything runs for real and is
- * then undone, so `apply` stores exactly that. The models' answers are kept either way, so applying asks nothing twice.
+ * then undone. `apply` does it all again and stores it: the models' answers are kept, so no pair is asked about twice, but the
+ * places are looked up again, so what it stores differs from what was told if a geocoder answers otherwise.
  *
  * What a person settled stands: a dismissed Incident is never touched, one that a reviewer confirmed or placed stays
- * where it is, and two they told apart are never compared. A place changes only for one at least as precise.
+ * where it is, and two they told apart are never compared. A place changes only for one at least as precise,
+ * and only when no geocoder failed on the way to it: that one may place it elsewhere on the next run.
  *
  * Every Incident is compared as if it had just arrived, in the order they were reported, except that the model always
  * decides, even for two at the same door, and that a doubt only marks two that were already pending as possible
@@ -63,10 +93,11 @@ export const reprocessIncidents =
   async ({ apply = false }: { apply?: boolean } = {}): Promise<ReprocessReport> => {
     if ((await repo.undeduplicated(1)).length > 0) throw new IncidentsWaiting("Some Incidents still wait to be compared for the first time.");
 
+    const asked = geocoders.map(givingUp);
     const answers = new Map<string, Located>();
     const locate = async (query: PlaceQuery) => {
       const key = JSON.stringify(query);
-      const answer = answers.get(key) ?? (await locateWith(geocoders, query));
+      const answer = answers.get(key) ?? (await locateWith(asked, query));
       answers.set(key, answer);
       return answer;
     };
@@ -101,13 +132,14 @@ export const reprocessIncidents =
       const merged: ReprocessReport["merged"] = [];
 
       async function relocate(incident: ReprocessedIncident) {
-        const { place, ...how } = await locate(incident.query);
-        if (!place || !isMoved(incident, place)) return;
+        const located = await locate(incident.query);
+        if (!located.place || located.afterFailure || !isMoved(incident, located.place)) return;
+        const { place, geocoder } = located;
         // Neither a coarser place nor a bare locality replaces the point it has.
         if (incident.location && (place.precision === "none" || precisionRank(place.precision) < precisionRank(incident.geocodedPrecision))) return;
         const standing = incident.reviewReason === "unresolved_location" ? CONFIRMED : incident;
         const placement = placementOf(standing, place, await tx.urbanAreaAt(place.point));
-        await tx.place(incident.id, placement, "geocoder" in how ? how.geocoder : null);
+        await tx.place(incident.id, placement, geocoder);
       }
 
       async function pass(incidents: ReprocessedIncident[]) {
@@ -141,7 +173,10 @@ export const reprocessIncidents =
         for (const [candidate, incoming] of doubts) {
           // Each keeps the first doubt that still holds, as when it first arrived.
           if (marked.has(incoming.id) || ![candidate, incoming].every(({ id }) => doubted.has(id) && !absorbed.has(id))) continue;
-          await tx.markPossibleDuplicates(candidate, incoming);
+          // As they stand now: a merge after the doubt may have settled what either was pending for.
+          const [one, other] = [await tx.find(candidate.id), await tx.find(incoming.id)];
+          if (!one || !other) continue;
+          await tx.markPossibleDuplicates(one, other);
           marked.add(incoming.id);
         }
       }
@@ -166,7 +201,7 @@ export const reprocessIncidents =
         settled: kept.filter(({ old, now }) => old.possibleDuplicateOf !== null && now.possibleDuplicateOf === null).map(({ now }) => summaryOf(now)),
         unchecked: before.filter((incident) => {
           const answer = mayMove(incident) ? answers.get(JSON.stringify(incident.query)) : undefined;
-          return answer?.place === null && answer.deferred;
+          return answer !== undefined && (answer.place ? answer.afterFailure : answer.deferred);
         }).length,
       };
     });
