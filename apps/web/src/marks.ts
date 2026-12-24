@@ -30,7 +30,7 @@ const gravestFirst = (a: ExportedIncident, b: ExportedIncident): number =>
 
 type Place = { key: string; count: number } & BandCounts;
 
-export const countBands = (incidents: ExportedIncident[]): BandCounts => {
+const countBands = (incidents: ExportedIncident[]): BandCounts => {
   const bands: BandCounts = { low: 0, mid: 0, high: 0 };
   for (const incident of incidents) {
     const band = severityBand(incident.crimeType);

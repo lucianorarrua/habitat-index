@@ -85,6 +85,21 @@ export const IncidentTile = ({ type, size }: { type: CrimeType; size: number }) 
   <TileSvg group={groupOf(type)} tone={severityBand(type) ?? "none"} size={size} />
 );
 
+/**
+ * The Incidents of one exact point: the gravest one's tile, with their number at the corner when there are several.
+ * It must not look like a cluster, because no zoom takes them apart: pressing it opens the detail.
+ */
+export const PlaceTile = ({ type, count, size }: { type: CrimeType; count: number; size: number }) => (
+  <span className="relative block">
+    <IncidentTile type={type} size={size} />
+    {count > 1 && (
+      <span className="absolute -top-2.5 -right-2.5 grid h-5 min-w-5 place-items-center rounded-full border-[1.5px] border-surface bg-ink px-1 text-credit leading-none font-bold text-surface tabular-nums">
+        {count}
+      </span>
+    )}
+  </span>
+);
+
 /** A group's tile where no severity applies, as in the filters: a group holds types of different severities. */
 export const GroupTile = ({ group, size }: { group: CrimeGroupId; size: number }) => <TileSvg group={group} tone="neutral" size={size} />;
 

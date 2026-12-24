@@ -50,6 +50,16 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
         </button>
       </div>
 
+      {incidents.length > 1 && (
+        <nav className="flex shrink-0 items-center justify-between border-b border-joint px-1" aria-label="Hechos en este lugar">
+          <StepButton label="Hecho anterior" turn="rotate-90" enabled={index > 0} onStep={() => onIndexChange(index - 1)} />
+          <p className="font-semibold tabular-nums" aria-live="polite">
+            {index + 1} de {incidents.length} hechos en este lugar
+          </p>
+          <StepButton label="Hecho siguiente" turn="-rotate-90" enabled={index < incidents.length - 1} onStep={() => onIndexChange(index + 1)} />
+        </nav>
+      )}
+
       <div ref={body} className="scroll-slim overflow-y-auto p-4 desktop:p-5">
         <h2 ref={title} id={titleId} tabIndex={-1} aria-live="polite" className="mb-3 text-title font-semibold text-balance outline-none">
           {incident.title}
@@ -84,16 +94,6 @@ export function IncidentDetail({ ref, incidents, index, onIndexChange, onClose }
           ))}
         </ul>
       </div>
-
-      {incidents.length > 1 && (
-        <nav className="flex items-center justify-between border-t border-joint px-1" aria-label="Hechos en este lugar">
-          <StepButton label="Hecho anterior" turn="rotate-90" enabled={index > 0} onStep={() => onIndexChange(index - 1)} />
-          <p className="tabular-nums" aria-live="polite">
-            {index + 1} de {incidents.length} hechos en este lugar
-          </p>
-          <StepButton label="Hecho siguiente" turn="-rotate-90" enabled={index < incidents.length - 1} onStep={() => onIndexChange(index + 1)} />
-        </nav>
-      )}
     </section>
   );
 }

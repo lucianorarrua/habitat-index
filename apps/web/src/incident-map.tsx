@@ -5,9 +5,9 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import { createPortal } from "react-dom";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE } from "./map-style.ts";
-import { type Bounds, countBands, type Mark, markIndex, placeKey } from "./marks.ts";
+import { type Bounds, type Mark, markIndex, placeKey, samePlace } from "./marks.ts";
 import { countIncidents, dateText, placeText } from "./text.ts";
-import { ClusterTile, IncidentTile } from "./tile.tsx";
+import { ClusterTile, PlaceTile } from "./tile.tsx";
 
 // MapLibre looks for its worker next to its own module, where Vite neither serves nor bundles it; without
 // it no tile of the base map is drawn.
@@ -25,6 +25,7 @@ const LOCALE = {
 
 const SELECTED_SIZE = 46;
 const TILE_SIZE = 27; // 24px of tile plus its light joint.
+const SHARED_SIZE = 34;
 
 const MAX_ZOOM = 18;
 
@@ -167,7 +168,7 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
                 place={mark.key}
                 onClick={() => onSelect(mark.incidents[0]!)}
               >
-                <PlaceFigure incidents={mark.incidents} />
+                <PlaceTile type={mark.incidents[0]!.crimeType} count={mark.incidents.length} size={mark.incidents.length > 1 ? SHARED_SIZE : TILE_SIZE} />
               </MapMark>
             ),
           )}
@@ -182,16 +183,12 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
           place={selectedKey}
           onClick={() => onSelect(selected)}
         >
-          <IncidentTile type={selected.crimeType} size={SELECTED_SIZE} />
+          <PlaceTile type={selected.crimeType} count={samePlace(incidents, selected).length} size={SELECTED_SIZE} />
         </MapMark>
       )}
     </>
   );
 }
-
-/** One Incident is its tile; several at one address are a count, like any other cluster. */
-const PlaceFigure = ({ incidents }: { incidents: ExportedIncident[] }) =>
-  incidents.length === 1 ? <IncidentTile type={incidents[0]!.crimeType} size={TILE_SIZE} /> : <ClusterTile count={incidents.length} bands={countBands(incidents)} />;
 
 function placeLabel(incidents: ExportedIncident[]): string {
   const [incident] = incidents;

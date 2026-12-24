@@ -190,7 +190,8 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 - **Forma:** cuadrado cemento claro con borde de tinta, el número al centro y, abajo, una barra con la proporción de cada rango de Gravedad. Así un hecho grave no se pierde dentro del número.
 - **Tamaño:** 34px hasta 9 Hechos, 42px hasta 49 y 50px desde 50. Crece poco a propósito.
 - **Al tocarla:** el mapa se acerca lo justo para que se abra.
-- **A escala de calle** (desde el zoom 16) solo quedan juntos los Hechos del mismo punto. Esa marca abre el detalle, que permite pasar de uno a otro.
+- **A escala de calle** (desde el zoom 16) no quedan agrupaciones.
+- **Varios Hechos en la misma dirección** no son una agrupación, porque ningún zoom los separa, y no se ven como una: llevan la baldosa del más grave, de 34px, con la cantidad en un círculo en la esquina. Al tocarla se abre el detalle, que arriba dice «1 de 4 hechos en este lugar» y permite pasar de uno a otro.
 - **Con filtros:** se reagrupa con los Hechos que quedan, así que el número siempre coincide con lo filtrado.
 - **Lector de pantalla:** «38 hechos: 20 de gravedad 1 a 3, 12 de 4 a 6, 6 de 7 a 10. Acercar».
 
