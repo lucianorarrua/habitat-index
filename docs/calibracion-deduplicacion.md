@@ -4,7 +4,32 @@ Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando
 
 ## Hechos sin fecha conocida
 
-Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) se compara usando el día de la **Publicación**, así que solo encuentra **Hechos** de los **N = 3 días** cercanos a la nota. Decide siempre el LLM y solo "el mismo" fusiona: una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`) guarda como provisoria la fecha de la **Publicación**: el crimen ocurrió ese día o cualquiera anterior. Primero se compara como los demás, a **N = 3 días** o menos de la nota. Si no coincide con ninguno, se lo busca **sin límite hacia atrás** entre los del mismo **Tipo de delito** ocurridos hasta el día de la nota, y entre los otros sin fecha conocida:
+
+- a menos de **X = 1000 m**; o
+- cuando la distancia no dice nada (alguno está ubicado solo en la calle, las dos notas nombran el barrio en el que se ubicó a uno, o alguno no tiene ubicación), si las notas no nombran localidades distintas y nombran una calle, un barrio o un lugar en común.
+
+Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es del mismo día o posterior, y absorbe a todos los que el modelo reconozca. Así el orden de llegada no cambia qué se une ni con qué fecha queda, salvo por el tope.
+
+Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALLED_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM y solo "el mismo" une, y queda la fecha conocida. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+
+### Prueba con casos reales
+
+El 2026-12-24, sobre una copia de la base local (540 **Hechos**, 30 pendientes por fecha desconocida), `reprocess` hizo 19 consultas nuevas a `claude-code/claude-sonnet-5-6@dedup-v5`, y otras 3 fueron controles que la búsqueda no compara porque salen de una misma nota. No se volvieron a ubicar los **Hechos**.
+
+| Respuesta | Pares | Qué eran, leyendo las notas |
+|---|---|---|
+| el mismo | 8 | 8 correctos, entre ellos un homicidio de 2020 y otro de 2022 recordados por sus juicios |
+| distintos | 12 | ninguno se unió; incluye dos robos en una misma cochera y daños de distintos años a las mismas letras corpóreas |
+| duda | 2 | quedaron separados, sin sacar a nadie del mapa |
+
+Una segunda corrida no encontró nada más. Es una muestra chica, de una base con poca historia: conviene repetirla después de la **Carga histórica**.
+
+### Límites conocidos
+
+- Un **Hecho** sin fecha ni ubicación cuya nota no nombra ningún lugar en común con la otra no se compara fuera de los **N = 3 días**.
+- Solo se busca entre los del mismo **Tipo de delito**, no entre tipos que pueden ser el mismo caso.
+- Si hay más de 3 candidatos y el correcto no está entre los primeros, queda pendiente para una revisión humana.
 
 ## El mismo hecho contado de otra manera
 
@@ -114,6 +139,7 @@ Con cualquier otro, incluido el juez por defecto, no se comparan:
 - dos **Hechos** a más de **X**, con alguno ubicado solo en el barrio y ninguno solo en la calle;
 - un **Hecho** sin ubicación con uno ya ubicado que llegó antes, ni con uno de otro tipo;
 - dos **Hechos**, con alguno ubicado solo en la calle o sin ubicación, cuyas notas nombran distintas partes de una misma ciudad ("Colastiné" y "Santa Fe");
+- un **Hecho** con fecha desconocida con otro fuera de los **N = 3 días** (ver "Hechos sin fecha conocida");
 - ningún par sin distancia, una vez que el modelo dudó de otro **Hecho** más cercano.
 
 El resto de las comparaciones corre igual. Vale para la corrida diaria, `backfill` y `reprocess`, y el comando avisa al empezar que el juez no está medido. El `worker` no acepta jueces `claude-code`, así que hoy nunca hace estas comparaciones: solo se hacen con `assess`, `place`, `backfill` y `reprocess`.

@@ -1,7 +1,7 @@
 import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType, Point } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
-import { asPossibleDuplicate, type DedupIncident, type Placement } from "../domain/placement.ts";
+import { asPossibleDuplicate, type DedupIncident, hasUnknownDate, type Placement } from "../domain/placement.ts";
 import type { PlacementRepository, ReprocessRepository, ReviewRepository } from "../domain/ports.ts";
 import { extractedWhere } from "./drizzle-repository.ts";
 
@@ -209,6 +209,32 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
         )
         .orderBy(sql`abs(${incidents.occurredOn} - ${incident.occurredOn}::date)`, ORDER);
       return rows.map(toDedupIncident);
+    },
+
+    async recalledCandidates(incident) {
+      const point = tuple(incident.location);
+      const distance = point
+        ? sql<number | null>`ST_Distance(${incidents.location}::geography, ST_SetSRID(ST_MakePoint(${point[0]}, ${point[1]}), 4326)::geography)`
+        : sql<number | null>`NULL::float8`;
+      const isUndated = sql`(${incidents.reviewReason} IS NOT DISTINCT FROM 'unknown_date')`;
+      // Two unknown dates may be any one day; a known one must not come after the note that recalls the other.
+      const mayCoincide = hasUnknownDate(incident)
+        ? sql`(${isUndated} OR ${incidents.occurredOn} <= ${incident.occurredOn}::date)`
+        : sql`(${isUndated} AND ${incidents.occurredOn} >= ${incident.occurredOn}::date)`;
+      const rows = await db
+        .select({ row: incidents, distanceMeters: distance })
+        .from(incidents)
+        .where(
+          sql`${incidents.id} <> ${incident.id}
+            AND ${incidents.deduplicatedAt} IS NOT NULL
+            AND ${incidents.status} <> 'dismissed'
+            AND ${incidents.crimeType} = ${incident.crimeType}
+            AND ${mayCoincide}
+            AND NOT (${isUndated} AND ${incidents.possibleDuplicateOf} IS NOT NULL)
+            AND ${isComparableWith(incident.id)}`,
+        )
+        .orderBy(sql`${distance} ASC NULLS LAST, abs(${incidents.occurredOn} - ${incident.occurredOn}::date), ${ORDER}`);
+      return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: distanceMeters === null ? null : Number(distanceMeters) }));
     },
 
     async merge(incomingId, targetId, merged) {

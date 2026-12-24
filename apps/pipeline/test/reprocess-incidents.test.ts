@@ -231,6 +231,46 @@ describe("reprocessing the Incidents already stored", () => {
     expect(await standing()).toEqual(after);
   });
 
+  describe("when one recalls a crime with no date", () => {
+    beforeEach(() => {
+      const robbery = { crimeType: "hurto", neighborhood: null, locationPrecision: "address" } as const;
+      llm.script("hurto uno", { incidents: [{ ...robbery, title: "Uno", locationText: "Moreno 3600" }] });
+      llm.script("hurto dos", { incidents: [{ ...robbery, title: "Dos", locationText: "Moreno 3100" }] });
+      llm.script("recuerdan", { incidents: [{ ...robbery, title: "Pasado", locationText: "Peñaloza 9999", daysBeforePublication: null, undatedPast: true }] });
+      georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+      georef.knows("Moreno 3100", CLOSE);
+      // A wrong point kept it from being compared: today's geocoder puts it by the others.
+      georef.knows("Peñaloza 9999", FAR);
+    });
+
+    it("joins it with the one stored years before, which keeps its date; then a second run finds nothing", async () => {
+      await settle([await publish("a", "Hurto uno.", "2024-03-05")]);
+      await settle([await publish("b", "Recuerdan un hurto.")]);
+      expect(await standing()).toMatchObject({ Pasado: ["pending_review", "unknown_date", 1] });
+      georef.knows("Peñaloza 9999", CLOSE);
+      llm.judgeSays("same");
+
+      const report = await pipeline.reprocessIncidents({ apply: true });
+
+      expect(report.merged).toMatchObject([{ kept: { title: "Uno", occurredOn: "2024-03-05" }, absorbed: { title: "Pasado" } }]);
+      expect(await stored()).toMatchObject([{ status: "confirmed", occurredOn: "2024-03-05" }]);
+      expect(await pipeline.reprocessIncidents({ apply: true })).toMatchObject({ merged: [], settled: [] });
+    });
+
+    it("joining it with a possible duplicate does not settle that doubt, as a confirmed report would", async () => {
+      await settle([await publish("a", "Hurto uno.", "2024-03-05")]);
+      await settle([await publish("b", "Hurto dos.", "2024-03-05")]);
+      await settle([await publish("c", "Recuerdan un hurto.")]);
+      expect(await standing()).toMatchObject({ Uno: ["pending_review", "possible_duplicate", 1], Dos: ["pending_review", "possible_duplicate", 1] });
+      georef.knows("Peñaloza 9999", CLOSE);
+      llm.judgeSays((a, b) => ([a, b].includes("Pasado") && [a, b].includes("Uno") ? "same" : "unsure"));
+
+      await pipeline.reprocessIncidents({ apply: true });
+
+      expect(await standing()).toEqual({ Uno: ["pending_review", "possible_duplicate", 2], Dos: ["pending_review", "possible_duplicate", 1] });
+    });
+  });
+
   it("a person's decision on one that is being merged away waits, and then is told it no longer exists", async () => {
     await keptApartByAWrongPoint();
     const id = await idOf("Cartera");

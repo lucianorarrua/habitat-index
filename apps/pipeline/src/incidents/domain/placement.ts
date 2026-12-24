@@ -200,10 +200,10 @@ const isPlacedAt = (precision: LocationPrecision, a: DedupIncident, b: DedupInci
 export const sharesNamedArea = (a: DedupIncident, b: DedupIncident) => isPlacedAt("neighborhood", a, b) && namePlaceInCommon(a, b);
 
 /**
- * How far apart two placed Incidents are, or `null` when that says nothing: one placed only on its street may
+ * How far apart two Incidents are, or `null` when either has no place (no distance is given) or when that says nothing: one placed only on its street may
  * have been put anywhere along it, or on a namesake, and so may a neighborhood (see `sharesNamedArea`).
  */
-export const knownDistance = (a: DedupIncident, b: DedupIncident, distanceMeters: number): number | null =>
+export const knownDistance = (a: DedupIncident, b: DedupIncident, distanceMeters: number | null): number | null =>
   isPlacedAt("street", a, b) || sharesNamedArea(a, b) ? null : distanceMeters;
 
 /** Whether lying close together backs a doubt about two placed Incidents, so that it leaves both pending. */
@@ -251,6 +251,23 @@ export const mayAskAnyJudge = (a: DedupIncident, b: DedupIncident, distanceMeter
  */
 export const mayAskAnyJudgeUnlocated = (incoming: DedupIncident, candidate: DedupIncident): boolean =>
   candidate.location === null && incoming.crimeType === candidate.crimeType && mayShareLocality([], incoming, candidate);
+
+/**
+ * How many Incidents out of the date window one is compared with when either date is unknown: any crime of the past may be
+ * the one a note recalls, so with no cap the model calls would grow with the history.
+ */
+export const RECALLED_CANDIDATES = 3;
+
+/**
+ * Whether two Incidents of the same type, at least one with an unknown date, may be one crime by where they
+ * happened, whatever their dates: within `DEDUP_RADIUS_METERS` or, when no distance is known (see `knownDistance`; `null`
+ * when either has no place), if their towns do not differ and both notes name a place in common.
+ */
+export function mayBeRecalled(cities: City[], a: DedupIncident, b: DedupIncident, distanceMeters: number | null): boolean {
+  if (a.crimeType !== b.crimeType || !(hasUnknownDate(a) || hasUnknownDate(b))) return false;
+  if (distanceMeters !== null && distanceMeters <= DEDUP_RADIUS_METERS) return true;
+  return knownDistance(a, b, distanceMeters) === null && mayShareLocality(cities, a, b) && namePlaceInCommon(a, b);
+}
 
 /** Two candidates placed precisely, close together, on the same exact day need no model to be merged. */
 export function isSureDuplicate(a: Dated, b: Dated, distanceMeters: number): boolean {
