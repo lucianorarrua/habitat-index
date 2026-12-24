@@ -2,7 +2,7 @@ import type { SecurityLayerExport } from "@habitat/shared";
 import type * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo } from "react";
 import { GROUND, HATCH, INK } from "./ground.ts";
-import { FIRST_LAYER_OVER_CELLS, NAME_LAYERS, NAME_PAINT, NAME_PAINT_OVER_CELLS } from "./map-style.ts";
+import { FIRST_LAYER_OVER_CELLS, FIRST_NAME_LAYER, NAME_LAYERS, NAME_PAINT, NAME_PAINT_OVER_CELLS } from "./map-style.ts";
 import { cellFeatures, type LayerView, separatorZoom, zoneFeatures } from "./security-layer.ts";
 
 const CELLS_SOURCE = "security-cells";
@@ -67,7 +67,8 @@ function addCellLayers(map: maplibregl.Map) {
   map.addSource(ZONES_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, tolerance: 0 });
   map.addLayer(
     { id: ZONE_OUTLINES, type: "line", source: ZONES_SOURCE, layout: { "line-join": "round" }, paint: { "line-color": INK, "line-width": 1.5 } },
-    FIRST_LAYER_OVER_CELLS,
+    // Over the streets, which would cut it into dashes.
+    FIRST_NAME_LAYER,
   );
 }
 

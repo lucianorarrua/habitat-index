@@ -26,6 +26,8 @@ export const NAME_LAYERS = ["street-minor-name", "street-major-name", "neighborh
 
 /** The Cells go right under it: they cover the parks, and the water and the streets stay on top. */
 export const FIRST_LAYER_OVER_CELLS = "water";
+/** The first of the names: what goes before it is over the streets and under every name. */
+export const FIRST_NAME_LAYER = "water-name";
 
 export const BASE_MAP_SOURCE = "openmaptiles";
 
