@@ -1,8 +1,8 @@
 import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts";
 import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { Geocoder } from "../../domain/ports.ts";
-import { samePlaceName } from "../../domain/placement.ts";
-import { addressText, firstStreet, streetAndNumber } from "./place-text.ts";
+import { certainCityOf, type City, localityNames, samePlaceName } from "../../domain/locality.ts";
+import { addressTexts, firstStreet, streetAndNumber } from "./place-text.ts";
 
 const API = "https://photon.komoot.io";
 
@@ -18,6 +18,10 @@ export type PhotonOptions = {
   state: string;
   /** The locality asked when the Publication names none: the urban area's main city. */
   defaultLocality: string;
+  /** The urban area's cities, so that a district given as the locality is looked for in its city. */
+  cities?: City[];
+  /** Whether it looks only for streets or only for areas (the neighborhood, then the locality); both by default. */
+  only?: "streets" | "areas";
   baseUrl?: string;
 };
 
@@ -36,7 +40,7 @@ function precisionOf(type: string | undefined): LocationPrecision {
  * area. A result in another province or town is no answer: Photon falls back to the closest name it
  * knows anywhere. A query it rejects is no answer either: the next, coarser one tries.
  */
-export function photonGeocoder({ http, state, defaultLocality, baseUrl = API }: PhotonOptions): Geocoder {
+export function photonGeocoder({ http, state, defaultLocality, cities = [], only, baseUrl = API }: PhotonOptions): Geocoder {
   async function search(fields: Record<string, string>, locality: string) {
     const params = new URLSearchParams({ ...fields, city: locality, state, countrycode: "AR", limit: "1" });
     const response = await getUnlessRejected(http, `${baseUrl}/structured?${params}`);
@@ -53,17 +57,28 @@ export function photonGeocoder({ http, state, defaultLocality, baseUrl = API }: 
   return {
     name: "photon",
     async locate({ locationText, neighborhood, locality, precision }) {
-      const town = locality ?? defaultLocality;
-      const queries: Record<string, string>[] = [];
+      const streets: Record<string, string>[] = [];
       if (locationText && (precision === "address" || precision === "intersection" || precision === "street")) {
-        const text = addressText(locationText);
-        const address = precision === "address" ? streetAndNumber(text) : null;
-        queries.push(address ? { street: address.street, housenumber: address.number } : { street: firstStreet(text) });
+        for (const text of addressTexts(locationText)) {
+          const address = precision === "address" ? streetAndNumber(text) : null;
+          streets.push(address ? { street: address.street, housenumber: address.number } : { street: firstStreet(text) });
+        }
       }
-      const district = neighborhood ?? (precision === "neighborhood" ? locationText : null);
-      if (district) queries.push({ district });
-      queries.push({});
-      for (const fields of queries) {
+      if (only !== "areas") {
+        for (const fields of streets) {
+          // In the locality as given: a street of a district may have a namesake elsewhere in its city.
+          const place = await search(fields, locality ?? defaultLocality);
+          if (place) return place;
+        }
+      }
+      if (only === "streets") return null;
+      const city = locality === null ? undefined : (certainCityOf(cities, locality)?.name ?? undefined);
+      const [named] = locality === null ? [] : localityNames(locality);
+      const part = city && named && !samePlaceName(named, city) ? named : null;
+      const town = city ?? locality ?? defaultLocality;
+      const district = neighborhood ?? part ?? (precision === "neighborhood" ? locationText : null);
+      const areas: Record<string, string>[] = district ? [{ district }, {}] : [{}];
+      for (const fields of areas) {
         const place = await search(fields, town);
         if (place) return place;
       }

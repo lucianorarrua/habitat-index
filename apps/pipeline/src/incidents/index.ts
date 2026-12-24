@@ -6,7 +6,9 @@ export type {
   GeocodedPlace,
   PlaceQuery,
 } from "./domain/placement.ts";
-export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, mayShareLocality, SURE_DUPLICATE_METERS, UNLOCATED_CANDIDATES } from "./domain/placement.ts";
+export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, mayBeSameCrime, mayBeSameUnlocated, mayShareLocality, SURE_DUPLICATE_METERS, UNLOCATED_CANDIDATES } from "./domain/placement.ts";
+export { isMeasuredJudge, MEASURED_JUDGES, unmeasuredJudgeWarning } from "./domain/measured-judges.ts";
+export { type City, sameTown } from "./domain/locality.ts";
 export type {
   DismissalReason,
   IncidentStatus,
@@ -67,10 +69,14 @@ export {
   locateWith,
   settledNone,
 } from "./application/place-incidents.ts";
-export { IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
+export { IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutDate, IncidentWithoutLocation, pendingIncidents, type Resolution, resolveIncident } from "./application/review.ts";
+export { GEOCODER_FAILURES_LIMIT, IncidentsWaiting, type IncidentSummary, ReprocessBudgetSpent, ReprocessInterrupted, reprocessIncidents, type ReprocessReport } from "./application/reprocess.ts";
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";
 export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-repository.ts";
+export { rememberingJudge } from "./infrastructure/remembering-judge.ts";
 export { georefGeocoder } from "./infrastructure/geocoding/georef.ts";
+export { georefTownGeocoder } from "./infrastructure/geocoding/georef-towns.ts";
+export { landmarkGeocoder, neighborhoodGeocoder } from "./infrastructure/geocoding/known-places.ts";
 export { photonGeocoder } from "./infrastructure/geocoding/photon.ts";
 export { fileExportTarget } from "./infrastructure/file-export-target.ts";
 export { drizzleAssessmentRepository } from "./infrastructure/drizzle-assessment-repository.ts";

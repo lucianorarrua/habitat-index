@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mayBeSameCrime, merge, mergeByReviewer } from "../src/incidents/domain/placement.ts";
+import { mayBeSameCrime, merge, mergeByReviewer, namePlaceInCommon } from "../src/incidents/domain/placement.ts";
+import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import type { DedupIncident } from "../src/incidents/index.ts";
 
 const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
@@ -9,7 +10,7 @@ const incident = (overrides: Partial<DedupIncident>): DedupIncident => ({
   occurredOnApproximate: false,
   locationText: "barrio Sur",
   neighborhood: "Sur",
-  localityHint: "Santa Fe",
+  localityHint: "Santa Fe", locationPrecision: "neighborhood",
   vehicle: null,
   title: "Robo",
   location: { longitude: -60.7, latitude: -31.633 },
@@ -53,6 +54,27 @@ describe("merging a later report into an Incident", () => {
       geocodedPrecision: "address",
       urbanArea: "gran-santa-fe",
       geocoder: "georef",
+    });
+  });
+
+  describe("when a reviewer placed one of them", () => {
+    const byReviewer = incident({ id: "reviewed", locationText: "barrio Roma", location: { longitude: -60.72, latitude: -31.63 }, geocodedPrecision: "neighborhood", geocoder: "reviewer" });
+    const byGeocoder = incident({ id: "geocoded", locationText: "Moreno 3600", geocodedPrecision: "address", geocoder: "georef" });
+
+    it.each([
+      ["the one absorbed", byGeocoder, byReviewer],
+      ["the one that stays", byReviewer, byGeocoder],
+      ["the one absorbed, as precise as the other", { ...byGeocoder, geocodedPrecision: "neighborhood" as const }, byReviewer],
+    ])("keeps the reviewer's place, though less precise: %s", (_, target, incoming) => {
+      expect(merge(target, incoming)).toMatchObject({ locationText: "barrio Roma", location: byReviewer.location, geocodedPrecision: "neighborhood", geocoder: "reviewer" });
+    });
+
+    it("keeps the more precise one when a reviewer placed both, or its own when they tie", () => {
+      const finer = { ...byGeocoder, geocoder: "reviewer" };
+
+      expect(merge(byReviewer, finer)).toMatchObject({ locationText: "Moreno 3600" });
+      expect(merge(finer, byReviewer)).toMatchObject({ locationText: "Moreno 3600" });
+      expect(merge(byReviewer, { ...byReviewer, locationText: "barrio Sur" })).toMatchObject({ locationText: "barrio Roma" });
     });
   });
 
@@ -184,7 +206,27 @@ describe("whether two notes placed only on a street, kilometers apart, may tell 
     ["a prefix with no name", onStreet("Lamadrid", "barrio "), onStreet("barrio Sur", null), false],
     ["only common words", onStreet("ruta 1, pasaje 5", null), onStreet("Ruta 11, pasaje 9, bulevar", null), false],
   ])("%s", (_, a, b, expected) => {
-    expect(mayBeSameCrime(a, b, 9000)).toBe(expected);
-    expect(mayBeSameCrime(b, a, 9000)).toBe(expected);
+    expect(mayBeSameCrime(GRAN_SANTA_FE.cities, a, b, 9000)).toBe(expected);
+    expect(mayBeSameCrime(GRAN_SANTA_FE.cities, b, a, 9000)).toBe(expected);
+  });
+});
+
+describe("whether two notes name a place in common", () => {
+  const note = (locationText: string, neighborhood: string | null) => incident({ locationText, neighborhood });
+
+  it.each([
+    ["only a generic wording", note("vía pública, barrio Chalet", "Chalet"), note("vía pública, barrio Pompeya", "Pompeya"), false],
+    ["only a generic wording, with the neighborhood just in the text", note("vía pública, barrio Chalet", null), note("vía pública, barrio Pompeya", null), false],
+    ["an abandoned warehouse in each", note("galpón abandonado", "Chalet"), note("un galpón abandonado de barrio Pompeya", null), false],
+    ["a building site in each, with no neighborhood", note("obra en construcción", null), note("una obra en construcción", null), false],
+    ["one unlisted word, in different neighborhoods", note("la gomería", "Chalet"), note("una gomería", "Pompeya"), false],
+    ["one unlisted word, in different neighborhoods of the text", note("gomería de barrio Chalet", null), note("gomería, B° Pompeya", null), false],
+    ["a corner, though each gives another neighborhood", note("Lamadrid y Jujuy", "Chalet"), note("esquina de calles Lamadrid y Jujuy", "Sur"), true],
+    ["a street, when only one gives the neighborhood", note("Arenales al 2300", "Chalet"), note("calle Arenales", null), true],
+    ["a street, in a neighborhood and a part of it", note("Arenales al 2300", "Candioti"), note("calle Arenales", "Candioti Sur"), true],
+    ["a neighborhood that the other gives in its place", note("casa 122 del barrio Favaloro, Colastiné", "Favaloro"), note("vivienda en el sector conocido como Favaloro, Colastiné Norte", "Colastiné Norte"), true],
+  ])("%s", (_, a, b, expected) => {
+    expect(namePlaceInCommon(a, b)).toBe(expected);
+    expect(namePlaceInCommon(b, a)).toBe(expected);
   });
 });

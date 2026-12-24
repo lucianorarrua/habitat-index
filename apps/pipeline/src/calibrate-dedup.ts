@@ -1,18 +1,19 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { goldPairs, type GoldPair, type PlacedGold, summarizeUnlocated, unlocatedMatches, within } from "./evaluation/dedup-calibration.ts";
+import { goldPairs, type GoldPair, type PlacedGold, looseQuestions, summarizeUnlocated, unlocatedMatches, within } from "./evaluation/dedup-calibration.ts";
 import { readGoldenIncidents } from "./evaluation/golden-set.ts";
+import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import {
   DEDUP_RADIUS_METERS,
   DEDUP_WINDOW_DAYS,
   type Geocoder,
   type GeocodedPlace,
-  georefGeocoder,
+  isCallFailure,
   isSureDuplicate,
+  judgeFrom,
   locateWith,
-  photonGeocoder,
   type PlaceQuery,
   SURE_DUPLICATE_METERS,
   UNLOCATED_CANDIDATES,
@@ -21,20 +22,24 @@ import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
 /**
  * Calibrates deduplication's thresholds against the golden set's duplicate groups, outside the test
- * suite because it geocodes every labeled Incident through the real geocoders (Georef, then Photon), at
+ * suite because it geocodes every labeled Incident through the real geocoders (see `geocodersFor`), at
  * one request per second per host. For a grid of radii and windows it reports how many true duplicate
  * pairs become candidates (recall) and how many distinct pairs do too (each one a model call, or a
- * wrong merge when it also meets the "sure" rule). It also measures the matching not done yet: an Incident
- * with no place against the located ones, and the model calls it would cost. The chosen values live in
+ * wrong merge when it also meets the "sure" rule). It also measures the matching of an
+ * Incident with no place against the located ones, and the most model calls it costs, without
+ * asking for a place named in common as deduplication does. The chosen values live in
  * `incidents/domain/placement.ts` and docs/calibracion-deduplicacion.md.
  *
- *   pnpm -F @habitat/pipeline calibrate-dedup [--places places.json] [--out report.json]
+ *   pnpm -F @habitat/pipeline calibrate-dedup [--places places.json] [--judge claude-code:claude-sonnet-5-6] [--out report.json]
  *
  * `--places` caches what the geocoders answered to each query, so a later run only asks what is missing. An
  * answer given while a geocoder was failing is not cached, since that geocoder may have placed it better.
  * Use a new file after changing a geocoder.
+ *
+ * `--judge` also asks that model about every pair that only the comparisons with no useful distance ask about, and tells
+ * how many distinct Incidents it would have merged: any at all means those comparisons must not be used as they are.
  */
-const { values } = parseArgs({ options: { places: { type: "string" }, out: { type: "string" } } });
+const { values } = parseArgs({ options: { places: { type: "string" }, judge: { type: "string" }, out: { type: "string" } } });
 const GOLDEN_SET = fileURLToPath(new URL("../../../evals/golden-set", import.meta.url));
 
 const incidents = await readGoldenIncidents(GOLDEN_SET);
@@ -59,14 +64,13 @@ async function readPlaces(file: string | undefined): Promise<PlacesCache> {
   return cache;
 }
 
-const { province, mainLocality } = GRAN_SANTA_FE;
 const http = fetchHttpClient();
 /** How many Incidents each geocoder failed on, even when the next one placed them. */
 const errors: Record<string, number> = {};
 
 /** `locateWith` hides a failure when another geocoder answers: this counts it on the way. */
 function countingErrors(geocoder: Geocoder): Geocoder {
-  errors[geocoder.name] = 0;
+  errors[geocoder.name] ??= 0;
   return {
     name: geocoder.name,
     async locate(query) {
@@ -80,10 +84,7 @@ function countingErrors(geocoder: Geocoder): Geocoder {
     },
   };
 }
-const geocoders = [
-  georefGeocoder({ http, province, defaultLocality: mainLocality }),
-  photonGeocoder({ http, state: province, defaultLocality: mainLocality }),
-].map(countingErrors);
+const geocoders = geocodersFor(GRAN_SANTA_FE, http).map(countingErrors);
 const totalErrors = () => Object.values(errors).reduce((sum, count) => sum + count, 0);
 
 async function geocodeAll(): Promise<Located[]> {
@@ -118,7 +119,7 @@ const isLocated = ({ place }: Located) => place !== null && place.precision !== 
 const geocoding = {
   incidents: incidents.length,
   /** Placed finer than a locality, by geocoder. */
-  located: Object.fromEntries(geocoders.map(({ name }) => [name, answers.filter((a) => isLocated(a) && a.geocoder === name).length])),
+  located: Object.fromEntries(Object.keys(errors).map((name) => [name, answers.filter((a) => isLocated(a) && a.geocoder === name).length])),
   localityOnly: answers.filter((a) => a.place !== null && !isLocated(a)).length,
   notFound: answers.filter((a) => a.place === null).length,
   errors,
@@ -167,8 +168,8 @@ for (const pair of missed) {
     `  missed ${pair.a.duplicateGroup}: ${Math.round(pair.meters)} m, ${pair.days} d — "${pair.a.locationText}" (${pair.a.place?.precision}) / "${pair.b.locationText}" (${pair.b.place?.precision})`,
   );
 }
-const unlocated = unlocatedMatches(placed, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS);
-// The same cap as the matching done today, where the candidates are the ones with no place.
+const unlocated = unlocatedMatches(placed, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, GRAN_SANTA_FE.cities);
+// The same cap as when the candidates are the ones with no place.
 const unlocatedSummary = summarizeUnlocated(unlocated, UNLOCATED_CANDIDATES);
 /** Not even their locality was found, so nothing tells they lie outside: they would stay pending too. */
 const outsideNotFound = placed.filter((p) => !p.inUrbanArea && p.place === null);
@@ -181,6 +182,18 @@ for (const { incident, candidates } of unlocated.filter((match) => match.candida
   console.log(`  ${incident.publicationId} (${incident.duplicateGroup}): ${candidates.map((c) => `${c.publicationId} (${c.duplicateGroup})`).join(", ")}`);
 }
 console.log(`Incidents labeled outside the urban area that would stay pending, with no place found: ${outsideNotFound.length}.`);
+const loose = looseQuestions(placed, GRAN_SANTA_FE.cities);
+console.log(`Pairs compared with no distance: ${loose.filter((q) => q.same).length} of one Incident, ${loose.filter((q) => !q.same).length} of two.`);
+if (values.judge) {
+  const { answers } = await judgeFrom(values.judge).judge(loose.map(({ question }) => question));
+  const verdicts = loose.map(({ question: { a, b }, same }, i) => {
+    const answer = answers[i]!;
+    return { expected: same ? "same" : "different", verdict: isCallFailure(answer) ? "failed" : answer.verdict, a: `${a.id} ${a.title} (${a.locationText})`, b: `${b.id} ${b.title} (${b.locationText})` };
+  });
+  console.table(verdicts);
+  const count = (expected: string, verdict: string) => verdicts.filter((v) => v.expected === expected && v.verdict === verdict).length;
+  console.log(`${values.judge}: merged ${count("same", "same")} right and ${count("different", "same")} WRONG.`);
+}
 if (values.out) {
   await writeFile(values.out, JSON.stringify({ geocoding, grid, unlocated: { ...unlocatedSummary, outsideNotFound: outsideNotFound.length }, missed: missed.map(({ a, b, meters, days }) => ({ group: a.duplicateGroup, meters, days, a: a.locationText, b: b.locationText })) }, null, 2));
 }

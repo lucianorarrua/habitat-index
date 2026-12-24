@@ -1,4 +1,4 @@
-import { type GeocodedPlace, mayShareLocality } from "../incidents/index.ts";
+import { type City, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, type DedupIncident, type DuplicateQuestion, type GeocodedPlace, mayBeSameCrime, mayBeSameUnlocated, mayShareLocality } from "../incidents/index.ts";
 import type { GoldPlacedIncident } from "./golden-set.ts";
 
 export type PlacedGold = GoldPlacedIncident & { place: GeocodedPlace | null };
@@ -57,14 +57,14 @@ export const within = (pairs: GoldPair[], meters: number, days: number) => pairs
 export type UnlocatedMatch = { incident: PlacedGold; candidates: PlacedGold[] };
 
 /**
- * The matching deduplication does not do: each labeled Incident of the urban area that got no place, with
- * the located ones it would be compared with, the closest in date first. They follow the rules of the
- * matching it does do (same type, `days` or less apart, localities that may be the same, another
+ * How often a report with no place could be of an Incident already on the map: each labeled Incident of the urban area that got no place, with
+ * the located ones it would be compared with, the closest in date first. They follow looser rules than
+ * deduplication, which also asks for a place named in common (same type, `days` or less apart, localities that may be the same, another
  * Publication). The reports of one duplicate group count once when they lie within `meters`, as deduplication
  * would have merged them; farther apart, they are still two Incidents, and each one a candidate.
  * The labels say which day a note came out, not the time, so a candidate of the same day counts.
  */
-export function unlocatedMatches(incidents: PlacedGold[], meters: number, days: number): UnlocatedMatch[] {
+export function unlocatedMatches(incidents: PlacedGold[], meters: number, days: number, cities: City[]): UnlocatedMatch[] {
   const merged = (a: PlacedGold, b: PlacedGold) =>
     sameIncident(a, b) && metersBetween(a.place!.point, b.place!.point) <= meters && daysBetween(a.occurredOn, b.occurredOn) <= days;
   const inside = incidents.filter((i) => i.inUrbanArea);
@@ -80,7 +80,7 @@ export function unlocatedMatches(incidents: PlacedGold[], meters: number, days: 
             other.publicationId !== incident.publicationId &&
             other.publishedOn <= incident.publishedOn &&
             daysApart(other) <= days &&
-            mayShareLocality({ localityHint: incident.locality }, { localityHint: other.locality }),
+            mayShareLocality(cities, { localityHint: incident.locality }, { localityHint: other.locality }),
         )
         .sort((a, b) => daysApart(a) - daysApart(b));
       return { incident, candidates: candidates.filter((c, i) => !candidates.slice(0, i).some((earlier) => merged(earlier, c))) };
@@ -102,4 +102,46 @@ export function summarizeUnlocated(matches: UnlocatedMatch[], limit: number) {
     summary.modelCallsAtMost += asked.length;
   }
   return summary;
+}
+
+/** A labeled Incident as deduplication would compare it. */
+export const asDedupIncident = (gold: PlacedGold, index: number): DedupIncident => ({
+  id: `${gold.publicationId}#${index}`,
+  crimeType: gold.crimeType,
+  occurredOn: gold.occurredOn,
+  occurredOnApproximate: gold.approximate,
+  locationText: gold.locationText,
+  neighborhood: gold.neighborhood,
+  localityHint: gold.locality,
+  locationPrecision: gold.locationPrecision,
+  vehicle: null,
+  title: gold.title,
+  location: located(gold) ? gold.place!.point : null,
+  geocodedPrecision: gold.place?.precision ?? null,
+  urbanArea: "gran-santa-fe",
+  geocoder: null,
+  possibleDuplicateOf: null,
+  ...(located(gold)
+    ? { status: "confirmed", reviewReason: null, dismissalReason: null }
+    : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null }),
+});
+
+/**
+ * The questions about labeled Incidents of the urban area that only the comparisons with no useful distance ask (a
+ * neighborhood or a street far away, or no place at all), each with whether the labels say it is one Incident.
+ */
+export function looseQuestions(incidents: PlacedGold[], cities: City[]): { question: DuplicateQuestion; same: boolean }[] {
+  const inside = incidents.filter((i) => i.inUrbanArea).map((gold, i) => ({ gold, incident: asDedupIncident(gold, i) }));
+  return inside.flatMap((a, i) =>
+    inside.slice(i + 1).flatMap((b) => {
+      if (a.gold.publicationId === b.gold.publicationId || daysBetween(a.gold.occurredOn, b.gold.occurredOn) > DEDUP_WINDOW_DAYS) return [];
+      const both = located(a.gold) && located(b.gold);
+      const meters = both ? metersBetween(a.gold.place!.point, b.gold.place!.point) : null;
+      const asked =
+        meters === null
+          ? (located(a.gold) || located(b.gold)) && mayBeSameUnlocated(cities, a.incident, b.incident)
+          : meters > DEDUP_RADIUS_METERS && mayBeSameCrime(cities, a.incident, b.incident, meters);
+      return asked ? [{ question: { a: a.incident, b: b.incident, distanceMeters: null }, same: sameIncident(a.gold, b.gold) }] : [];
+    }),
+  );
 }

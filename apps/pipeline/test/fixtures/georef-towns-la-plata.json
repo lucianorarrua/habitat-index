@@ -1,0 +1,1 @@
+{"cantidad":2,"inicio":0,"localidades":[{"centroide":{"lat":-34.9154959630273,"lon":-57.9479884807815},"id":"0644103015","nombre":"La Plata"},{"centroide":{"lat":-34.9213519183204,"lon":-57.9545026451864},"id":"06441030","nombre":"La Plata"}],"parametros":{"campos":["id","nombre","centroide.lat","centroide.lon"],"exacto":true,"max":10,"nombre":"La Plata"},"total":2}

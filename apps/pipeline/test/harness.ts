@@ -6,6 +6,7 @@ import { createPipeline } from "../src/composition.ts";
 import type { HttpClient } from "../src/http/http-client.ts";
 import { testDatabaseUrl } from "./env.ts";
 import type { Geocoder, HistoryWindow, LlmStages } from "../src/incidents/index.ts";
+import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
@@ -30,14 +31,14 @@ export function usePipeline({
   const { db, close } = connect(url);
   // No cron or maintenance timers: a test runs jobs explicitly with `drainJobs()`.
   const jobs = new PgBoss({ connectionString: url, schedule: false, supervise: false });
-  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, assessment: { now }, history, backfillBudgetUsd: backfillBudgetUsd === undefined ? undefined : () => backfillBudgetUsd });
+  const pipeline = createPipeline(db, { exportDirectory, http, jobs, llm, geocoders, cities: GRAN_SANTA_FE.cities, assessment: { now }, history, backfillBudgetUsd: backfillBudgetUsd === undefined ? undefined : () => backfillBudgetUsd });
 
   beforeAll(async () => {
     await jobs.start();
     await pipeline.startWorkers();
   });
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE incident, incident_publication, publication_assessment, llm_spend, llm_batch, llm_batch_request, urban_area, publication, feed, source`);
+    await db.execute(sql`TRUNCATE incident, distinct_incident, duplicate_verdict, incident_publication, publication_assessment, llm_spend, llm_batch, llm_batch_request, urban_area, publication, feed, source`);
     await jobs.deleteAllJobs();
   });
   afterAll(async () => {

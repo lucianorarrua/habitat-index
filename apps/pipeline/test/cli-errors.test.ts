@@ -2,12 +2,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { expectedErrorMessage, UsageError } from "../src/cli-errors.ts";
-import { IncidentNotFound, IncidentWithoutLocation, InvalidExport, LlmStageError } from "../src/incidents/index.ts";
+import { IncidentMergedIntoItself, IncidentNotFound, IncidentWithoutLocation, InvalidExport, LlmStageError } from "../src/incidents/index.ts";
 
 describe("the CLI's handling of a failed command", () => {
   it.each([
     ["a usage error", new UsageError("Usage: resolve <id> confirm")],
     ["an unknown Incident", new IncidentNotFound("No Incident has the id x.")],
+    ["merging one into itself", new IncidentMergedIntoItself("Incident x cannot be merged into itself.")],
     ["confirming one with no location", new IncidentWithoutLocation("Incident x has no location.")],
   ])("prints only the message of %s", (_case, error) => {
     expect(expectedErrorMessage(error)).toBe(error.message);
@@ -24,6 +25,19 @@ describe("the CLI's handling of a failed command", () => {
     ["something that is not an Error", "boom"],
   ])("leaves %s to surface with its stack trace", (_case, error) => {
     expect(expectedErrorMessage(error)).toBeUndefined();
+  });
+
+  it.each([
+    ["abc", ["abc", "confirm"]],
+    ["abc", ["00000000-0000-0000-0000-000000000000", "merge", "abc"]],
+  ])("answers a malformed id with one line, before reaching the database: %s in resolve %j", (malformed, args) => {
+    const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+    const env = { ...process.env, DATABASE_URL: "postgres://nobody@localhost:1/none" };
+
+    const { stderr, status } = spawnSync(process.execPath, [main, "resolve", ...args], { env, encoding: "utf8" });
+
+    expect(stderr).toBe(`"${malformed}" is not an Incident's id: copy it whole from the list that pending prints.\n`);
+    expect(status).toBe(1);
   });
 
   it("does not let a wrong backfill budget stop the commands that do not use it", () => {

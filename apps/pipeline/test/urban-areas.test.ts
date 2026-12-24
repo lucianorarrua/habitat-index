@@ -41,7 +41,7 @@ describe("Gran Santa Fe urban area", () => {
       polygon: neighbor.geometry as MultiPolygon,
       source: { name: "IGN", attribution, version: downloadedOn },
       province: "Santa Fe",
-      mainLocality: name,
+      mainLocality: name, cities: [], places: [],
     });
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
 

@@ -1,0 +1,1 @@
+{"cantidad":1,"inicio":0,"parametros":{"campos":["id","nombre","centroide.lat","centroide.lon"],"exacto":true,"max":10,"nombre":"Ciudad Autónoma de Buenos Aires"},"provincias":[{"centroide":{"lat":-34.6144420654301,"lon":-58.4458763250916},"id":"02","nombre":"Ciudad Autónoma de Buenos Aires"}],"total":1}

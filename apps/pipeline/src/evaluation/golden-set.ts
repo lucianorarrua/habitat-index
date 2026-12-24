@@ -98,6 +98,7 @@ export type GoldPlacedIncident = {
   neighborhood: string | null;
   locationPrecision: LocationPrecision;
   inUrbanArea: boolean;
+  title: string | null;
   /** `dup-NN` when other Publications report the same Incident. */
   duplicateGroup: string | null;
 };
@@ -114,6 +115,7 @@ type PlacedLine = {
     barrio: string | null;
     precision: string;
     en_nucleo: boolean;
+    titulo_neutro: string | null;
     grupo_duplicado: string | null;
   }[];
 };
@@ -134,6 +136,7 @@ export async function readGoldenIncidents(directory: string): Promise<GoldPlaced
       neighborhood: hecho.barrio,
       locationPrecision: PRECISION[hecho.precision] ?? "none",
       inUrbanArea: hecho.en_nucleo,
+      title: hecho.titulo_neutro,
       duplicateGroup: hecho.grupo_duplicado,
     }));
   });

@@ -2,10 +2,10 @@ import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType, Point } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
 import { asPossibleDuplicate, type DedupIncident, type Placement } from "../domain/placement.ts";
-import type { PlacementRepository, ReviewRepository } from "../domain/ports.ts";
+import type { PlacementRepository, ReprocessRepository, ReviewRepository } from "../domain/ports.ts";
 import { extractedWhere } from "./drizzle-repository.ts";
 
-const { incidents, incidentPublications, publications, urbanAreas } = schema;
+const { distinctIncidents, incidents, incidentPublications, publications, urbanAreas } = schema;
 
 type Row = typeof incidents.$inferSelect;
 
@@ -21,6 +21,7 @@ export const toDedupIncident = (row: Row): DedupIncident => ({
   locationText: row.locationText,
   neighborhood: row.neighborhood,
   localityHint: row.localityHint,
+  locationPrecision: (row.locationPrecision ?? "none") as LocationPrecision,
   vehicle: row.vehicle as Vehicle | null,
   title: row.title,
   location: pointOf(row.location),
@@ -48,8 +49,13 @@ const placementColumns = (placement: Placement) => ({
   dismissalReason: placement.dismissalReason,
 });
 
-/** Leaves out the Incidents that share a Publication with `id`: one Publication never reports the same Incident twice. */
-const sharesNoPublicationWith = (id: string) => sql`NOT EXISTS (
+/**
+ * Leaves out the Incidents that share a Publication with `id`, since one Publication never reports the same Incident
+ * twice, and those a reviewer told apart from it.
+ */
+const isComparableWith = (id: string) => sql`NOT EXISTS (
+  SELECT 1 FROM ${distinctIncidents} WHERE incident_id = least(${id}::uuid, ${incidents.id}) AND other_id = greatest(${id}::uuid, ${incidents.id})
+) AND NOT EXISTS (
   SELECT 1 FROM ${incidentPublications} mine JOIN ${incidentPublications} theirs USING (publication_id)
   WHERE mine.incident_id = ${id} AND theirs.incident_id = ${incidents.id}
 )`;
@@ -61,7 +67,24 @@ const ORDER = sql`(
   WHERE ${incidentPublications.incidentId} = ${incidents.id}
 ), ${incidents.id}`;
 
-export function drizzlePlacementRepository(db: Db): PlacementRepository & ReviewRepository {
+const queryOf = (row: Row) => ({
+  locationText: row.locationText,
+  neighborhood: row.neighborhood,
+  locality: row.localityHint,
+  precision: (row.locationPrecision ?? "none") as LocationPrecision,
+});
+
+/** Undoes a rehearsed transaction, carrying what it found out. */
+class Undo extends Error {
+  readonly result: unknown;
+
+  constructor(result: unknown) {
+    super("Rehearsal undone.");
+    this.result = result;
+  }
+}
+
+export function drizzlePlacementRepository(db: Db): PlacementRepository & ReviewRepository & ReprocessRepository {
   return {
     async ungeocoded(limit) {
       // Never tried first, then the ones deferred longest ago: deferred Incidents never hold back new ones.
@@ -73,12 +96,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
         .limit(limit);
       return rows.map((row) => ({
         ...toDedupIncident(row),
-        query: {
-          locationText: row.locationText,
-          neighborhood: row.neighborhood,
-          locality: row.localityHint,
-          precision: (row.locationPrecision ?? "none") as LocationPrecision,
-        },
+        query: queryOf(row),
       }));
     },
 
@@ -132,7 +150,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.location} IS NOT NULL
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
             AND ST_DWithin(${incidents.location}::geography, ${point}, ${radiusMeters})
-            AND ${sharesNoPublicationWith(incident.id)}`,
+            AND ${isComparableWith(incident.id)}`,
         )
         .orderBy(distance, incidents.id);
       return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
@@ -151,13 +169,13 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.crimeType} IN ${types}
             AND ${incidents.location} IS NOT NULL
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
-            AND ${sharesNoPublicationWith(incident.id)}`,
+            AND ${isComparableWith(incident.id)}`,
         )
         .orderBy(distance, incidents.id);
       return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
     },
 
-    async unlocatedCandidates(incident, windowDays) {
+    async unlocatedCandidates(incident, types, windowDays) {
       const rows = await db
         .select()
         .from(incidents)
@@ -168,9 +186,26 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.location} IS NULL
             AND ${incidents.reviewReason} IS DISTINCT FROM 'possible_duplicate'
             AND ${incidents.possibleDuplicateOf} IS NULL
-            AND ${incidents.crimeType} = ${incident.crimeType}
+            AND ${incidents.crimeType} IN ${types}
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
-            AND ${sharesNoPublicationWith(incident.id)}`,
+            AND ${isComparableWith(incident.id)}`,
+        )
+        .orderBy(sql`abs(${incidents.occurredOn} - ${incident.occurredOn}::date)`, ORDER);
+      return rows.map(toDedupIncident);
+    },
+
+    async locatedCandidates(incident, types, windowDays) {
+      const rows = await db
+        .select()
+        .from(incidents)
+        .where(
+          sql`${incidents.id} <> ${incident.id}
+            AND ${incidents.deduplicatedAt} IS NOT NULL
+            AND ${incidents.status} <> 'dismissed'
+            AND ${incidents.location} IS NOT NULL
+            AND ${incidents.crimeType} IN ${types}
+            AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
+            AND ${isComparableWith(incident.id)}`,
         )
         .orderBy(sql`abs(${incidents.occurredOn} - ${incident.occurredOn}::date)`, ORDER);
       return rows.map(toDedupIncident);
@@ -178,6 +213,17 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
 
     async merge(incomingId, targetId, merged) {
       await db.transaction(async (tx) => {
+        await tx.execute(
+          sql`INSERT INTO ${distinctIncidents} (incident_id, other_id)
+            SELECT least(other, ${targetId}::uuid), greatest(other, ${targetId}::uuid)
+            FROM (
+              SELECT CASE WHEN incident_id = ${incomingId} THEN other_id ELSE incident_id END AS other
+              FROM ${distinctIncidents} WHERE ${incomingId} IN (incident_id, other_id)
+            ) pairs
+            WHERE other <> ${targetId}::uuid
+            ON CONFLICT DO NOTHING`,
+        );
+        const [incoming] = await tx.select({ reviewedAt: incidents.reviewedAt }).from(incidents).where(sql`${incidents.id} = ${incomingId}`);
         await tx.execute(
           sql`INSERT INTO ${incidentPublications} (incident_id, publication_id)
             SELECT ${targetId}, publication_id FROM ${incidentPublications} WHERE incident_id = ${incomingId}
@@ -197,6 +243,8 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             locationText: merged.locationText,
             neighborhood: merged.neighborhood,
             localityHint: merged.localityHint,
+            locationPrecision: merged.locationPrecision,
+            reviewedAt: sql`coalesce(${incidents.reviewedAt}, ${incoming?.reviewedAt ?? null}::timestamptz)`,
             vehicle: merged.vehicle,
             location: tuple(merged.location),
             geocodedPrecision: merged.geocodedPrecision,
@@ -226,10 +274,56 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       await db.update(incidents).set({ deduplicatedAt: sql`now()` }).where(sql`${incidents.id} = ${id}`);
     },
 
+    async processed() {
+      const rows = await db
+        .select()
+        .from(incidents)
+        .where(sql`${incidents.status} <> 'dismissed' AND ${incidents.geocodedAt} IS NOT NULL AND ${incidents.deduplicatedAt} IS NOT NULL`)
+        .orderBy(ORDER)
+        .for("update");
+      return rows.map((row) => ({ ...toDedupIncident(row), query: queryOf(row), reviewed: row.reviewedAt !== null }));
+    },
+
+    async reopen(id, { status, reviewReason, dismissalReason }) {
+      await db.update(incidents).set({ status, reviewReason, dismissalReason, possibleDuplicateOf: null }).where(sql`${incidents.id} = ${id}`);
+    },
+
+    async restartDeduplication() {
+      await db.update(incidents).set({ deduplicatedAt: null }).where(sql`${incidents.status} <> 'dismissed' AND ${incidents.geocodedAt} IS NOT NULL`);
+    },
+
+    async rehearse(keep, work) {
+      type Result = Awaited<ReturnType<typeof work>>;
+      try {
+        return await db.transaction(async (tx) => {
+          // A transaction runs queries, and nested transactions, as the database itself does.
+          const result = await work(drizzlePlacementRepository(tx as unknown as Db));
+          if (!keep) throw new Undo(result);
+          return result;
+        });
+      } catch (error) {
+        if (error instanceof Undo) return error.result as Result;
+        throw error;
+      }
+    },
+
+    // A transaction runs queries, and nested transactions, as the database itself does.
+    decide: (work) => db.transaction((tx) => work(drizzlePlacementRepository(tx as unknown as Db))),
+
+    async markDistinct(id, otherId) {
+      await db.execute(
+        sql`INSERT INTO ${distinctIncidents} (incident_id, other_id) VALUES (least(${id}::uuid, ${otherId}::uuid), greatest(${id}::uuid, ${otherId}::uuid)) ON CONFLICT DO NOTHING`,
+      );
+    },
+
+    async markReviewed(id) {
+      await db.update(incidents).set({ reviewedAt: sql`now()` }).where(sql`${incidents.id} = ${id}`);
+    },
+
     pending: () => extractedWhere(db, sql`${incidents.status} = 'pending_review'`),
 
     async find(id) {
-      const [row] = await db.select().from(incidents).where(sql`${incidents.id} = ${id}`);
+      const [row] = await db.select().from(incidents).where(sql`${incidents.id} = ${id}`).for("update");
       return row ? toDedupIncident(row) : undefined;
     },
 

@@ -1,4 +1,4 @@
-export type { LoadedUrbanArea, MultiPolygon, UrbanArea, UrbanAreaSource } from "./domain/urban-area.ts";
+export type { LoadedUrbanArea, MultiPolygon, City, KnownPlace, UrbanArea, UrbanAreaSource } from "./domain/urban-area.ts";
 export type { UrbanAreaExportTarget, UrbanAreaRepository } from "./domain/ports.ts";
 export {
   exportUrbanArea,
