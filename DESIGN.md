@@ -280,7 +280,7 @@ Con otra cantidad de Franjas, las frases de los extremos no cambian; las demás 
 - Fuera del núcleo, o con la Capa apagada, el toque cierra lo que esté abierto.
 
 ### Panel de Celda
-- **Encabezado** con el color de la Franja, un hexágono, «Franja 2 de 5» y «Cerca de San José y Las Delicias». Una Celda no tiene nombre propio: se usan los dos Barrios que más nombran los Hechos que más aportan o, si no nombran ninguno, el lugar del que más aporta.
+- **Encabezado** con el color de la Franja, un hexágono, «Franja 2 de 5» y «Cerca de San José y Las Delicias». Una Celda no tiene nombre propio: se usan los dos Barrios que más nombran los Hechos que más aportan o, si no nombran ninguno, el lugar del que más aporta, sin «inmediaciones de» ni «esquina de» al principio.
 - **Título:** la frase de la Franja.
 - **«Suma ponderada»**, con su aclaración y el rango del núcleo.
 - **«Hechos que cuentan»**, con la cantidad y «De este hexágono y de los que lo rodean, que valen la mitad». El peso sale de la Capa exportada; si no es un solo anillo, dice «que valen menos».

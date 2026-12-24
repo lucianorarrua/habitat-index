@@ -21,6 +21,16 @@ export const topIncidentsOf = ({ topIncidents }: SecurityCell, incidents: Export
     return incident ? [{ incident, contribution }] : [];
   });
 
+/**
+ * "Cerca de" with a place after it, without what the Publications say of being near it: "inmediaciones del Parque
+ * Garay" reads "Cerca del Parque Garay". The Incident keeps its own text.
+ */
+function nearPlace(text: string): string {
+  // What "del" and "al" carry is an article of the place, which stays.
+  const place = text.trim().replace(/^(?:en\s+)?(?:las?\s+)?(?:inmediaciones\s+(?:de|a)|esquina\s+de)(l?)\s+/i, (_, article: string) => (article ? "el " : ""));
+  return place.startsWith("el ") ? `Cerca del ${place.slice(3)}` : `Cerca de ${place}`;
+}
+
 const conjunction = new Intl.ListFormat("es", { type: "conjunction" });
 
 /**
@@ -39,8 +49,9 @@ export function cellNamer(incidents: ExportedIncident[], neighborhoods: Neighbor
       if (name) uses.set(name, (uses.get(name) ?? 0) + 1);
     }
     const names = [...uses].sort(([, a], [, b]) => b - a).map(([name]) => name);
-    const near = names.length > 0 ? conjunction.format(names.slice(0, 2)) : top.find(({ locationText }) => locationText)?.locationText;
-    return near ? `Cerca de ${near}` : null;
+    if (names.length > 0) return `Cerca de ${conjunction.format(names.slice(0, 2))}`;
+    const place = top.find(({ locationText }) => locationText)?.locationText;
+    return place ? nearPlace(place) : null;
   };
 }
 

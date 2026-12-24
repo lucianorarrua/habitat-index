@@ -60,6 +60,20 @@ describe("how a Cell is named", () => {
     expect(nameOf(incidents, "2", "1")).toBe("Cerca de avenida Luján al 2100");
   });
 
+  it.each([
+    ["inmediaciones de Pasaje 78 bis al 4000", "Cerca de Pasaje 78 bis al 4000"],
+    ["esquina de Neuquén y Rivadavia", "Cerca de Neuquén y Rivadavia"],
+    ["Inmediaciones del Parque Garay", "Cerca del Parque Garay"],
+    ["inmediaciones al hospital Cullen", "Cerca del hospital Cullen"],
+    ["inmediaciones a la terminal", "Cerca de la terminal"],
+    ["en inmediaciones de la basílica de Guadalupe", "Cerca de la basílica de Guadalupe"],
+    ["la esquina de Las Heras y Junín", "Cerca de Las Heras y Junín"],
+    ["el cruce de Lamadrid y Jujuy", "Cerca del cruce de Lamadrid y Jujuy"],
+    ["Esquina Lamadrid y Jujuy", "Cerca de Esquina Lamadrid y Jujuy"],
+  ])("reads well after a place such as %j", (locationText, name) => {
+    expect(nameOf(naming({ locationText }), "1")).toBe(name);
+  });
+
   it("is nothing without Incidents", () => {
     expect(nameOf([])).toBeNull();
   });
