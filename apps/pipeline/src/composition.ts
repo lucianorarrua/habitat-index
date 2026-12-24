@@ -92,6 +92,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     geocodeIncidents: geocodeIncidents(placements, geocoders),
     deduplicateIncidents: deduplicateIncidents(placements, llm.judge, spend, assessment),
   };
+  const geocodeAll = () => untilDone(stages.geocodeIncidents, settledNone, ["deferred"]);
+  const deduplicateAll = () => untilDone(stages.deduplicateIncidents);
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
   const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs));
 
@@ -108,8 +110,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     extractedIncidents: listExtractedIncidents(incidents),
     /** Geocodes, then deduplicates, every Incident waiting for those stages, as their jobs would. */
     placeIncidents: async () => ({
-      geocoding: await untilDone(stages.geocodeIncidents, settledNone),
-      deduplication: await untilDone(stages.deduplicateIncidents),
+      geocoding: await geocodeAll(),
+      deduplication: await deduplicateAll(),
     }),
     pendingIncidents: pendingIncidents(placements),
     resolveIncident: resolveIncident(placements),
@@ -119,8 +121,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
       startWorkers(jobs, {
         ...stages,
         assessPending: () => sweep(),
-        geocodeIncidents: () => untilDone(stages.geocodeIncidents, settledNone),
-        deduplicateIncidents: () => untilDone(stages.deduplicateIncidents),
+        geocodeIncidents: geocodeAll,
+        deduplicateIncidents: deduplicateAll,
       }),
     /** Runs this process's workers until every stage queue is empty. */
     drainJobs: () => jobs.drain(),
@@ -141,13 +143,19 @@ const countedNone = (summary: Record<string, number>) => Object.values(summary).
 
 /**
  * Runs a stage that takes a batch at a time until a run settles nothing (by default, counts nothing),
- * adding up its summaries.
+ * adding up its summaries. The counts named in `stillWaiting` are of what a run left for later: the next
+ * run counts it again, so the last one's stands instead of the sum.
  */
-async function untilDone<S extends Record<string, number>>(stage: () => Promise<S>, settledNothing: (summary: S) => boolean = countedNone): Promise<S> {
+async function untilDone<S extends Record<string, number>>(
+  stage: () => Promise<S>,
+  settledNothing: (summary: S) => boolean = countedNone,
+  stillWaiting: (keyof S)[] = [],
+): Promise<S> {
   let total: S | undefined;
   for (;;) {
     const summary = await stage();
-    total = total ? (Object.fromEntries(Object.entries(total).map(([key, count]) => [key, count + summary[key]!])) as S) : summary;
+    const add = ([key, count]: [string, number]) => [key, stillWaiting.includes(key) ? summary[key]! : count + summary[key]!];
+    total = total ? (Object.fromEntries(Object.entries(total).map(add)) as S) : summary;
     if (settledNothing(summary)) return total;
   }
 }

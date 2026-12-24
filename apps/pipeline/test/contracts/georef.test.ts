@@ -1,22 +1,34 @@
 import { describe, expect, it } from "vitest";
+import type { HttpClient } from "../../src/http/http-client.ts";
 import { georefGeocoder } from "../../src/incidents/index.ts";
 import { fakeHttp } from "../fake-http.ts";
 import { recorded } from "./fixtures.ts";
 
-const API = "https://apis.datos.gob.ar/georef/api/direcciones";
+const API = "https://apis.datos.gob.ar/georef/api";
+const url = (resource: string, params: Record<string, string>) => `${API}/${resource}?${new URLSearchParams(params)}`;
 const query = (direccion: string, localidad = "Santa Fe") =>
-  `${API}?${new URLSearchParams({ direccion, localidad_censal: localidad, max: "1" })}`;
+  url("direcciones", { direccion, localidad_censal: localidad, provincia: "Santa Fe", max: "1" });
+/** The search for anything of the province with a similar name. */
+const inProvince = (nombre: string) => url("asentamientos", { nombre, provincia: "Santa Fe", max: "1" });
+/** The search for the towns of the country with that very name. */
+const namesakes = (nombre: string) =>
+  url("localidades-censales", { nombre, exacto: "true", campos: "nombre,departamento.nombre,provincia.nombre" });
+/** An address asked in one town by its id, with no province. */
+const queryIn = (direccion: string, townId: string) => url("direcciones", { direccion, localidad_censal: townId, max: "1" });
 
-// Georef answered 521 (origin down) on 2026-12-07, when these were written: the fixtures follow its
-// published OpenAPI schema (public/openapi.json in datosgobar/georef-ar-api) and its documented examples.
-// Replace them with recordings once the service is back.
-describe("Georef contract (responses in Georef's documented shape)", () => {
+const georefWith = (http: HttpClient) => georefGeocoder({ http, province: "Santa Fe", defaultLocality: "Santa Fe" });
+
+// Recorded from apis.datos.gob.ar/georef on 2026-12-23.
+describe("Georef contract (recorded responses)", () => {
   const http = fakeHttp();
   http.serve(query("Javier de la Rosa 400"), recorded("georef-address.json"));
   http.serve(query("Bv. Gálvez y Rivadavia"), recorded("georef-intersection.json"));
-  http.serve(query("Pasaje Braille 9900"), recorded("georef-not-located.json"));
   http.serve(query("Pasaje Inexistente 99999"), recorded("georef-empty.json"));
-  const georef = georefGeocoder({ http: http.client, defaultLocality: "Santa Fe" });
+  // An avenue of Santo Tomé, asked in Santa Fe: Georef does not answer with the one next door.
+  http.serve(query("7 de Marzo 2000"), recorded("georef-other-town.json"));
+  // Without the province, Georef answers with the Sarmiento of Santo Tomé, Corrientes.
+  http.serve(query("Sarmiento", "Santo Tomé"), recorded("georef-street.json"));
+  const georef = georefWith(http.client);
 
   it("places an address, asking with the Publication's locality and its text cleaned up", async () => {
     const place = await georef.locate({
@@ -26,13 +38,19 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
       precision: "address",
     });
 
-    expect(place).toEqual({ point: { longitude: -60.668912, latitude: -31.604198 }, precision: "address" });
+    expect(place).toEqual({ point: { longitude: -60.6689889138187, latitude: -31.6042964329097 }, precision: "address" });
   });
 
   it("places an intersection", async () => {
     const place = await georef.locate({ locationText: "Bv. Gálvez y Rivadavia", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
 
-    expect(place).toEqual({ point: { longitude: -60.694417, latitude: -31.638612 }, precision: "intersection" });
+    expect(place).toEqual({ point: { longitude: -60.7011136909791, latitude: -31.6361125526758 }, precision: "intersection" });
+  });
+
+  it("places a street in the town of the urban area's province, not in its namesake elsewhere", async () => {
+    const place = await georef.locate({ locationText: "calle Sarmiento", neighborhood: null, locality: "Santo Tomé", precision: "street" });
+
+    expect(place).toEqual({ point: { longitude: -60.791406878588, latitude: -31.656881521939454 }, precision: "street" });
   });
 
   it("asks for the configured main city when the Publication names no locality", async () => {
@@ -42,10 +60,22 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
   });
 
   it.each([
-    ["an address it knows but cannot place", "Pasaje Braille al 9900"],
     ["an address it does not know", "Pasaje Inexistente 99999"],
+    ["an address of another town", "7 de Marzo al 2000"],
   ])("answers null for %s, so the fallback tries", async (_case, locationText) => {
     expect(await georef.locate({ locationText, neighborhood: null, locality: "Santa Fe", precision: "address" })).toBeNull();
+  });
+
+  it("answers null for an address it knows but gives no coordinates for", async () => {
+    // Written by hand, not recorded: Georef's schema allows it, though no recorded answer has come so.
+    const answer = JSON.parse(recorded("georef-address.json").toString("utf8"));
+    answer.direcciones[0].ubicacion = { lat: null, lon: null };
+    const unlocated = fakeHttp();
+    unlocated.serve(query("Javier de la Rosa 400"), JSON.stringify(answer));
+
+    expect(
+      await georefWith(unlocated.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+    ).toBeNull();
   });
 
   it("leaves neighborhoods and bare localities to the fallback, without asking", async () => {
@@ -61,7 +91,7 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
     down.serve(query("Javier de la Rosa 400"), "error code: 521", 521);
 
     await expect(
-      georefGeocoder({ http: down.client, defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      georefWith(down.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).rejects.toThrow(/521/);
   });
 
@@ -73,7 +103,7 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
     busy.serve(query("Javier de la Rosa 400"), "{}", status);
 
     await expect(
-      georefGeocoder({ http: busy.client, defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      georefWith(busy.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).rejects.toThrow(String(status));
   });
 
@@ -82,7 +112,112 @@ describe("Georef contract (responses in Georef's documented shape)", () => {
     strict.serve(query("Javier de la Rosa 400"), JSON.stringify({ errores: [{ mensaje: "Parámetro inválido" }] }), 400);
 
     expect(
-      await georefGeocoder({ http: strict.client, defaultLocality: "Santa Fe" }).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
+      await georefWith(strict.client).locate({ locationText: "Javier de la Rosa 400", neighborhood: null, locality: "Santa Fe", precision: "address" }),
     ).toBeNull();
+  });
+});
+
+// Recorded from apis.datos.gob.ar/georef on 2026-12-23.
+describe("Georef contract: a locality of another province (recorded responses)", () => {
+  function cordoba() {
+    const http = fakeHttp();
+    http.serve(query("Colón 500", "Córdoba"), recorded("georef-cordoba-none.json"));
+    http.serve(inProvince("Córdoba"), recorded("georef-cordoba-in-santa-fe.json"));
+    http.serve(namesakes("Córdoba"), recorded("georef-cordoba-namesakes.json"));
+    http.serve(queryIn("Colón 500", "14014010"), recorded("georef-cordoba-address.json"));
+    return http;
+  }
+  const colon500 = { locationText: "Colón 500", neighborhood: null, locality: "Córdoba", precision: "address" } as const;
+
+  it("places the address there, once the locality is known not to be of the province, looking the town up once", async () => {
+    const http = cordoba();
+    const georef = georefWith(http.client);
+
+    const place = await georef.locate(colon500);
+    await georef.locate(colon500);
+
+    expect(place).toEqual({ point: { longitude: -64.18980331675, latitude: -31.4116292973498 }, precision: "address" });
+    expect(http.requests).toEqual([
+      query("Colón 500", "Córdoba"),
+      inProvince("Córdoba"),
+      namesakes("Córdoba"),
+      queryIn("Colón 500", "14014010"),
+      query("Colón 500", "Córdoba"),
+      queryIn("Colón 500", "14014010"),
+    ]);
+  });
+
+  it("knows the City of Buenos Aires by its common name", async () => {
+    const http = fakeHttp();
+    http.serve(query("Belgrano 500", "Buenos Aires"), recorded("georef-buenos-aires-none.json"));
+    http.serve(inProvince("Ciudad Autónoma de Buenos Aires"), recorded("georef-buenos-aires-in-santa-fe.json"));
+    http.serve(namesakes("Ciudad Autónoma de Buenos Aires"), recorded("georef-buenos-aires-namesakes.json"));
+    http.serve(queryIn("Belgrano 500", "02000010"), recorded("georef-buenos-aires-address.json"));
+
+    const place = await georefWith(http.client).locate({ locationText: "Belgrano 500", neighborhood: null, locality: "Buenos Aires", precision: "address" });
+
+    expect(place).toEqual({ point: { longitude: -58.3733163091272, latitude: -34.6125547618377 }, precision: "address" });
+  });
+
+  it("answers null for a street it does not know in a town of the province, though its namesake elsewhere has one", async () => {
+    const http = fakeHttp();
+    // Santo Tomé, Corrientes, does have an Av. José G. Artigas.
+    http.serve(query("José G. Artigas", "Santo Tomé"), recorded("georef-santo-tome-none.json"));
+    http.serve(inProvince("Santo Tomé"), recorded("georef-santo-tome-in-santa-fe.json"));
+
+    expect(
+      await georefWith(http.client).locate({ locationText: "José G. Artigas", neighborhood: null, locality: "Santo Tomé", precision: "street" }),
+    ).toBeNull();
+    expect(http.requests).toEqual([query("José G. Artigas", "Santo Tomé"), inProvince("Santo Tomé")]);
+  });
+
+  it("answers null for a district of the main city given as the locality, though small towns elsewhere share its name", async () => {
+    const http = fakeHttp();
+    http.serve(query("San Martín 500", "Alto Verde"), recorded("georef-alto-verde-none.json"));
+    http.serve(inProvince("Alto Verde"), recorded("georef-alto-verde-in-santa-fe.json"));
+    http.serve(namesakes("Alto Verde"), recorded("georef-alto-verde-namesakes.json"));
+
+    expect(
+      await georefWith(http.client).locate({ locationText: "San Martín 500", neighborhood: null, locality: "Alto Verde", precision: "address" }),
+    ).toBeNull();
+    expect(http.requests).toEqual([query("San Martín 500", "Alto Verde"), inProvince("Alto Verde"), namesakes("Alto Verde")]);
+  });
+
+  it("does not look the main city up", async () => {
+    const http = fakeHttp();
+    http.serve(query("Pasaje Inexistente 99999"), recorded("georef-empty.json"));
+
+    await georefWith(http.client).locate({ locationText: "Pasaje Inexistente 99999", neighborhood: null, locality: "Santa Fe", precision: "address" });
+
+    expect(http.requests).toEqual([query("Pasaje Inexistente 99999")]);
+  });
+
+  it.each([
+    ["in the province", inProvince("Córdoba")],
+    ["elsewhere", namesakes("Córdoba")],
+  ])("fails when the lookup of the locality %s fails, never placing it elsewhere, and asks again the next time", async (_where, lookup) => {
+    const http = cordoba();
+    http.serve(lookup, "error code: 521", 521);
+    const georef = georefWith(http.client);
+
+    await expect(georef.locate(colon500)).rejects.toThrow(/521/);
+    expect(http.requests).not.toContain(queryIn("Colón 500", "14014010"));
+
+    const recovered = cordoba();
+    http.serve(lookup, (await recovered.client.get(lookup)).body);
+    expect((await georef.locate(colon500))?.precision).toBe("address");
+  });
+
+  it.each([
+    ["rejects the lookup in the province", inProvince("Córdoba"), "{}", 400],
+    ["answers the lookup in the province with no count", inProvince("Córdoba"), "{}", 200],
+    ["rejects the lookup elsewhere", namesakes("Córdoba"), "{}", 400],
+    ["cuts the list of namesakes short", namesakes("Córdoba"), recorded("georef-cordoba-namesakes.json").toString("utf8").replace('"total":1', '"total":2'), 200],
+  ])("answers null when Georef %s: that proves nothing", async (_case, lookup, body, status) => {
+    const http = cordoba();
+    http.serve(lookup, body, status);
+
+    expect(await georefWith(http.client).locate(colon500)).toBeNull();
+    expect(http.requests).not.toContain(queryIn("Colón 500", "14014010"));
   });
 });

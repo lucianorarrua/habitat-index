@@ -89,6 +89,7 @@ export async function readGoldenSet(directory: string): Promise<GoldPublication[
 /** A labeled Incident with what deduplication needs: its place as the note words it and its duplicate group. */
 export type GoldPlacedIncident = {
   publicationId: string;
+  publishedOn: string;
   crimeType: CrimeType;
   occurredOn: string;
   approximate: boolean;
@@ -96,12 +97,14 @@ export type GoldPlacedIncident = {
   locality: string | null;
   neighborhood: string | null;
   locationPrecision: LocationPrecision;
+  inUrbanArea: boolean;
   /** `dup-NN` when other Publications report the same Incident. */
   duplicateGroup: string | null;
 };
 
 type PlacedLine = {
   id: string;
+  fecha_publicacion: string;
   hechos: {
     tipo_delito: CrimeType;
     fecha_hecho: string;
@@ -110,6 +113,7 @@ type PlacedLine = {
     localidad: string | null;
     barrio: string | null;
     precision: string;
+    en_nucleo: boolean;
     grupo_duplicado: string | null;
   }[];
 };
@@ -121,6 +125,7 @@ export async function readGoldenIncidents(directory: string): Promise<GoldPlaced
     const line = JSON.parse(raw) as PlacedLine;
     return line.hechos.map((hecho) => ({
       publicationId: line.id,
+      publishedOn: line.fecha_publicacion,
       crimeType: hecho.tipo_delito,
       occurredOn: hecho.fecha_hecho,
       approximate: hecho.fecha_aproximada,
@@ -128,6 +133,7 @@ export async function readGoldenIncidents(directory: string): Promise<GoldPlaced
       locality: hecho.localidad,
       neighborhood: hecho.barrio,
       locationPrecision: PRECISION[hecho.precision] ?? "none",
+      inUrbanArea: hecho.en_nucleo,
       duplicateGroup: hecho.grupo_duplicado,
     }));
   });

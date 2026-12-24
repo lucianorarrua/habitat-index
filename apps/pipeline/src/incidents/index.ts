@@ -6,7 +6,7 @@ export type {
   GeocodedPlace,
   PlaceQuery,
 } from "./domain/placement.ts";
-export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, SURE_DUPLICATE_METERS } from "./domain/placement.ts";
+export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, mayShareLocality, SURE_DUPLICATE_METERS, UNLOCATED_CANDIDATES } from "./domain/placement.ts";
 export type {
   DismissalReason,
   IncidentStatus,

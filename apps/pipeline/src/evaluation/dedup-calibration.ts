@@ -1,4 +1,4 @@
-import type { GeocodedPlace } from "../incidents/index.ts";
+import { type GeocodedPlace, mayShareLocality } from "../incidents/index.ts";
 import type { GoldPlacedIncident } from "./golden-set.ts";
 
 export type PlacedGold = GoldPlacedIncident & { place: GeocodedPlace | null };
@@ -23,6 +23,8 @@ export function metersBetween(a: GeocodedPlace["point"], b: GeocodedPlace["point
 }
 
 const daysBetween = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+/** Whether the labels say both report one Incident. */
+const sameIncident = (a: PlacedGold, b: PlacedGold) => a.duplicateGroup !== null && a.duplicateGroup === b.duplicateGroup;
 const located = (incident: PlacedGold) => incident.place !== null && incident.place.precision !== "none";
 
 /**
@@ -42,7 +44,7 @@ export function goldPairs(incidents: PlacedGold[]): { duplicates: GoldPair[]; di
         meters: metersBetween(a.place!.point, b.place!.point),
         days: daysBetween(a.occurredOn, b.occurredOn),
       };
-      (a.duplicateGroup !== null && a.duplicateGroup === b.duplicateGroup ? duplicates : distinct).push(pair);
+      (sameIncident(a, b) ? duplicates : distinct).push(pair);
     }
   });
   return { duplicates, distinct };
@@ -50,3 +52,54 @@ export function goldPairs(incidents: PlacedGold[]): { duplicates: GoldPair[]; di
 
 /** The share of `pairs` within the thresholds: for duplicates it is recall, for the rest it is the false candidates. */
 export const within = (pairs: GoldPair[], meters: number, days: number) => pairs.filter((p) => p.meters <= meters && p.days <= days);
+
+/** An Incident with no place and the located ones, reported no later than it, that it could be a report of. */
+export type UnlocatedMatch = { incident: PlacedGold; candidates: PlacedGold[] };
+
+/**
+ * The matching deduplication does not do: each labeled Incident of the urban area that got no place, with
+ * the located ones it would be compared with, the closest in date first. They follow the rules of the
+ * matching it does do (same type, `days` or less apart, localities that may be the same, another
+ * Publication). The reports of one duplicate group count once when they lie within `meters`, as deduplication
+ * would have merged them; farther apart, they are still two Incidents, and each one a candidate.
+ * The labels say which day a note came out, not the time, so a candidate of the same day counts.
+ */
+export function unlocatedMatches(incidents: PlacedGold[], meters: number, days: number): UnlocatedMatch[] {
+  const merged = (a: PlacedGold, b: PlacedGold) =>
+    sameIncident(a, b) && metersBetween(a.place!.point, b.place!.point) <= meters && daysBetween(a.occurredOn, b.occurredOn) <= days;
+  const inside = incidents.filter((i) => i.inUrbanArea);
+  return inside
+    .filter((incident) => !located(incident))
+    .map((incident) => {
+      const daysApart = (other: PlacedGold) => daysBetween(incident.occurredOn, other.occurredOn);
+      const candidates = inside
+        .filter(
+          (other) =>
+            located(other) &&
+            other.crimeType === incident.crimeType &&
+            other.publicationId !== incident.publicationId &&
+            other.publishedOn <= incident.publishedOn &&
+            daysApart(other) <= days &&
+            mayShareLocality({ localityHint: incident.locality }, { localityHint: other.locality }),
+        )
+        .sort((a, b) => daysApart(a) - daysApart(b));
+      return { incident, candidates: candidates.filter((c, i) => !candidates.slice(0, i).some((earlier) => merged(earlier, c))) };
+    });
+}
+
+/**
+ * What comparing each match with its first `limit` candidates would find and cost: `modelCalls` if the
+ * model stops at the right Incident whenever it is there, `modelCallsAtMost` if it never recognizes it.
+ */
+export function summarizeUnlocated(matches: UnlocatedMatch[], limit: number) {
+  const summary = { unlocated: matches.length, withCandidates: 0, withTheirIncident: 0, modelCalls: 0, modelCallsAtMost: 0 };
+  for (const { incident, candidates } of matches) {
+    const asked = candidates.slice(0, limit);
+    const right = asked.findIndex((candidate) => sameIncident(candidate, incident));
+    if (asked.length > 0) summary.withCandidates++;
+    if (right >= 0) summary.withTheirIncident++;
+    summary.modelCalls += right >= 0 ? right + 1 : asked.length;
+    summary.modelCallsAtMost += asked.length;
+  }
+  return summary;
+}

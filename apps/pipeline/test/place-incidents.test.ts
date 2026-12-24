@@ -113,6 +113,17 @@ describe("geocoding", () => {
     expect(await pipeline.geocodeIncidents()).toMatchObject({ placed: 1, deferred: 0 });
   });
 
+  it("placing everything counts once an Incident left waiting, however many passes find it so", async () => {
+    llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600", locationPrecision: "address" }] });
+    llm.script("kiosco", { incidents: [{ crimeType: "hurto", locationText: "Bv. Gálvez 1500", locationPrecision: "address" }] });
+    georef.goDown();
+    fallback.knows("Bv. Gálvez 1500", PLACES.downtownSantaFe);
+    await pipeline.assessPublications([await publish("arrebato", "Un arrebato."), await publish("kiosco", "Un kiosco.")]);
+
+    // The first pass places one and leaves the other waiting; the second finds it still waiting.
+    expect((await pipeline.placeIncidents()).geocoding).toEqual({ placed: 1, unresolved: 0, dismissed: 0, deferred: 1 });
+  });
+
   it("however many Incidents wait for a geocoder that is down, a new one is geocoded first, and the run ends", async () => {
     for (const street of ["Moreno 3600", "Moreno 3700", "Moreno 3800"]) {
       llm.script(street.toLowerCase(), { incidents: [{ crimeType: "robo", locationText: street, locationPrecision: "address" }] });

@@ -1,0 +1,1 @@
+{"cantidad":1,"inicio":0,"localidades_censales":[{"departamento":{"nombre":"Capital"},"id":"14014010","nombre":"Córdoba","provincia":{"nombre":"Córdoba"}}],"parametros":{"campos":["provincia.nombre","departamento.nombre","id","nombre"],"exacto":true,"nombre":"Córdoba"},"total":1}
