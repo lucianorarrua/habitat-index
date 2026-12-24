@@ -2,6 +2,7 @@ import { bandCount, type SecurityIndexParameters } from "@habitat/shared";
 import type { ReactNode } from "react";
 import { bandColor, bandPhrase, bandTextColor } from "./bands.ts";
 import { GROUND, HATCHED_SAMPLE } from "./ground.ts";
+import { MethodologyLink } from "./methodology-link.tsx";
 
 /** From the last Band to the first, so that it goes from light to dark, as the scale of Severity does. */
 const bandsOf = ({ bandScale }: SecurityIndexParameters) => {
@@ -39,7 +40,7 @@ export function LayerLegend({ parameters }: { parameters: SecurityIndexParameter
       </ul>
       <p className="mt-3">
         Compara partes de Gran Santa Fe entre sí, con todos los tipos de delito de los últimos {parameters.cutoffMonths} meses. Los filtros de
-        abajo no lo cambian.
+        abajo no lo cambian. <span className="text-surface"><MethodologyLink /></span>
       </p>
     </div>
   );
