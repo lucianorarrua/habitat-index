@@ -64,3 +64,27 @@ export function canonicalUrlIn(html: string, pageUrl: string): string | undefine
   }
   return undefined;
 }
+
+const DECLARED_DATES = [
+  /"datePublished"\s*:\s*"([^"]+)"/g,
+  /<meta\b(?=[^>]*\bproperty\s*=\s*["']article:published_time["']|[^>]*\bname\s*=\s*["']article:published_time["'])[^>]*\bcontent\s*=\s*["']([^"']+)["']/gi,
+];
+
+/** A declared date as ISO 8601: a time with no offset is Santa Fe's (UTC-3), and a bare day is noon there, so it stays that day. */
+function declaredDate(value: string): string | undefined {
+  const text = value.trim();
+  const zoned = /^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T12:00:00-03:00` : /T[\d:.]+$/.test(text) ? `${text}-03:00` : text;
+  const time = Date.parse(zoned);
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+}
+
+/**
+ * When a page says it was published (JSON-LD's `datePublished`, or the `article:published_time` meta tag),
+ * preferring a declaration with a time over a bare day; `undefined` when it does not say. A history sitemap
+ * lists notes with only their last change, so the page is what dates an old Publication.
+ */
+export function publishedAtIn(html: string): string | undefined {
+  const declared = DECLARED_DATES.flatMap((pattern) => [...html.matchAll(pattern)].map((match) => match[1]!));
+  const dates = [...declared.filter((value) => value.includes("T")), ...declared].map(declaredDate);
+  return dates.find((date) => date !== undefined);
+}

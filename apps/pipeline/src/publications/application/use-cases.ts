@@ -1,10 +1,11 @@
 import type { PageFetcher, PublicationRepository } from "../domain/ports.ts";
-import { canonicalUrlIn, normalizeUrl, type PublicationLead } from "../domain/publication.ts";
+import { canonicalUrlIn, normalizeUrl, publishedAtIn, type PublicationLead } from "../domain/publication.ts";
 
 /**
  * Stores a Publication raw, keyed by its normalized canonical URL: the one its page declares, or the
  * one it was fetched from. Idempotent: a Publication already stored, under its key or under the URL a
- * feed listed it with, is neither fetched nor stored again. Returns the Publication's key.
+ * feed listed it with, is neither fetched nor stored again. It is dated by its feed or, when the feed gives
+ * no publication date, by its own page. Returns the Publication's key.
  */
 export const storePublication =
   (repo: PublicationRepository, fetcher: PageFetcher) =>
@@ -18,7 +19,7 @@ export const storePublication =
       discoveredUrl,
       sourceSlug,
       title: title ?? null,
-      publishedAt: publishedAt ?? null,
+      publishedAt: publishedAt ?? publishedAtIn(page.content) ?? null,
       content: page.content,
     });
     return { stored, url: key };

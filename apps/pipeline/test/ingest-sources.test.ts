@@ -122,6 +122,28 @@ describe("ingest a Source's feeds", () => {
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([robbery.url]);
   });
 
+  it.each([
+    ["JSON-LD", '<script type="application/ld+json">{"dateModified":"2025-06-30T09:00:00-03:00","datePublished":"2025-06-29T18:30:00-03:00"}</script>'],
+    ["a meta tag", '<meta name="article:published_time" content="2025-06-29T21:30:00.000Z" data-next-head=""/>'],
+    ["a time without its offset, read as Santa Fe's", '<script type="application/ld+json">{"datePublished": "2025-06-29T18:30:00"}</script>'],
+  ])("dates a Publication whose feed gives no date by its own page: %s", async (_, declaration) => {
+    await pipeline.loadSources([AIRE]);
+
+    await pipeline.storePublication({ url: robbery.url, sourceSlug: "aire", content: `<html><head>${declaration}</head></html>` });
+
+    expect(await pipeline.publications()).toMatchObject([{ publishedAt: "2025-06-29T21:30:00.000Z" }]);
+  });
+
+  it("a page that declares only its day is dated that day in Santa Fe, and one with no readable date stays undated", async () => {
+    await pipeline.loadSources([AIRE]);
+
+    await pipeline.storePublication({ url: robbery.url, sourceSlug: "aire", content: '<script>{"datePublished":"2025-06-29"}</script>' });
+    await pipeline.storePublication({ url: shooting.url, sourceSlug: "aire", content: '<script>{"datePublished":"ayer"}</script>' });
+
+    // Noon in Santa Fe: midnight UTC would be the evening before there.
+    expect((await pipeline.publications()).map((p) => p.publishedAt)).toEqual(["2025-06-29T15:00:00.000Z", null]);
+  });
+
   it("stores the page an ID walk already fetched, keyed by its canonical URL, without fetching it again", async () => {
     const walk = "https://www.lt10.com.ar/noticia/{id}--x";
     await pipeline.loadSources([
