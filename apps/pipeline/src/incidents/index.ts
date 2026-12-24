@@ -60,7 +60,7 @@ export {
   MONTHLY_BUDGET_USD,
   monthlyBudget,
 } from "./application/budget.ts";
-export { exportIncidents, InvalidExport, listExtractedIncidents, UrbanAreaNotLoaded } from "./application/use-cases.ts";
+export { collectIncidents, exportIncidents, InvalidExport, listExtractedIncidents, UrbanAreaNotLoaded } from "./application/use-cases.ts";
 export {
   deduplicateIncidents,
   type DeduplicationSummary,

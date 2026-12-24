@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, sql } from "@habitat/db";
 import { type CrimeType, incidentExportSchema, type SecurityIndexParameters, securityLayerExportSchema } from "@habitat/shared";
-import { cellToBoundary, cellToLatLng, getResolution, gridDisk, gridRing, latLngToCell } from "h3-js";
+import { cellToLatLng, getResolution, gridDisk, gridRing, latLngToCell } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { LocationPrecision } from "../src/incidents/index.ts";
 import { CensusNotLoaded, InvalidSecurityIndexParameters } from "../src/layers/index.ts";
@@ -13,7 +13,7 @@ import { fakeGeocoder } from "./fake-geocoder.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
-import { AIRE, LIVED_IN_EVERYWHERE, scenario } from "./scenario.ts";
+import { AIRE, LIVED_IN_EVERYWHERE, livedInOnly, scenario } from "./scenario.ts";
 
 const NOW = new Date("2026-12-24T15:00:00.000Z");
 const TODAY = "2026-12-24";
@@ -28,8 +28,6 @@ const tract = (code: string, [west, south, east, north]: [number, number, number
   dwellings,
   geometry: { type: "MultiPolygon", coordinates: [[[[west, south], [east, south], [east, north], [west, north], [west, south]]]] },
 });
-/** The shape of a Cell, for a tract that is just that Cell. */
-const shapeOf = (h3: string): CensusTract["geometry"] => ({ type: "MultiPolygon", coordinates: [[cellToBoundary(h3, true)]] });
 const census = (...tracts: CensusTract[]): Census => ({ ...LIVED_IN_EVERYWHERE, tracts });
 
 let target: string;
@@ -398,8 +396,7 @@ describe("export the security Layer", () => {
     it("has no Band, moves nobody else's and its Incidents count for its neighbors", async () => {
       const others = [latLngToCell(-31.633, -60.66, 8), latLngToCell(-31.65, -60.66, 8)] as const;
       // People live in these three Cells only: a neighbor of DOWNTOWN, and two far from it and from each other.
-      const livedIn = [NEIGHBOR, ...others].map((h3) => ({ code: h3, dwellings: 1000, geometry: shapeOf(h3) }));
-      await pipeline.loadCensus("gran-santa-fe", census(...livedIn));
+      await pipeline.loadCensus("gran-santa-fe", livedInOnly(NEIGHBOR, ...others));
       await given([
         ...times(4, { at: DOWNTOWN, type: "homicidio" as const }),
         ...times(2, { at: others[0], type: "hurto" as const }),

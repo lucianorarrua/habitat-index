@@ -1,3 +1,4 @@
+import { cellToBoundary } from "h3-js";
 import type { Pipeline } from "../src/composition.ts";
 import type { Source } from "../src/sources/index.ts";
 import type { Census } from "../src/urban-areas/index.ts";
@@ -45,3 +46,9 @@ export const LIVED_IN_EVERYWHERE: Census = {
     },
   ],
 };
+
+/** A census with one tract per Cell, of its same shape, where people live in those Cells only. */
+export const livedInOnly = (...cells: string[]): Census => ({
+  ...LIVED_IN_EVERYWHERE,
+  tracts: cells.map((h3) => ({ code: h3, dwellings: 1000, geometry: { type: "MultiPolygon", coordinates: [[cellToBoundary(h3, true)]] } })),
+});
