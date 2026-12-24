@@ -26,6 +26,7 @@ const stripTags = (html: string) =>
 const paragraphsOf = (html: string) =>
   [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map(([, inner]) => stripTags(inner ?? "")).filter((paragraph) => paragraph.length > 0);
 
+const H1 = /<h1\b/i;
 const HEADING = /<h[12]\b/i;
 
 /** The page's outermost `<article>`s, each without the ones nested in it, and the page without any. */
@@ -52,16 +53,19 @@ function splitArticles(html: string): { articles: string[]; rest: string } {
 /**
  * A news page's readable text: its headline and the paragraphs of its note, the same shape as the golden
  * set's texts. An `<article>` may hold the note or only tease another one, so the note is the one with the
- * page's `<h1>`. LT10 has none: it writes the note straight into `<main>`, under its own heading and among
- * teasers. Any other page gives its first `<article>` with a paragraph or, without one, all its paragraphs.
- * Scripts and styles are dropped.
+ * page's `<h1>`. When the `<h1>` sits outside every `<article>`, the note is whatever holds the most text: an
+ * `<article>`, or what `<main>` has outside them. LT10 has no `<h1>`: it writes the note straight into
+ * `<main>`, under its own heading and among teasers. Any other page gives its first `<article>` with a
+ * paragraph or, without one, all its paragraphs. Scripts and styles are dropped.
  */
 export function articleText(html: string, title: string | null): string {
   const clean = html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, "");
   const headline = title ?? (/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(clean)?.[1] ?? "");
-  const { articles } = splitArticles(clean);
+  const { articles, rest } = splitArticles(clean);
   const main = splitArticles(/<main\b[\s\S]*?<\/main>/i.exec(clean)?.[0] ?? "").rest;
-  const candidates = [...articles.filter((article) => /<h1\b/i.test(article)), ...(HEADING.test(main) ? [main] : []), ...articles, clean];
-  const paragraphs = candidates.map(paragraphsOf).find((found) => found.length > 0) ?? [];
+  const besideHeadline = [...(HEADING.test(main) ? [main] : []), ...articles].map(paragraphsOf);
+  if (H1.test(rest)) besideHeadline.sort((a, b) => b.join("").length - a.join("").length);
+  const candidates = [...articles.filter((article) => H1.test(article)).map(paragraphsOf), ...besideHeadline, paragraphsOf(clean)];
+  const paragraphs = candidates.find((found) => found.length > 0) ?? [];
   return [stripTags(headline), ...paragraphs].filter(Boolean).join("\n\n");
 }

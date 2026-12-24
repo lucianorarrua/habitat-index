@@ -18,6 +18,31 @@ describe("a news page's readable text", () => {
     expect(articleText(html, null)).toBe("Robo de una moto\n\nRobaron una moto en Mitre 100.");
   });
 
+  it.each([
+    ["Aire", "aire-note-681099.html", "se registró en una empresa constructora", "tareas correspondientes en el lugar."],
+    ["Uno", "uno-note-10299170.html", "Ocurrió durante la madrugada de este miércoles", "Policía de Investigaciones (PDI) Región I."],
+    ["El Litoral", "ellitoral-note-1vf5QKoW3E.html", "quedó al descubierto durante la mañana en barrio Sur", "reconstruir cada movimiento de los responsables."],
+  ])("reads %s's note, whole, from its <article>", (_, fixture, start, end) => {
+    const text = articleText(recorded(fixture).toString("utf8"), null);
+
+    expect(text).toMatch(/^(Robo|Robaron|Golpe) .*barrio Sur/i);
+    expect(text).toContain(start);
+    expect(text.endsWith(end)).toBe(true);
+  });
+
+  it("reads the <article> that holds the paragraphs when the headline sits outside it, not a notice beside it", () => {
+    const html = `<main><h1>Robo</h1><article><p>Robaron una moto en Mitre 100.</p></article><h2>Boletín</h2><p>Suscribite.</p></main>`;
+
+    expect(articleText(html, null)).toBe("Robo\n\nRobaron una moto en Mitre 100.");
+    expect(articleText(html.replace("<main><h1>Robo</h1>", "<h1>Robo</h1><main>"), null)).toBe("Robo\n\nRobaron una moto en Mitre 100.");
+  });
+
+  it("reads a note written straight into <main> under its <h1>, not the teaser <article>s beside it", () => {
+    const html = `<main><h1>Robo</h1><p>Robaron una moto en Mitre 100.</p><p>No hubo heridos.</p><article><p>Otra nota.</p></article></main>`;
+
+    expect(articleText(html, null)).toBe("Robo\n\nRobaron una moto en Mitre 100.\n\nNo hubo heridos.");
+  });
+
   it("keeps the whole note when it embeds a teaser <article>", () => {
     const html = `<article><h1>Robo</h1><p>Fue en Mitre 100.</p><article><p>Otra nota.</p></article><p>No hubo heridos.</p></article>`;
 
