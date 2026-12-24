@@ -56,6 +56,11 @@
     @apply overflow-hidden bg-ground font-sans text-body text-ink;
   }
 
+  /* The map fills the screen and never scrolls; a page to be read does. */
+  body:has([data-reading-page]) {
+    @apply overflow-visible bg-surface;
+  }
+
   ::selection {
     @apply bg-shell text-surface;
   }

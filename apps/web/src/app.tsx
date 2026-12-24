@@ -42,7 +42,7 @@ const markOf = (incident: ExportedIncident) => `[data-place="${placeKey(incident
 const NEIGHBORHOODS_BUTTONS = ["[data-opens-neighborhoods]", "[data-opens-filters]"];
 
 /** Puts the focus on the first of these that can be seen or, with none, on the map. */
-function focusOn(selectors: string[]) {
+export function focusOn(selectors: string[]) {
   const back = [...selectors, ".maplibregl-canvas"].flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]).find((element) => element.checkVisibility());
   back?.focus({ preventScroll: true });
 }
@@ -120,7 +120,9 @@ export function App({ urbanArea }: { urbanArea: string }) {
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]")) closePanel();
+      // While the methodology page is open, the map waits under it as it was, panel included.
+      const isHidden = !card.current?.checkVisibility({ visibilityProperty: true });
+      if (event.key === "Escape" && !isHidden && !document.querySelector("dialog[open]")) closePanel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

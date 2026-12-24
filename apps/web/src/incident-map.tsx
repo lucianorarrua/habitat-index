@@ -128,6 +128,8 @@ export function IncidentMap({ incidents, showsMarks, layer, showsLayer, selected
     // The cross marks this very point.
     created.getCanvas().addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.repeat || !callbacks.current.isLayerShown) return;
+      // Under the methodology page the map waits as it was.
+      if (!created.getCanvas().checkVisibility({ visibilityProperty: true })) return;
       const { width, height } = freeAreaOf(created, detail.current);
       const { lng, lat } = created.unproject([width / 2, height / 2]);
       callbacks.current.onTap([lng, lat]);
