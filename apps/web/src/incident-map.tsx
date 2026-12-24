@@ -1,7 +1,7 @@
 import { CRIME_TYPES, type ExportedIncident } from "@habitat/shared";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
@@ -198,8 +198,9 @@ export function IncidentMap({ incidents, selected, onSelect, onDismiss, detail, 
 
   return (
     <>
-      {/* MapLibre sets the position of its own container, so the size comes from a wrapper. */}
-      <div className="absolute inset-0">
+      {/* MapLibre sets the position of its own container, so the size comes from a wrapper. Isolated, so that no
+          mark rises over the detail, the notices or the credits. */}
+      <div className="absolute inset-0 isolate">
         <div ref={container} className="size-full" data-testid="incident-map" />
       </div>
       {map &&
@@ -291,7 +292,7 @@ function clusterLabel({ count, bands }: ClusterMark): string {
 type MapMarkProps = {
   map: maplibregl.Map;
   coordinates: [number, number];
-  /** Higher ones are drawn on top. */
+  /** Higher ones are drawn on top; the zoom buttons go over them all (`styles.css`). */
   order: number;
   /** Whether the visitor can see it, and so it is in the tab order: any other would take the focus unseen. */
   reachable: boolean;
@@ -332,6 +333,18 @@ function MapMark({ map, coordinates, order, reachable, label, place, chosen = fa
   useEffect(() => {
     if (!reachable && element.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
   }, [map, element, reachable]);
+
+  // The same when it goes away, as on joining a cluster. In a layout effect, whose cleanup still finds the button
+  // in place; and once the render is over, so that a detail that opens has already taken the focus.
+  useLayoutEffect(
+    () => () => {
+      if (!element.contains(document.activeElement)) return;
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) map.getCanvas().focus({ preventScroll: true });
+      });
+    },
+    [map, element],
+  );
 
   return createPortal(
     <button

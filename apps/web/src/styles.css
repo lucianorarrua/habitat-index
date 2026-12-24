@@ -127,6 +127,11 @@
   font: inherit;
 }
 
+/* Over every mark, the chosen one included (20): a mark must not take the clicks of the zoom buttons. */
+.maplibregl-map .maplibregl-ctrl-top-left {
+  z-index: 21;
+}
+
 .maplibregl-ctrl-group:not(:empty) {
   border-radius: var(--radius-control);
   background: var(--color-surface);
