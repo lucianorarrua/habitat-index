@@ -1,5 +1,5 @@
 {
-  "id": "c855da3e-43d8-440b-9708-5d69b5939281",
+  "id": "dc8a68fa-6506-48c7-9187-56ca1f3d5303",
   "prevId": "40c09c69-6e2d-4589-a897-8d6437dedc37",
   "version": "7",
   "dialect": "postgresql",
@@ -353,12 +353,6 @@
         "body": {
           "name": "body",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "found": {
-          "name": "found",
-          "type": "boolean",
           "primaryKey": false,
           "notNull": true
         },

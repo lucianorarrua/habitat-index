@@ -3,7 +3,6 @@ CREATE TABLE "geocoder_answer" (
 	"url" text NOT NULL,
 	"status" integer NOT NULL,
 	"body" text NOT NULL,
-	"found" boolean NOT NULL,
 	"answered_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint

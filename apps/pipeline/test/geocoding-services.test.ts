@@ -1,7 +1,7 @@
 import { connect, sql } from "@habitat/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { geocodersFor, geocodingServices } from "../src/geocoders.ts";
-import { locateWith, type LocationPrecision } from "../src/incidents/index.ts";
+import { locateWith, type LocationPrecision, rememberingAnswers } from "../src/incidents/index.ts";
 import { photonServerFrom } from "../src/settings.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { recorded } from "./contracts/fixtures.ts";
@@ -77,6 +77,19 @@ describe("the answers of the geocoding services", () => {
     await locate("Pasaje Inexistente");
 
     expect(http.requests.slice(asked)).toContain(photonUrl({ street: "Pasaje Inexistente" }));
+  });
+
+  it("expire by what today's geocoder reads in them, not by what the one that asked did", async () => {
+    http.serve("https://photon.test/", "{}");
+    const readBy = (found: boolean) => rememberingAnswers(db, http.client, { found: () => found, now: () => now });
+    await readBy(true).get("https://photon.test/");
+    now = new Date(now.getTime() + 31 * DAY_MS);
+
+    await readBy(true).get("https://photon.test/");
+    expect(http.requests).toHaveLength(1);
+
+    await readBy(false).get("https://photon.test/");
+    expect(http.requests).toHaveLength(2);
   });
 
   it("are kept too when the service rejects the query for good", async () => {

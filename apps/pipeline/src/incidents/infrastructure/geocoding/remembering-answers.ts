@@ -25,22 +25,22 @@ function requestHash(url: string): string {
 
 /**
  * An HTTP client that keeps what a geocoding service answered, so that locating a place again asks nothing until the
- * answer expires. It keeps the answers and not the places read in them: a change to a geocoder applies at once over what is
- * kept, and one that asks something else asks it anew, so there is no version to raise. As the server's address is part of
- * the request, two servers of one service never share answers. A failure is not kept; a query the service rejects for good
- * is, as one that finds nothing.
+ * answer expires. It keeps the answers and nothing of what was read in them, not even whether they had the place: a change
+ * to a geocoder applies at once over what is kept, its expiry included, and one that asks something else asks it anew, so
+ * there is no version to raise. As the server's address is part of the request, two servers of one service never share
+ * answers. A failure is not kept; a query the service rejects for good is, as one that finds nothing.
  */
 export function rememberingAnswers(db: Db, http: HttpClient, { found, now = () => new Date() }: RememberingAnswersOptions): HttpClient {
-  /** Whether the answer has the place, or `null` when it is a failure. */
-  function outcomeOf(url: string, status: number, body: Buffer): boolean | null {
-    if (status !== 200 && !isRejection(status)) return null;
+  /** How long the answer holds, or 0 when it is a failure. */
+  function lifetimeOf(url: string, status: number, body: Buffer): number {
+    if (status !== 200 && !isRejection(status)) return 0;
     try {
+      if (!isRejection(status)) return found(url, body) ? FOUND_FOR_MS : NOT_FOUND_FOR_MS;
       // The services explain a rejection in JSON too: a page is somebody else's, such as a proxy.
-      if (!isRejection(status)) return found(url, body);
       JSON.parse(body.toString("utf8"));
-      return false;
+      return NOT_FOUND_FOR_MS;
     } catch {
-      return null;
+      return 0;
     }
   }
 
@@ -48,13 +48,13 @@ export function rememberingAnswers(db: Db, http: HttpClient, { found, now = () =
     async get(url) {
       const hash = requestHash(url);
       const [kept] = await db.select().from(geocoderAnswers).where(sql`${geocoderAnswers.requestHash} = ${hash}`);
-      if (kept && now().getTime() - Date.parse(kept.answeredAt) < (kept.found ? FOUND_FOR_MS : NOT_FOUND_FOR_MS)) {
-        return { status: kept.status, url: kept.url, body: Buffer.from(kept.body) };
+      if (kept) {
+        const answer = { status: kept.status, url: kept.url, body: Buffer.from(kept.body) };
+        if (now().getTime() - Date.parse(kept.answeredAt) < lifetimeOf(url, answer.status, answer.body)) return answer;
       }
       const response = await http.get(url);
-      const outcome = outcomeOf(url, response.status, response.body);
-      if (outcome !== null) {
-        const answer = { url, status: response.status, body: response.body.toString("utf8"), found: outcome, answeredAt: now().toISOString() };
+      if (lifetimeOf(url, response.status, response.body) > 0) {
+        const answer = { url, status: response.status, body: response.body.toString("utf8"), answeredAt: now().toISOString() };
         await db.insert(geocoderAnswers).values({ requestHash: hash, ...answer }).onConflictDoUpdate({ target: geocoderAnswers.requestHash, set: answer });
       }
       return response;

@@ -178,15 +178,16 @@ export const duplicateVerdicts = pgTable(
   (t) => [check("duplicate_verdict_check", sql`${t.verdict} IN ('same', 'different', 'unsure')`)],
 );
 
-/** What the geocoding services answered to each request, by a hash of it, so none is asked twice while its answer holds. */
+/**
+ * What the geocoding services answered to each request, by a hash of it, so none is asked twice while its answer holds. It
+ * is the answer as it came: what a geocoder reads in it is never stored.
+ */
 export const geocoderAnswers = pgTable("geocoder_answer", {
   requestHash: text("request_hash").primaryKey(),
   /** As it was sent, so that an operator can tell which service, and which of its servers, answered. */
   url: text("url").notNull(),
   status: integer("status").notNull(),
   body: text("body").notNull(),
-  /** Whether it has the place asked for: one that has none expires sooner. */
-  found: boolean("found").notNull(),
   answeredAt: timestamp("answered_at", { withTimezone: true, mode: "string" }).notNull(),
 });
 
