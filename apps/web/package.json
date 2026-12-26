@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "publish:pages": "node scripts/publish-pages.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

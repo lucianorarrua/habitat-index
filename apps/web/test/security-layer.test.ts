@@ -73,7 +73,10 @@ describe("a Layer next to the Incidents", () => {
 });
 
 describe("loading the Layer", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
   const serving = (body: unknown, status = 200) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
 
   it("reads the urban area's file", async () => {
@@ -82,6 +85,14 @@ describe("loading the Layer", () => {
 
     await expect(loadSecurityLayer("gran-santa-fe")).resolves.toEqual(exported);
     expect(fetch).toHaveBeenCalledWith("/data/gran-santa-fe/security-layer.json");
+  });
+
+  it("reads it from under the path where the web is published", async () => {
+    vi.stubEnv("BASE_URL", "/habitat-index/");
+    serving(layerOf([]));
+
+    await loadSecurityLayer("gran-santa-fe");
+    expect(fetch).toHaveBeenCalledWith("/habitat-index/data/gran-santa-fe/security-layer.json");
   });
 
   it.each([

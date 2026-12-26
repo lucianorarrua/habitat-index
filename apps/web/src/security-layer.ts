@@ -2,6 +2,7 @@ import { bandCount, dayOf, type SecurityLayerExport, securityLayerExportSchema }
 import { cellToBoundary, isValidCell } from "h3-js";
 import { bandColor } from "./bands.ts";
 import { formatDay } from "./dates.ts";
+import { publicPath } from "./public-path.ts";
 
 /** What a visitor reads while the Layer is on its way. */
 export const LAYER_LOADING_MESSAGE = "Cargando el índice…";
@@ -17,20 +18,24 @@ export const layerMismatchMessage = ({ generatedAt }: SecurityLayerExport, incid
     ? undefined
     : `El índice no se actualizó junto con los hechos: usa datos al ${formatDay(dayOf(generatedAt))}.`;
 
+/** Validates the content of a security Layer's file against the shared schema, and that its Cells exist. */
+export function parseSecurityLayer(content: unknown): SecurityLayerExport {
+  const layer = securityLayerExportSchema.parse(content);
+  const unknown = layer.cells.find(({ h3 }) => !isValidCell(h3));
+  if (unknown) throw new Error(`The Layer names ${unknown.h3}, which is not an H3 cell`);
+  return layer;
+}
+
 /**
- * Reads an urban area's static security Layer (Capa del Índice de seguridad) and validates it against the shared
- * schema, and that its Cells exist. Any failure throws an error whose message is `LAYER_LOAD_ERROR_MESSAGE`, with
- * the detail as its `cause`.
+ * Reads an urban area's static security Layer (Capa del Índice de seguridad) and validates it. Any failure
+ * throws an error whose message is `LAYER_LOAD_ERROR_MESSAGE`, with the detail as its `cause`.
  */
 export async function loadSecurityLayer(urbanArea: string): Promise<SecurityLayerExport> {
   try {
-    const path = `/data/${urbanArea}/security-layer.json`;
+    const path = publicPath(`data/${urbanArea}/security-layer.json`);
     const response = await fetch(path);
     if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
-    const layer = securityLayerExportSchema.parse(await response.json());
-    const unknown = layer.cells.find(({ h3 }) => !isValidCell(h3));
-    if (unknown) throw new Error(`${path} names ${unknown.h3}, which is not an H3 cell`);
-    return layer;
+    return parseSecurityLayer(await response.json());
   } catch (cause) {
     throw new Error(LAYER_LOAD_ERROR_MESSAGE, { cause });
   }
