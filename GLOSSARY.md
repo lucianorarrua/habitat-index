@@ -10,12 +10,12 @@ _Avoid_: Ciudad, municipio, centro urbano
 _Code_: UrbanArea
 
 **Celda**:
-Unidad hexagonal regular de igual área en la que se divide un **Núcleo urbano**; es la unidad sobre la que se calcula cada **Índice**.
+Unidad hexagonal regular de igual área en la que se divide un **Núcleo urbano**; es la unidad sobre la que la plataforma calcula sus **Índices**. El **Índice de costo de vivienda** no se calcula y va por **Área de precio**.
 _Avoid_: Hexágono, cuadrante, zona
 _Code_: Cell
 
 **Zona**:
-Grupo de **Celdas** contiguas, que comparten un lado, y que caen en la misma **Franja** de un **Índice**; una Celda sola también es una zona, y las Celdas sin Franja no pertenecen a ninguna. Se deriva de los datos, nunca se dibuja a mano, y cada **Capa** tiene sus propias zonas.
+Grupo de **Celdas** contiguas, que comparten un lado, y que caen en la misma **Franja** de un **Índice**; una Celda sola también es una zona, y las Celdas sin Franja no pertenecen a ninguna. Se deriva de los datos, nunca se dibuja a mano, y cada **Capa** calculada por **Celda** tiene sus propias zonas.
 _Avoid_: Barrio, cluster, región
 _Code_: Zone
 
@@ -39,7 +39,7 @@ _Code_: status `insufficient_data` (las que tienen **Franja**: `banded`)
 ## Índices
 
 **Capa**:
-Un **Índice** calculado sobre todas las **Celdas** de un **Núcleo urbano** y mostrado en el mapa.
+Un **Índice** de un **Núcleo urbano** mostrado en el mapa: calculado sobre todas sus **Celdas** o, en el costo de vivienda, tomado por **Área de precio**.
 _Code_: Layer
 
 **Índice de seguridad**:
@@ -53,11 +53,12 @@ _Avoid_: Puntaje, valor de inseguridad
 _Code_: weightedSum; el aporte de un Hecho, `contribution`
 
 **Índice de costo de vivienda**:
-Valor por **Celda** derivado del precio pedido de venta por m², en USD, de los **Inmuebles** publicados.
+Mediana del precio pedido de venta por m², en USD, de cada **Área de precio**, tal como la publica el Índice Roomix; la plataforma no la calcula. No lleva **Franja** ni **Peso por antigüedad**.
 _Avoid_: Índice de precio
+_Code_: housing cost index (`housingCost`)
 
 **Índice de habitabilidad**:
-Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
+Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de un mismo lugar: más seguro y más barato es mejor. Falta definir cómo se cruzan, porque el primero va por **Celda** y el segundo por **Área de precio**.
 
 **Franja**:
 Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. Van de la 1, la menos segura, a la más alta (la 5), la más segura; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
@@ -150,10 +151,12 @@ _Code_: severity
 
 ## Vivienda
 
-**Aviso**:
-Publicación de un inmueble en venta en un portal inmobiliario, con su precio pedido.
-_Avoid_: Listing, publicación inmobiliaria
+**Área de precio**:
+Barrio, distrito o ciudad del **Núcleo urbano** para el que el Índice Roomix publica una mediana. Se muestra como un punto, sin límites, y dos pueden superponerse: un distrito contiene barrios.
+_Avoid_: Zona (es un grupo de **Celdas**)
+_Code_: PriceArea
 
-**Inmueble**:
-Propiedad real en venta, respaldada por uno o más **Avisos** de distintos portales; es lo que cuenta para el **Índice de costo de vivienda**.
-_Avoid_: Propiedad, unidad
+**Aviso**:
+Publicación de un inmueble en venta en un portal inmobiliario, con su precio pedido. La plataforma no guarda avisos: solo muestra cuántos respaldan cada mediana.
+_Avoid_: Listing, publicación inmobiliaria
+_Code_: listing (`listingCount`)
