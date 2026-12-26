@@ -1,8 +1,8 @@
 import type { LocationPrecision } from "../domain/extraction.ts";
 import type { City } from "../domain/locality.ts";
-import { CONFIRMED, type DedupIncident, type GeocodedPlace, type PlaceQuery, placementOf, REVIEWER_GEOCODER } from "../domain/placement.ts";
+import { CONFIRMED, type DedupIncident, type GeocodedPlace, hasUnknownDate, type PlaceQuery, placementOf, REVIEWER_GEOCODER } from "../domain/placement.ts";
 import { precisionRank } from "@habitat/shared";
-import { type DuplicateJudge, type Geocoder, isCallFailure, type ReprocessedIncident, type ReprocessRepository } from "../domain/ports.ts";
+import { type DuplicateJudge, type Geocoder, isCallFailure, type PairJudge, type ReprocessedIncident, type ReprocessRepository } from "../domain/ports.ts";
 import type { Budget } from "./budget.ts";
 import { deduplicateIncidents, type Located, locateWith } from "./place-incidents.ts";
 
@@ -116,15 +116,16 @@ export const reprocessIncidents =
     };
 
     // A pair nobody answered about is no doubt: the next run would change what this one left.
-    const strictJudge: DuplicateJudge = {
-      ...judge,
+    const strict = <Q>(asked: PairJudge<Q>): PairJudge<Q> => ({
+      ...asked,
       async judge(questions, record) {
-        const result = await judge.judge(questions, record);
+        const result = await asked.judge(questions, record);
         const failure = result.answers.find(isCallFailure);
         if (failure) throw new ReprocessInterrupted(`The model gave no answer about some pair (${failure.reason}).`);
         return result;
       },
-    };
+    });
+    const strictJudge: DuplicateJudge = { ...strict(judge), recall: strict(judge.recall) };
 
     return repo.rehearse(apply, async (tx) => {
       // Read again: a person may have decided on some while they were being located.
@@ -163,8 +164,8 @@ export const reprocessIncidents =
           onMerge: (kept, gone) => {
             merged.push({ kept: summaryOf(kept), absorbed: summaryOf(gone) });
             absorbed.add(gone.id);
-            // It now tells what a confirmed one told, so no doubt may take it off the map.
-            if (!doubted.has(gone.id)) doubted.delete(kept.id);
+            // It now tells what a confirmed one told, so no doubt may take it off the map. One with an unknown date was not on it.
+            if (!doubted.has(gone.id) && !hasUnknownDate(gone)) doubted.delete(kept.id);
           },
         });
         while ((await deduplicate()).compared > 0);

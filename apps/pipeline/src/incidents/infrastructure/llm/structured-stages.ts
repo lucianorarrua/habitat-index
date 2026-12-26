@@ -5,6 +5,7 @@ import {
   type DuplicateJudge,
   type IncidentExtractor,
   isCallFailure,
+  type PairJudge,
   type PublicationClassifier,
   type PublicationFilter,
   type RecordSpend,
@@ -24,6 +25,9 @@ import {
   JUDGE_SYSTEM,
   PROMPT_VERSION,
   publicationPrompt,
+  RECALL_PROMPT_VERSION,
+  RECALL_SYSTEM,
+  recallPrompt,
 } from "./prompts.ts";
 
 /** One stage's instructions for a model that answers JSON against a schema. */
@@ -38,6 +42,7 @@ export const TASKS = {
   classify: { stage: "classify", system: CLASSIFIER_SYSTEM, schema: CLASSIFIER_SCHEMA },
   extract: { stage: "extract", system: EXTRACTOR_SYSTEM, schema: EXTRACTOR_SCHEMA },
   deduplicate: { stage: "deduplicate", system: JUDGE_SYSTEM, schema: JUDGE_SCHEMA },
+  recall: { stage: "deduplicate", system: RECALL_SYSTEM, schema: JUDGE_SCHEMA },
 } as const satisfies Record<string, StructuredTask>;
 
 /** One question for a model: its user turn, and a key that names it in errors (a Publication's URL). */
@@ -61,11 +66,6 @@ const asRequests = (publications: PublicationText[]): ModelRequest[] =>
 /** The most a provider's call for one request can cost, given every text it sends and the task's stage. */
 export type StructuredCostBound = (texts: string[], stage: StructuredTask["stage"]) => number;
 
-const judgeRequest = (question: DuplicateQuestion): ModelRequest => ({
-  key: `${question.a.id} / ${question.b.id}`,
-  prompt: duplicatePrompt(question),
-});
-
 /** The LLM stages of a provider whose models answer JSON against a schema (Anthropic, by API or through Claude Code, and Google). */
 export function structuredStages(adapter: string, call: StructuredCall, maxCost: StructuredCostBound, alreadySent?: AlreadySent) {
   const name = `${adapter}@${PROMPT_VERSION}`;
@@ -73,6 +73,17 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
   const maxCostOf = (task: StructuredTask) => (publication: PublicationText) => boundOf(task, publicationPrompt(publication));
   const paidFor = <T>(task: StructuredTask, toRequests: (items: T[]) => ModelRequest[]) =>
     alreadySent && { alreadyPaid: (items: T[]) => alreadySent(toRequests(items), task) };
+  function pairJudge<Q extends DuplicateQuestion>(version: string, task: StructuredTask, promptOf: (question: Q) => string): PairJudge<Q> {
+    const asJudgeRequests = (questions: Q[]): ModelRequest[] => questions.map((question) => ({ key: `${question.a.id} / ${question.b.id}`, prompt: promptOf(question) }));
+    return {
+      name: `${adapter}@${version}`,
+      maxCostUsd: (question) => boundOf(task, promptOf(question)),
+      ...paidFor(task, asJudgeRequests),
+      async judge(questions, record) {
+        return mapAnswers(await call(asJudgeRequests(questions), task, record), parseDuplicateVerdict);
+      },
+    };
+  }
   return {
     filter: (): PublicationFilter => ({
       name,
@@ -99,12 +110,8 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
       },
     }),
     judge: (): DuplicateJudge => ({
-      name: `${adapter}@${JUDGE_PROMPT_VERSION}`,
-      maxCostUsd: (question) => boundOf(TASKS.deduplicate, judgeRequest(question).prompt),
-      ...paidFor(TASKS.deduplicate, (questions: DuplicateQuestion[]) => questions.map(judgeRequest)),
-      async judge(questions, record) {
-        return mapAnswers(await call(questions.map(judgeRequest), TASKS.deduplicate, record), parseDuplicateVerdict);
-      },
+      ...pairJudge(JUDGE_PROMPT_VERSION, TASKS.deduplicate, duplicatePrompt),
+      recall: pairJudge(RECALL_PROMPT_VERSION, TASKS.recall, recallPrompt),
     }),
   };
 }

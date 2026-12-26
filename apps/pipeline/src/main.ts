@@ -294,7 +294,7 @@ const deduplicates =
 const command = commands[name];
 try {
   if (!command) throw new UsageError(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
-  const warning = deduplicates ? unmeasuredJudgeWarning(llm.judge.name) : undefined;
+  const warning = deduplicates ? unmeasuredJudgeWarning(llm.judge) : undefined;
   if (warning) console.warn(warning);
   await command(...args);
 } catch (error) {

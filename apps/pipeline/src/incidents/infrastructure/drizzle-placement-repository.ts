@@ -1,9 +1,10 @@
 import { type Db, schema, sql } from "@habitat/db";
 import type { CrimeType, Point } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
-import { asPossibleDuplicate, type DedupIncident, type Placement } from "../domain/placement.ts";
+import { asPossibleDuplicate, type DedupIncident, excerptOf, hasUnknownDate, type Placement } from "../domain/placement.ts";
 import type { PlacementRepository, ReprocessRepository, ReviewRepository } from "../domain/ports.ts";
 import { extractedWhere } from "./drizzle-repository.ts";
+import { articleText } from "./html-text.ts";
 
 const { distinctIncidents, incidents, incidentPublications, publications, urbanAreas } = schema;
 
@@ -35,6 +36,11 @@ export const toDedupIncident = (row: Row): DedupIncident => ({
 });
 
 const tuple = (point: Point | null): [number, number] | null => (point ? [point.longitude, point.latitude] : null);
+
+const geography = ({ longitude, latitude }: Point) => sql`ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography`;
+
+/** How far each Incident lies from the point, in meters: null for one with no place. */
+const distanceTo = (point: Point) => sql<number | null>`ST_Distance(${incidents.location}::geography, ${geography(point)})`;
 
 /** The provenance with the geocoder that placed the Incident, or unchanged when none did. */
 const withGeocoder = (geocoder: string | null) =>
@@ -138,8 +144,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
 
     async candidates(incident, radiusMeters, windowDays) {
       if (!incident.location) return [];
-      const point = sql`ST_SetSRID(ST_MakePoint(${incident.location.longitude}, ${incident.location.latitude}), 4326)::geography`;
-      const distance = sql<number>`ST_Distance(${incidents.location}::geography, ${point})`;
+      const distance = distanceTo(incident.location);
       const rows = await db
         .select({ row: incidents, distanceMeters: distance })
         .from(incidents)
@@ -149,7 +154,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             AND ${incidents.crimeType} = ${incident.crimeType}
             AND ${incidents.location} IS NOT NULL
             AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
-            AND ST_DWithin(${incidents.location}::geography, ${point}, ${radiusMeters})
+            AND ST_DWithin(${incidents.location}::geography, ${geography(incident.location)}, ${radiusMeters})
             AND ${isComparableWith(incident.id)}`,
         )
         .orderBy(distance, incidents.id);
@@ -158,7 +163,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
 
     async placedCandidates(incident, types, windowDays) {
       if (!incident.location) return [];
-      const distance = sql<number>`ST_Distance(${incidents.location}::geography, ST_SetSRID(ST_MakePoint(${incident.location.longitude}, ${incident.location.latitude}), 4326)::geography)`;
+      const distance = distanceTo(incident.location);
       const rows = await db
         .select({ row: incidents, distanceMeters: distance })
         .from(incidents)
@@ -211,7 +216,30 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       return rows.map(toDedupIncident);
     },
 
-    async merge(incomingId, targetId, merged) {
+    async recallCandidates(incident, undatedPastDays) {
+      const distance = incident.location ? distanceTo(incident.location) : sql<null>`NULL::float8`;
+      const isUndated = sql`(${incidents.reviewReason} IS NOT DISTINCT FROM 'unknown_date')`;
+      // Two unknown dates may be any one day; a known one must come long enough before the note that recalls the other.
+      const mayCoincide = hasUnknownDate(incident)
+        ? sql`(${isUndated} OR ${incidents.occurredOn} <= ${incident.occurredOn}::date - ${undatedPastDays}::int)`
+        : sql`(${isUndated} AND ${incidents.occurredOn} >= ${incident.occurredOn}::date + ${undatedPastDays}::int)`;
+      const rows = await db
+        .select({ row: incidents, distanceMeters: distance })
+        .from(incidents)
+        .where(
+          sql`${incidents.id} <> ${incident.id}
+            AND ${incidents.deduplicatedAt} IS NOT NULL
+            AND ${incidents.status} <> 'dismissed'
+            AND ${incidents.crimeType} = ${incident.crimeType}
+            AND ${mayCoincide}
+            AND NOT (${isUndated} AND ${incidents.possibleDuplicateOf} IS NOT NULL)
+            AND ${isComparableWith(incident.id)}`,
+        )
+        .orderBy(sql`${distance} ASC NULLS LAST, abs(${incidents.occurredOn} - ${incident.occurredOn}::date), ${ORDER}`);
+      return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: distanceMeters === null ? null : Number(distanceMeters) }));
+    },
+
+    async merge(incomingId, targetId, merged, { waiting = false } = {}) {
       await db.transaction(async (tx) => {
         await tx.execute(
           sql`INSERT INTO ${distinctIncidents} (incident_id, other_id)
@@ -251,6 +279,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             urbanAreaSlug: merged.urbanArea,
             provenance: withGeocoder(merged.geocoder),
             ...(merged.status === "pending_review" ? {} : { possibleDuplicateOf: null }),
+            ...(waiting ? { deduplicatedAt: null } : {}),
           })
           .where(sql`${incidents.id} = ${targetId}`);
       });
@@ -268,6 +297,18 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             .where(sql`${incidents.id} = ${self.id}`);
         }
       });
+    },
+
+    async noteExcerpt(id) {
+      const [note] = await db
+        .select({ title: publications.title, content: publications.content })
+        .from(incidentPublications)
+        .innerJoin(publications, sql`${publications.id} = ${incidentPublications.publicationId}`)
+        .where(sql`${incidentPublications.incidentId} = ${id}`)
+        // By URL when two came out at once, so that the question, and so its remembered answer, stays the same.
+        .orderBy(sql`coalesce(${publications.publishedAt}, ${publications.fetchedAt}), ${publications.url}`)
+        .limit(1);
+      return note ? excerptOf(articleText(note.content, note.title)) : null;
     },
 
     async markDeduplicated(id) {

@@ -5,8 +5,9 @@ export type {
   DuplicateVerdict,
   GeocodedPlace,
   PlaceQuery,
+  RecalledIncident,
 } from "./domain/placement.ts";
-export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, isSureDuplicate, mayBeSameCrime, mayBeSameUnlocated, mayShareLocality, SURE_DUPLICATE_METERS, UNLOCATED_CANDIDATES } from "./domain/placement.ts";
+export { DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS, EXCERPT_CHARS, excerptOf, isSureDuplicate, mayBeSameCrime, mayBeSameUnlocated, mayShareLocality, SURE_DUPLICATE_METERS, UNLOCATED_CANDIDATES } from "./domain/placement.ts";
 export { isMeasuredJudge, MEASURED_JUDGES, unmeasuredJudgeWarning } from "./domain/measured-judges.ts";
 export { type City, sameTown } from "./domain/locality.ts";
 export type {
@@ -36,6 +37,7 @@ export type {
   Extraction,
   IncidentExtractor,
   IncidentRepository,
+  PairJudge,
   LlmUsage,
   PublicationClassifier,
   PublicationFilter,
