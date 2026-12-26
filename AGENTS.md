@@ -23,6 +23,8 @@ A branch and its worktree live exactly as long as their work is open. Once an is
 
 Keep, and report to the user, a worktree with uncommitted or untracked changes, a branch holding commits its PR never received (its head is neither the PR's `headRefOid` nor an ancestor of it; a squash merge leaves the received commits on no remote, which is fine), a branch with no PR and commits on no remote, and the worktree this session runs in. `/land-pr` sweeps the PR it merges.
 
+`gh-pages` is a permanent branch that serves the public site: never sweep it, locally or on GitHub.
+
 ## Commit and PR titles
 
 Every subject that lands on `main` follows Conventional Commits: `<type>(<scope>): <summary>`, where `<type>` is one of `feat`, `fix`, `perf`, `refactor`, `chore`, `docs`, `ci`, `test`, `build`, `style`, `revert`. Pick the type by what the change does for the system. `feat`, `fix` and `perf` carry their GitHub issue as scope (`feat(#6): scaffold the monorepo`); the other types may take an area as scope (`docs(agents): ...`) and need no issue. Add `!` before the colon only when a contract breaks.
