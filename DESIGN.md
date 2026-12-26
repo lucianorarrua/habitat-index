@@ -371,7 +371,7 @@ La lista tiene dos vistas, «Hechos» e «Índice». **«Índice»** tiene un en
 ### Teselas: OpenFreeMap
 Es gratis, sin clave, sin registro y sin límite de pedidos, y permite uso comercial. Encaja con un sitio estático de costo casi cero (ADR 0003). Permite un estilo propio, que se guarda en el repo.
 
-- **Protomaps, descartado por ahora:** su API pide clave y es gratis solo para uso no comercial. Alojar un extracto propio da más control, pero exige un hosting con pedidos por rango y regenerar el archivo a mano, y todavía no hay despliegue decidido.
+- **Protomaps, descartado por ahora:** su API pide clave y es gratis solo para uso no comercial. Alojar un extracto propio da más control, pero exige un hosting con pedidos por rango y regenerar el archivo a mano.
 - **Riesgo asumido:** OpenFreeMap no garantiza disponibilidad y puede cerrar sin aviso. Usa el esquema OpenMapTiles sin cambios, así que el estilo sirve con cualquier otro proveedor de ese esquema. Pasar a Protomaps obligaría a reescribir las capas.
 
 ### Componentes: HTML nativo y Tailwind, sin librería

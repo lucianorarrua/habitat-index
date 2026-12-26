@@ -13,7 +13,7 @@ import { build } from "vite";
 
 const WEB = join(import.meta.dirname, "..");
 const BASE = "/habitat-index/";
-const URL = `https://lucianorarrua.github.io${BASE}`;
+const SITE_URL = `https://lucianorarrua.github.io${BASE}`;
 const BRANCH = "refs/heads/gh-pages";
 const DATA = ["incidents.json", "security-layer.json", "urban-area.json"].map((file) => `data/gran-santa-fe/${file}`);
 /** Without it, Pages runs the files through Jekyll. */
@@ -44,12 +44,14 @@ function publish(work: string) {
   const published = git("ls-remote", "origin", BRANCH).split("\t")[0];
   if (published) {
     git("fetch", "--quiet", "origin", BRANCH);
-    if (git("rev-parse", `${published}^{tree}`) === tree) return console.log(`Nothing changed since the last time: ${URL}`);
+    if (git("rev-parse", `${published}^{tree}`) === tree) return console.log(`Nothing changed since the last time: ${SITE_URL}`);
   }
-  const message = `Publish the web built from ${git("rev-parse", "--short", "HEAD")}`;
+  // What was built is the working tree, uncommitted changes included. Asked with its own index, not the temporary one.
+  const source = execFileSync("git", ["describe", "--always", "--dirty", "--exclude", "*"], { cwd: WEB, encoding: "utf8" }).trim();
+  const message = `Publish the web built from ${source}`;
   const commit = git("commit-tree", tree, ...(published ? ["-p", published] : []), "-m", message);
   git("push", "origin", `${commit}:${BRANCH}`);
-  console.log(`Pushed ${files.length} files to gh-pages. In a minute or two: ${URL}`);
+  console.log(`Pushed ${files.length} files to gh-pages. In a minute or two: ${SITE_URL}`);
 }
 
 const missing = DATA.filter((file) => !existsSync(join(WEB, "public", file)));
