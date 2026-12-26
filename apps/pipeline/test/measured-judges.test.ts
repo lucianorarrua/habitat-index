@@ -94,6 +94,8 @@ describe("a judge that was not measured", () => {
   ])("is still asked about two %s", async (_, one, other) => {
     expect(await settleInOrder(one, other)).toHaveLength(1);
     expect(llm.seen.judge).toHaveLength(1);
+    // The joined one is not left waiting for a search that this judge never makes.
+    expect(await pipeline.deduplicateIncidents()).toMatchObject({ compared: 0 });
   });
 
   it("is not asked, once it doubted a near one, about another that no distance tells apart", async () => {

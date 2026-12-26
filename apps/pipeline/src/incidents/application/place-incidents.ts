@@ -168,10 +168,11 @@ export const deduplicateIncidents =
         .sort((a, b) => rank(a.incident, a.distanceMeters) - rank(b.incident, b.distanceMeters));
     }
 
+    /** Leaves the result waiting to be compared until its search ends: if the model stops answering before, the next run takes it up. */
     async function join(target: DedupIncident, absorbed: DedupIncident): Promise<DedupIncident> {
       recomparison?.onMerge(target, absorbed);
       const merged = merge(target, absorbed);
-      await repo.merge(absorbed.id, target.id, merged);
+      await repo.merge(absorbed.id, target.id, merged, { waiting: true });
       summary.merged++;
       return { ...target, ...merged };
     }
@@ -267,12 +268,11 @@ export const deduplicateIncidents =
       const isNews =
         !target || hasUnknownDate(target) || settled.crimeType !== target.crimeType || settled.location !== target.location || settled.occurredOn !== target.occurredOn;
       if (isMeasuredJudge("recall", judge.recall.name) && isNews && incoming.dismissalReason !== "outside_urban_area") settled = await joinRecalls(settled, asked);
-      if (settled.id !== incoming.id) continue;
-      if (doubtful && incoming.status !== "dismissed" && !recomparison) {
+      if (settled.id === incoming.id && doubtful && incoming.status !== "dismissed" && !recomparison) {
         await repo.markPossibleDuplicates(doubtful, settled);
         summary.possibleDuplicates++;
       } else {
-        await repo.markDeduplicated(incoming.id);
+        await repo.markDeduplicated(settled.id);
       }
     }
     return summary;

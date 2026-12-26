@@ -71,9 +71,10 @@ export interface PlacementRepository {
   /**
    * Folds `incomingId` into `targetId`: the target takes its Publications and the merged fields (losing its
    * possible duplicate once it is no longer pending), and the incoming one is deleted. The target is from then on
-   * distinct from whatever a reviewer told either of them apart from.
+   * distinct from whatever a reviewer told either of them apart from. With `waiting`, the same
+   * transaction leaves the target waiting to be compared.
    */
-  merge(incomingId: string, targetId: string, merged: Merged): Promise<void>;
+  merge(incomingId: string, targetId: string, merged: Merged, options?: { waiting?: boolean }): Promise<void>;
   /** Keeps both Incidents apart but pending review, each pointing to the other as a possible duplicate. */
   markPossibleDuplicates(a: DedupIncident, b: DedupIncident): Promise<void>;
   /**

@@ -1,5 +1,6 @@
 import { connect, sql } from "@habitat/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { LlmHalt } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder, PLACES } from "./fake-geocoder.ts";
@@ -488,6 +489,27 @@ describe("an Incident whose date is unknown and one that happened long before", 
     for (const name of order) await settle([await arrive[name]()]);
 
     expect(await summary()).toEqual([["Un homicidio", "confirmed", null, "2026-11-01", null, 3]]);
+  });
+
+  it.each(["the first search", "the search after a join"])("are still compared by the next run when the model stops answering during %s", async (cut) => {
+    llm.script("días atrás", { incidents: [{ ...DATED, dateApproximate: true }] });
+    llm.judgeSays("same");
+    if (cut === "the search after a join") await settle([await publish("aproximada", "Un crimen de días atrás.", "2026-11-04")]);
+    await settle([await recalled()]);
+    llm.judgeSays((a, b) => {
+      if ([a, b].includes("Un homicidio pasado")) throw new LlmHalt("The subscription reached its limit.");
+      return "same";
+    });
+    await expect(publish("exacta", "Mataron a un hombre.", "2026-11-01").then((url) => settle([url]))).rejects.toThrow(LlmHalt);
+    expect((await summary()).map(([title]) => title).sort()).toEqual(["Un homicidio", "Un homicidio pasado"]);
+
+    llm.judgeSays("same");
+    const asked = llm.seen.judge.length;
+    expect(await pipeline.deduplicateIncidents()).toMatchObject({ compared: 1, merged: 1 });
+
+    expect(llm.seen.judge).toHaveLength(asked + 1);
+    expect(await summary()).toEqual([["Un homicidio", "confirmed", null, "2026-11-01", null, cut === "the search after a join" ? 3 : 2]]);
+    expect(await pipeline.deduplicateIncidents()).toMatchObject({ compared: 0 });
   });
 
   it.each(["dated first", "dated between", "dated last"])("two notes that recall it months apart end in it, %s", async (order) => {

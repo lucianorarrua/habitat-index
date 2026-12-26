@@ -148,7 +148,13 @@ Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría
 
 El juez tiene dos prompts. El de siempre (`dedup-v5`) ve título, tipo, fecha y lugar. El de la búsqueda de **Hechos** sin fecha conocida (`dedup-v7`) ve además, de cada **Hecho**, el comienzo de una nota: la primera publicada, hasta 6000 caracteres (`EXCERPT_CHARS`), que alcanzan para la nota entera en 9 de cada 10. Si no hay texto, el prompt lo dice. El texto va marcado como cita, para que nada escrito en una nota pase por una instrucción. Cada prompt guarda sus respuestas aparte.
 
-El 2026-12-24 se probó con `claude-code:claude-sonnet-5-6` darle las notas en todas las comparaciones. Se repitieron las tres muestras de este documento, sin los controles de una misma nota: 76 pares, una consulta por par. La primera corrida (`dedup-v6`) unió un par distinto cuyas notas contaban los mismos dos robos. Se le aclaró al prompt que primero resuelva cuál de los crímenes de su nota es cada **Hecho** (`dedup-v7`) y se corrió una segunda y última vez. **Lo volvió a unir.**
+El 2026-12-24 se probó con `claude-code:claude-sonnet-5-6` darle las notas en todas las comparaciones, con 76 pares y una consulta por par:
+
+- los 16 de "Muestra con el modelo real";
+- los 40 de "Muestra de las comparaciones sin distancia";
+- 20 con algún **Hecho** sin fecha, tomados de las respuestas de `dedup-v5` que habían quedado guardadas ese día, sin repetir los de la muestra anterior. No son los 22 de "Prueba con casos reales": 15 están en esa prueba y 5, todos distintos, son de otras corridas. De los 22 quedaron afuera los 3 controles de una misma nota y otros 4, que no se probaron con las notas: 3 distintos y uno igual, el de los puntos de venta de drogas sin fecha. En el de la usurpación, la respuesta sin las notas es la de la corrida que dijo "el mismo", no la duda de esa tabla.
+
+La primera corrida (`dedup-v6`) unió un par distinto cuyas notas contaban los mismos dos robos. Se le aclaró al prompt que primero resuelva cuál de los crímenes de su nota es cada **Hecho** (`dedup-v7`) y se corrió una segunda y última vez. **Lo volvió a unir.**
 
 | El mismo / duda / distintos | Sin las notas (`dedup-v4` y `v5`) | `dedup-v6` | `dedup-v7` |
 |---|---|---|---|
@@ -165,7 +171,7 @@ El 2026-12-24 se probó con `claude-code:claude-sonnet-5-6` darle las notas en t
 La evidencia es chica:
 
 - Entre los 15 distintos con algún **Hecho** sin fecha, el único difícil es el de la heladería, que dio "distintos" con `dedup-v6` y duda con `dedup-v7`. Hoy ni siquiera se consulta, por los 30 días.
-- De esos 25 pares, con las reglas actuales solo 6 llegan a la búsqueda que lee las notas: 5 iguales y 1 distinto, todos bien respondidos. Los demás están a 3 días o menos, donde pregunta la búsqueda común con `dedup-v5`, o no cumplen los 30 días.
+- De esos 25 pares, con las reglas actuales solo 7 llegan a la búsqueda que lee las notas: 6 iguales y 1 distinto, todos bien respondidos. A los demás les pregunta la búsqueda común con `dedup-v5`, si están a 3 días o menos, o no los compara ninguna. También llega a esa búsqueda el par de los puntos de venta de drogas, que no se probó con las notas.
 - Son los mismos pares con los que se decidieron las reglas, y el prompt se corrigió después de ver la primera corrida.
 - En los **Hechos** que ya se habían unido no quedó guardado de qué nota salió cada uno: se usó la nota cuyas palabras repite su lugar guardado.
 

@@ -239,7 +239,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: distanceMeters === null ? null : Number(distanceMeters) }));
     },
 
-    async merge(incomingId, targetId, merged) {
+    async merge(incomingId, targetId, merged, { waiting = false } = {}) {
       await db.transaction(async (tx) => {
         await tx.execute(
           sql`INSERT INTO ${distinctIncidents} (incident_id, other_id)
@@ -279,6 +279,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             urbanAreaSlug: merged.urbanArea,
             provenance: withGeocoder(merged.geocoder),
             ...(merged.status === "pending_review" ? {} : { possibleDuplicateOf: null }),
+            ...(waiting ? { deduplicatedAt: null } : {}),
           })
           .where(sql`${incidents.id} = ${targetId}`);
       });
