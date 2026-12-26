@@ -44,7 +44,7 @@ Una **Publicación** puede respaldar varios **Hechos** (por ejemplo, tres entrad
 - Por estado: confirmado 243 (201 en el núcleo, 42 fuera) y pendiente_revision 20 (15 en el núcleo, 5 fuera): 12 muertes con causa sin confirmar de tipo homicidio, 4 de tentativa_robo (caída de un techo) y 4 de tipo `otro` (cables en La Guardia).
 - Fecha aproximada: 37 hechos (27 en el núcleo).
 - Publicaciones sin hecho (`motivo_descarte`, 96): no_delito 25, excluido_taxonomia 23, sin_hecho_ubicable 19, accidente_vial 13, agregado 5, opinion 4, otro 4, estadistica 3. Incluye negativos difíciles: juicios y detenciones de casos viejos, incendios, desaparecidos encontrados, estafas, tenencia de armas o drogas en controles, delitos digitales, violencia intrafamiliar, operativos sin delito, notas de opinión y noticias sin relación.
-- Grupos de duplicados: 42, todos de hechos; 37 tienen hechos de al menos 2 medios distintos. Los 5 de un solo medio son notas de seguimiento del mismo diario.
+- Grupos de duplicados: 43, todos de hechos; 37 tienen hechos de al menos 2 medios distintos. Los 6 de un solo medio son notas de seguimiento del mismo diario.
 - Dificultad: fácil 63, media 127, difícil 136.
 
 **Tipos de delito, todos los hechos (263):** homicidio 52, hurto 34, venta_estupefacientes 27, herido_arma_fuego 22, robo_con_arma 18, danos 16, tentativa_robo 13, balacera_sin_heridos 11, lesiones 11, amenazas 11, robo 9, entradera 7, abuso_sexual 6, robo_con_lesiones 5, robo_vehiculo 5 (todos moto), usurpacion 5, secuestro 4, otro 4, robo_bicicleta 2, extorsion 1.
