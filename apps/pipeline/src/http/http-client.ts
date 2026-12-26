@@ -34,8 +34,14 @@ export async function getOk(http: HttpClient, url: string): Promise<HttpResponse
   return response;
 }
 
-/** A client error that retrying will not fix: not a timeout (408) nor a rate limit (429). */
-const isPermanent = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429;
+/**
+ * Client errors that say nothing about the query: the service refuses this machine (401, 403), is not at that address
+ * (404), timed out (408) or asks to slow down (429).
+ */
+const NOT_ABOUT_THE_QUERY = new Set([401, 403, 404, 408, 429]);
+
+/** Whether the service rejected the query itself, so that asking it again gives the same. */
+export const isRejection = (status: number) => status >= 400 && status < 500 && !NOT_ABOUT_THE_QUERY.has(status);
 
 /**
  * GETs a URL that a service may reject for good, as a geocoder does with a query it cannot parse: such
@@ -43,7 +49,7 @@ const isPermanent = (status: number) => status >= 400 && status < 500 && status 
  */
 export async function getUnlessRejected(http: HttpClient, url: string): Promise<HttpResponse | null> {
   const response = await http.get(url);
-  if (isPermanent(response.status)) return null;
+  if (isRejection(response.status)) return null;
   if (response.status >= 400) throw new HttpError(url, response.status);
   return response;
 }

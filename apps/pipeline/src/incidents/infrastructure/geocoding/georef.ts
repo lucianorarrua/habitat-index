@@ -32,6 +32,13 @@ type GeorefResponse = {
   localidades_censales?: GeorefTown[];
 };
 
+/** Whether Georef's answer lists anything. Throws when it is no answer of Georef's. */
+export function georefFound(_url: string, body: Buffer): boolean {
+  const { total } = JSON.parse(body.toString("utf8")) as GeorefResponse;
+  if (typeof total !== "number") throw new Error("Georef's answer does not say how many matches it has.");
+  return total > 0;
+}
+
 export type GeorefOptions = {
   http: HttpClient;
   /** The province the urban area lies in: without it Georef finds a "Santo Tomé" in Corrientes. */

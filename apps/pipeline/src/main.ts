@@ -7,12 +7,12 @@ import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
-import { geocodersFor } from "./geocoders.ts";
+import { geocodersFor, geocodingServices } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { housingCostReportText } from "./layers/index.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
-import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
+import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom, photonServerFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "./urban-areas/index.ts";
 
@@ -55,7 +55,7 @@ const pipeline = createPipeline(db, {
   history: GRAN_SANTA_FE_HISTORY,
   backfillBudgetUsd,
   lock,
-  geocoders: geocodersFor(GRAN_SANTA_FE, http),
+  geocoders: geocodersFor(GRAN_SANTA_FE, geocodingServices(db, { http, photon: photonServerFrom(process.env.PHOTON_URL) })),
   urbanArea: GRAN_SANTA_FE,
 });
 

@@ -178,6 +178,24 @@ export const duplicateVerdicts = pgTable(
   (t) => [check("duplicate_verdict_check", sql`${t.verdict} IN ('same', 'different', 'unsure')`)],
 );
 
+/** What the geocoding services answered to each request, by a hash of it, so none is asked twice while its answer holds. */
+export const geocoderAnswers = pgTable("geocoder_answer", {
+  requestHash: text("request_hash").primaryKey(),
+  /** As it was sent, so that an operator can tell which service, and which of its servers, answered. */
+  url: text("url").notNull(),
+  status: integer("status").notNull(),
+  body: text("body").notNull(),
+  /** Whether it has the place asked for: one that has none expires sooner. */
+  found: boolean("found").notNull(),
+  answeredAt: timestamp("answered_at", { withTimezone: true, mode: "string" }).notNull(),
+});
+
+/** The last moment reserved to send a request to each host whose pace every process of the pipeline shares. */
+export const requestSlots = pgTable("request_slot", {
+  host: text("host").primaryKey(),
+  reservedFor: timestamp("reserved_for", { withTimezone: true, mode: "string" }).notNull(),
+});
+
 /** Origin of Publications the platform monitors (Fuente). */
 export const sources = pgTable("source", {
   slug: text("slug").primaryKey(),

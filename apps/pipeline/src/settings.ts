@@ -12,6 +12,25 @@ export function backfillBudgetFrom(setting: string | undefined): number {
   return usd;
 }
 
+/** The Photon that geocodes: the public one, unless the operator set another. */
+export type PhotonServer = {
+  baseUrl: string;
+  /** Whether it runs on this machine: any other is somebody else's, and is asked slowly. */
+  isLocal: boolean;
+};
+
+const PUBLIC_PHOTON = "https://photon.komoot.io";
+const THIS_MACHINE = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Reads `PHOTON_URL`; anything unclear is refused, since the pipeline would take a wrong address for a Photon that is down. */
+export function photonServerFrom(setting: string | undefined): PhotonServer {
+  const url = URL.parse(setting || PUBLIC_PHOTON);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.search || url.hash) {
+    throw new UsageError(`PHOTON_URL="${setting}" must be the address of a Photon server, such as http://127.0.0.1:2322, or empty to use the public one.`);
+  }
+  return { baseUrl: url.href.replace(/\/+$/, ""), isLocal: THIS_MACHINE.has(url.hostname) };
+}
+
 /** What the operator asked of `backfill`: a run, over all the history or part of it, or one of its other actions. */
 export type BackfillRequest =
   | { action: "run"; since?: string; limit?: number }

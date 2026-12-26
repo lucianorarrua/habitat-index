@@ -52,7 +52,7 @@ describe("Photon contract (recorded responses)", () => {
   });
 
   it("takes a query it rejects for good (400) as no answer and tries the next, coarser one", async () => {
-    http.serve(query({ street: "Calle Rechazada", housenumber: "1" }), JSON.stringify({ message: "bad request" }), 400);
+    http.serve(query({ street: "Rechazada", housenumber: "1" }), JSON.stringify({ message: "bad request" }), 400);
 
     const place = await photon.locate({ locationText: "Calle Rechazada 1", neighborhood: "Candioti", locality: "Santa Fe", precision: "address" });
 

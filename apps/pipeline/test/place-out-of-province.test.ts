@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { georefGeocoder, photonGeocoder } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { recorded } from "./contracts/fixtures.ts";
-import { fakeHttp } from "./fake-http.ts";
+import { fakeHttp, NO_SUCH_PLACE } from "./fake-http.ts";
 import { fakeLlm } from "./fake-llm.ts";
 import { usePipeline } from "./harness.ts";
 import { AIRE, scenario } from "./scenario.ts";
 
 const API = "https://apis.datos.gob.ar/georef/api";
 const llm = fakeLlm();
-const http = fakeHttp();
+const http = fakeHttp({ unserved: NO_SUCH_PLACE });
 const { province, mainLocality } = GRAN_SANTA_FE;
 // The real geocoders, over Georef's recorded answers; Photon, with none, finds nothing.
 const pipeline = usePipeline({
