@@ -33,10 +33,12 @@ function requestHash(url: string): string {
 export function rememberingAnswers(db: Db, http: HttpClient, { found, now = () => new Date() }: RememberingAnswersOptions): HttpClient {
   /** Whether the answer has the place, or `null` when it is a failure. */
   function outcomeOf(url: string, status: number, body: Buffer): boolean | null {
-    if (isRejection(status)) return false;
-    if (status !== 200) return null;
+    if (status !== 200 && !isRejection(status)) return null;
     try {
-      return found(url, body);
+      // The services explain a rejection in JSON too: a page is somebody else's, such as a proxy.
+      if (!isRejection(status)) return found(url, body);
+      JSON.parse(body.toString("utf8"));
+      return false;
     } catch {
       return null;
     }

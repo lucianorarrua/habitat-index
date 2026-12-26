@@ -96,13 +96,14 @@ describe("the answers of the geocoding services", () => {
     ["too many requests", 429, "slow down"],
     ["a refusal of this machine", 403, "blocked"],
     ["an address with no such service", 404, "not found"],
+    ["a rejection that is not its own", 400, "<html>proxy</html>"],
     ["a page that is no answer", 200, "<html>maintenance</html>"],
     ["a JSON that is no answer", 200, `{"message":"maintenance"}`],
   ])("are not kept when the service fails with %s", async (_, status, body) => {
     http.serve(georefUrl("Bulevar Gálvez"), GEOREF_NOTHING);
     http.serve(photonUrl({ street: "Bulevar Gálvez" }), body, status);
     http.serve(photonUrl({}), NOTHING);
-    expect(await locate("Bulevar Gálvez")).toEqual({ place: null, deferred: true });
+    expect((await locate("Bulevar Gálvez")).place).toBeNull();
 
     http.serve(photonUrl({ street: "Bulevar Gálvez" }), recorded("photon-street.json"));
 

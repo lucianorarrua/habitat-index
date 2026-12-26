@@ -34,14 +34,11 @@ export async function getOk(http: HttpClient, url: string): Promise<HttpResponse
   return response;
 }
 
-/**
- * Client errors that say nothing about the query: the service refuses this machine (401, 403), is not at that address
- * (404), timed out (408) or asks to slow down (429).
- */
-const NOT_ABOUT_THE_QUERY = new Set([401, 403, 404, 408, 429]);
+/** The client errors about the query itself; the rest are of the service, such as refusing this machine (403) or not being there (404). */
+const ABOUT_THE_QUERY = new Set([400, 414, 422]);
 
 /** Whether the service rejected the query itself, so that asking it again gives the same. */
-export const isRejection = (status: number) => status >= 400 && status < 500 && !NOT_ABOUT_THE_QUERY.has(status);
+export const isRejection = (status: number) => ABOUT_THE_QUERY.has(status);
 
 /**
  * GETs a URL that a service may reject for good, as a geocoder does with a query it cannot parse: such

@@ -75,8 +75,8 @@ const isMoved = (incident: DedupIncident, { point, precision }: GeocodedPlace) =
 /**
  * Locates and compares again the Incidents already processed, with today's rules and from what was extracted of their
  * Publications, which are not read again. By default it only tells what would change: everything runs for real and is
- * then undone. `apply` does it all again and stores it: the models' answers are kept, so no pair is asked about twice, but the
- * places are looked up again, so what it stores differs from what was told if a geocoder answers otherwise.
+ * then undone. `apply` does it all again and stores it: the models' answers are kept, so no pair is asked about twice, and so
+ * are the geocoding services', so what it stores differs from what was told only where one had failed or its answer expired.
  *
  * What a person settled stands: a dismissed Incident is never touched, one that a reviewer confirmed or placed stays
  * where it is, and two they told apart are never compared. A place changes only for one at least as precise,
