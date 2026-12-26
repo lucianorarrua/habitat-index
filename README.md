@@ -22,6 +22,8 @@ Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por
 
 ## Desarrollo
 
+Para actualizar los datos y volver a publicar el mapa, paso a paso: [`docs/updating-the-app.md`](docs/updating-the-app.md).
+
 Requisitos: Node 24, pnpm y Docker.
 
 ```sh
@@ -31,8 +33,6 @@ pnpm test       # harness de casos de uso contra un PostGIS de test (perfil `tes
 pnpm typecheck
 pnpm lint
 ```
-
-Para actualizar los datos y volver a publicar el mapa, paso a paso: [`docs/updating-the-app.md`](docs/updating-the-app.md).
 
 - `apps/pipeline`: slices hexagonales (`domain/`, `application/`, `infrastructure/`); `src/composition.ts` es el único lugar que inyecta adaptadores en los casos de uso y `src/main.ts` el punto de arranque (`pnpm -F @habitat/pipeline pipeline <migrate|seed|export|analyze|setup|worker|scan|assess|backfill|place|pending|resolve|reprocess>`). Los modelos de cada etapa no los elige `composition.ts` sino los puntos de arranque: `src/main.ts` los lee del entorno y `src/evaluate.ts`, que llama a los adaptadores sin casos de uso, de sus argumentos (ver `docs/adr/0005-seleccion-de-modelos-en-los-puntos-de-arranque.md`).
   - Ingesta: las Fuentes y sus feeds se configuran en `src/sources/infrastructure/gran-santa-fe-sources.ts`; una Fuente con RSS o sitemap no necesita código. Cada etapa es un job de `pg-boss` sobre la misma base (`src/jobs.ts`).
