@@ -67,8 +67,8 @@ En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo segú
 
 El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual de esas comparaciones es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
 
-- **6 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte) y los 4 pares de tipos distintos de `dup-07`.
-- **10 pares de hechos distintos** del conjunto de evaluación, de tipos que pueden ser el mismo caso, confirmados, del núcleo y con 3 días o menos de diferencia, con los títulos y lugares de las etiquetas y ubicados con los geocodificadores reales. Solo 2 pasan los filtros, así que el pipeline solo consultaría esos. Los otros 8 no los pasan: se eligieron a mano entre los más cercanos en lugar y fecha, y 4 de ellos comparan los mismos dos hechos de barrio Guadalupe (un doble homicidio y un motociclista baleado un día después).
+- **7 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte), los 4 pares de tipos distintos de `dup-07` y `gs-0012` / `gs-0145` (`dup-43`), que cuando se hizo la muestra figuraba como distinto (ver "Muestra con el comienzo de cada nota").
+- **9 pares de hechos distintos** del conjunto de evaluación, de tipos que pueden ser el mismo caso, confirmados, del núcleo y con 3 días o menos de diferencia, con los títulos y lugares de las etiquetas y ubicados con los geocodificadores reales. Solo 1 pasa los filtros, así que de estos el pipeline solo consultaría ese. Los otros 8 no los pasan: se eligieron a mano entre los más cercanos en lugar y fecha, y 4 de ellos comparan los mismos dos hechos de barrio Guadalupe (un doble homicidio y un motociclista baleado un día después).
 
 | Par | Distancia | Esperado | Respuesta |
 |---|---|---|---|
@@ -78,8 +78,8 @@ El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prom
 | `gs-0010` / `gs-0237` (`dup-07`) | 0 m | el mismo | el mismo |
 | `gs-0068` / `gs-0306` (`dup-07`) | 0 m | el mismo | el mismo |
 | `gs-0237` / `gs-0306` (`dup-07`) | 0 m | el mismo | el mismo |
+| `gs-0012` / `gs-0145` (`dup-43`, pasa los filtros) | sin dato (calle) | el mismo | duda |
 | `gs-0202` / `gs-0285` (pasa los filtros) | 347 m | distintos | distintos |
-| `gs-0012` / `gs-0145` (pasa los filtros) | sin dato (calle) | distintos (etiqueta dudosa, ver "Muestra con el comienzo de cada nota") | duda |
 | `gs-0213` / `gs-0255` | 1133 m | distintos | distintos |
 | `gs-0197` / `gs-0255` | 1180 m | distintos | distintos |
 | `gs-0255` / `gs-0262` | 1188 m | distintos | distintos |
@@ -89,7 +89,7 @@ El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prom
 | `gs-0149` / `gs-0255` | sin dato (calle) | distintos | distintos |
 | `gs-0142` / `gs-0201` | sin dato (calle) | distintos | distintos |
 
-Reconoció los 6 pares del mismo hecho y no unió ninguno distinto. La única duda es sobre un par ubicado solo en la calle, así que los dos seguirían confirmados.
+Reconoció 6 de los 7 pares del mismo hecho, dudó en el otro y no unió ninguno distinto. La duda es sobre un par con un **Hecho** ubicado solo en la calle, así que los dos seguirían confirmados, pero separados.
 
 ### Muestra de las comparaciones sin distancia
 
@@ -166,7 +166,7 @@ La primera corrida (`dedup-v6`) unió un par distinto cuyas notas contaban los m
 
 - **El par que unió mal con las notas**: "Robo de cables de iluminación en un club de Colastiné Norte" (2026-11-25) y "Segundo robo de cables en un club de Colastiné Norte" (2026-11-28). Las dos notas cuentan los dos robos y se parecen mucho. Sin las notas respondía "distintos". Los dos tienen fecha y están a 3 días, así que esa pregunta la hace la búsqueda común.
 - **Por eso las notas se usan solo en la búsqueda de Hechos sin fecha**, donde no unió ningún par distinto. El resto sigue con `dedup-v5`, sin cambios.
-- **Una etiqueta dudosa**: `gs-0012` / `gs-0145` figura como distinto en el conjunto de evaluación, pero las dos notas cuentan el mismo asalto del 28 de septiembre en barrio Yapeyú. Se vio después de que el juez lo uniera, y acá se cuenta como igual. Con la etiqueta original serían 43 distintos (sin las notas 1 / 7 / 35, `dedup-v6` 2 / 0 / 41, `dedup-v7` 2 / 1 / 40) y 32 iguales (23 / 8 / 1, y 32 / 0 / 0 con los dos). No es de los que tienen un **Hecho** sin fecha. Corregir la etiqueta queda para #22.
+- **Una etiqueta corregida**: cuando se hizo la muestra, `gs-0012` / `gs-0145` figuraba como distinto en el conjunto de evaluación, pero las dos notas cuentan el mismo asalto del 28 de septiembre en barrio Yapeyú. Se vio después de que el juez lo uniera, y acá ya se contaba como igual. La etiqueta se corrigió el 2026-12-26 (`dup-43`, #22), así que la tabla no cambia. Con la etiqueta vieja serían 43 distintos (sin las notas 1 / 7 / 35, `dedup-v6` 2 / 0 / 41, `dedup-v7` 2 / 1 / 40) y 32 iguales (23 / 8 / 1, y 32 / 0 / 0 con los dos). No es de los que tienen un **Hecho** sin fecha.
 
 La evidencia es chica:
 
@@ -199,43 +199,48 @@ La dirección inversa funciona igual: un **Hecho** entrante sin ubicación se co
 
 ## Cómo se midió
 
-Con `pnpm -F @habitat/pipeline calibrate-dedup`, el 2026-12-23, sobre las etiquetas de `evals/golden-set/` (sin los textos): se geocodificaron los 263 hechos etiquetados igual que en el pipeline, con **Georef como geocodificador principal y Photon de respaldo**, y se armaron todos los pares del mismo tipo que vienen de publicaciones distintas. 213 hechos quedaron ubicados con más detalle que la localidad: 128 por Georef y 85 por Photon. De otros 37 solo se encontró la localidad, y de 13, nada. Ninguno de los dos servicios falló durante la corrida; el comando avisa si alguno falla, porque entonces la medición no sirve. Son 91 pares de duplicados (mismo `grupo_duplicado`) y 1841 pares distintos.
+Con `pnpm -F @habitat/pipeline calibrate-dedup`, el 2026-12-26, sobre las etiquetas de `evals/golden-set/` (sin los textos): se geocodificaron los 263 hechos etiquetados igual que en el pipeline, con **Georef como geocodificador principal y Photon de respaldo**, más la lista corta de lugares conocidos y, al final, la búsqueda de la localidad en Georef. Después se armaron todos los pares del mismo tipo que vienen de publicaciones distintas. 219 hechos quedaron ubicados con más detalle que la localidad: 126 por Georef, 84 por Photon y 9 por la lista de lugares conocidos. De los otros 44 solo se encontró la localidad. Ningún geocodificador falló durante la corrida; el comando avisa si alguno falla, porque entonces la medición no sirve. Son 93 pares de duplicados (mismo `grupo_duplicado`) y 1905 pares distintos.
 
-| Radio | ±días | Pares de duplicados que son candidatos (de 91) | Pares distintos que son candidatos |
+| Radio | ±días | Pares de duplicados que son candidatos (de 93) | Pares distintos que son candidatos |
 |---|---|---|---|
-| 150 m | 0 | 68 | 0 |
-| 500 m | 3 | 75 | 8 |
-| 750 m | 3 | 81 | 9 |
-| **1000 m** | **3** | **81** | **9** |
-| 1500 m | 3 | 82 | 9 |
-| 2000 m | 3 | 82 | 14 |
-| 3000 m | 3 | 82 | 46 |
+| 150 m | 0 | 70 | 1 |
+| 500 m | 3 | 77 | 8 |
+| 750 m | 3 | 83 | 9 |
+| **1000 m** | **3** | **83** | **9** |
+| 1500 m | 3 | 84 | 9 |
+| 2000 m | 3 | 84 | 14 |
+| 3000 m | 3 | 84 | 46 |
 
-Con los mismos umbrales, la medición anterior (2026-12-07, solo con Photon porque Georef no respondía) daba 68 pares de duplicados, los mismos 9 pares distintos y 33 fusiones "seguras".
+Desde la medición anterior (2026-12-23: 91 pares de duplicados, 81 de ellos candidatos, los mismos 9 pares distintos y 51 fusiones "seguras") cambiaron dos cosas, que se midieron por separado corriendo el comando con la etiqueta vieja y con la nueva sobre las mismas respuestas de los geocodificadores:
+
+- **La etiqueta de `gs-0012` / `gs-0145`** (`dup-43`) no mueve ningún número de la tabla, ni la regla "seguro", ni el caso inverso, porque ahí solo se comparan **Hechos** del mismo tipo y estos son `robo` y `robo_con_arma`. Solo cambia los pares que se comparan sin distancia: de 11 del mismo **Hecho** y 20 distintos pasan a ser 12 y 19.
+- **Las ubicaciones** explican el resto de la tabla: las demás etiquetas y la forma de armar los pares son las mismas. Entre las dos mediciones cambió cómo se ubica (#31 y #38), y las respuestas de los servicios también pueden cambiar. En el caso inverso cambió además qué localidades se consideran compatibles.
 
 **Los tres umbrales quedan confirmados, sin cambios:**
 
 - **N = 3**: pasar de 0 a 3 días suma 5 pares de duplicados, y pasar a 5 no suma ninguno.
-- **X = 1000 m**: de 750 a 1000 m no cambia nada y deja margen para los centroides de barrio. Subir a 1500 m sumaría un solo par de duplicados ("Dorrego al 3100" contra el centroide de Candioti Sur, a 1156 m). En este conjunto no cuesta consultas de más, pero solo porque tiene pocos **Hechos** por día: con ventanas de 14 y 30 días, que simulan más densidad, los candidatos falsos pasan de 29 a 41 y de 50 a 78. Y una duda del modelo deja pendientes a los dos **Hechos**, así que un candidato falso no cuesta solo una consulta.
-- **Regla "seguro" (150 m, mismo día, ambos precisos)**: fusiona 51 pares de duplicados sin modelo y ningún par distinto. El margen es amplio: el par de duplicados más separado que cumple el resto de la regla está a 38 m, y el par distinto más cercano, a 1600 m.
+- **X = 1000 m**: de 750 a 1000 m no cambia nada y deja margen para los centroides de barrio. Subir a 1500 m sumaría un solo par de duplicados ("Dorrego al 3100" contra el centroide de Candioti Sur, a 1156 m). En este conjunto no cuesta consultas de más, pero solo porque tiene pocos **Hechos** por día: con ventanas de 14 y 30 días, que simulan más densidad, los candidatos falsos pasan de 29 a 41 y de 50 a 79. Y una duda del modelo deja pendientes a los dos **Hechos**, así que un candidato falso no cuesta solo una consulta.
+- **Regla "seguro" (150 m, mismo día, ambos precisos)**: fusiona 51 pares de duplicados sin modelo y ningún par distinto. El único par distinto a menos de 150 m el mismo día está a 128 m y tiene un **Hecho** ubicado solo en el barrio, así que la regla no lo alcanza. Entre los que sí cumplen el resto de la regla, el margen es amplio: el par de duplicados más separado está a 38 m, y el par distinto más cercano, a 1600 m.
 - Un par distinto que es candidato no se fusiona solo: cuesta una consulta al modelo. Con X = 1000 m y N = 3, son 9 en todo el conjunto.
 
 ## Qué queda afuera y por qué
 
-Los 10 pares de duplicados que no llegan a ser candidatos son casi todos errores de ubicación, no de umbral: "vivienda en barrio Sur" ubicada por Photon a 9 km de "3 de Febrero al 3300"; "Terminal de Ómnibus, Belgrano al 2900", donde la limpieza del texto se queda con lo que está antes de la coma y pierde la dirección; "barrio Santa Lucía" a 8,5 km de "Corrientes al 4100"; "Sauce Viejo" como barrio contra "calles 18 y 31", que Georef no conoce. Agrandar el radio no los recupera sin multiplicar los candidatos falsos.
+Los 10 pares de duplicados que no llegan a ser candidatos son casi todos errores de ubicación, no de umbral: "vivienda en barrio Sur" ubicada por Photon a 9 km de "3 de Febrero al 3300"; "Terminal de Ómnibus", que sin la dirección Photon ubica en ese mismo punto equivocado, a 8,3 km de "Terminal de Ómnibus, Belgrano al 2900"; "barrio Santa Lucía" a 8,5 km de "Corrientes al 4100"; "Sauce Viejo" como barrio contra "calles 18 y 31", que Georef no conoce y Photon ubica solo en la calle; "búnker en barrio Punta Norte" a 3,3 km de "Pasaje Braille al 9900". Agrandar el radio no los recupera sin multiplicar los candidatos falsos.
 
 Cuando la nota da solo el nombre de una calle, Georef devuelve un tramo cualquiera de ella (el primero de 125, en Facundo Zuviría), que puede quedar a varios kilómetros del lugar. Por eso la precisión `street` nunca entra en la regla "seguro".
 
 ## El caso inverso
 
-Esta es la medición con la que se decidió comparar un **Hecho** entrante sin ubicación con los ya ubicados. Es anterior a esa regla, que además pide que las notas nombren un lugar en común. El mismo comando mide cuántas veces pasa, con las reglas del caso directo: mismo tipo, N = 3 días, localidades compatibles, otra **Publicación** y hasta 3 candidatos, los más cercanos en fecha primero.
+Esta medición sirvió para decidir que un **Hecho** entrante sin ubicación se compare con los ya ubicados. No aplica toda la regla, que además pide que las notas nombren un lugar en común. El mismo comando mide cuántas veces pasa, con las reglas del caso directo: mismo tipo, N = 3 días, localidades compatibles, otra **Publicación** y hasta 3 candidatos, los más cercanos en fecha primero.
 
-- De los **21** hechos del núcleo que quedaron sin ubicación, **4** tienen al menos un **Hecho** ubicado, publicado el mismo día o antes, con el que compararse. En los 4 el correcto está entre los candidatos, y es el primero.
-- Aparte de esos 21, hay otros **13** hechos, etiquetados fuera del núcleo, de los que no se encontró ni la localidad (por ejemplo, "zona oeste de Rosario" o "Merlo"). Como nada muestra que estén afuera, también quedarían pendientes. No se cuentan acá, porque un **Hecho** del núcleo no puede ser el mismo.
-- Costaría **4 consultas** más al modelo si reconoce cada uno, y **11** como máximo.
-- Evitaría unos **2 pendientes** repetidos, no 4: tres de esas notas cuentan el mismo **Hecho** y nombran el mismo barrio, así que hoy el caso directo ya puede unirlas entre sí.
+- De los **15** hechos del núcleo que quedaron sin ubicación, **3** tienen al menos un **Hecho** ubicado, publicado el mismo día o antes, con el que compararse. En los 3 el correcto está entre los candidatos, y es el primero.
+- De los hechos etiquetados fuera del núcleo se encontró al menos la localidad, así que ninguno quedaría pendiente por falta de ubicación.
+- Costaría **3 consultas** más al modelo si reconoce cada uno, y **9** como máximo.
+- Evitaría **1 pendiente** repetido, no 3: las tres notas cuentan el mismo **Hecho** y nombran el mismo barrio, así que el caso directo ya puede unirlas entre sí.
 
-Límites de la medición: son 4 notas de solo 2 **Hechos** reales. Se hizo sobre las etiquetas a mano de publicaciones reales, no sobre lo que extrae el LLM (no había `ANTHROPIC_API_KEY`), y el conjunto es una muestra: con todas las publicaciones de cada día habrá más candidatos por **Hecho**, siempre con el tope de 3 consultas. Las etiquetas no dicen la hora, así que un candidato del mismo día pudo haber llegado después. Conviene repetirla con **Hechos** extraídos cuando haya volumen.
+La regla se decidió con la medición del 2026-12-23, cuando los geocodificadores ubicaban menos: 21 hechos sin ubicación, 4 con candidatos (de 2 **Hechos** reales), entre 4 y 11 consultas y unos 2 pendientes evitados. Otros 13, de fuera del núcleo, quedaban sin localidad.
+
+Límites de la medición: son 3 notas de un solo **Hecho** real. Se hizo sobre las etiquetas a mano de publicaciones reales, no sobre lo que extrae el LLM (no había `ANTHROPIC_API_KEY`), y el conjunto es una muestra: con todas las publicaciones de cada día habrá más candidatos por **Hecho**, siempre con el tope de 3 consultas. Las etiquetas no dicen la hora, así que un candidato del mismo día pudo haber llegado después. Conviene repetirla con **Hechos** extraídos cuando haya volumen.
 
 ## Cuándo recalibrar
 
