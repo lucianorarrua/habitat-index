@@ -3,6 +3,8 @@
 .ignore/
 untitled.*
 # Textos crudos del conjunto de evaluación (contenido de terceros, no se publica)
+evals/golden-set/texts
+# Former name of the same folder: still ignored so that a local copy not renamed yet is never published
 evals/golden-set/textos
 .env*
 !.env.example

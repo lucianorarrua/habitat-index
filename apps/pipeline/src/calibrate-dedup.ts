@@ -28,7 +28,7 @@ import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
  * wrong merge when it also meets the "sure" rule). It also measures the matching of an
  * Incident with no place against the located ones, and the most model calls it costs, without
  * asking for a place named in common as deduplication does. The chosen values live in
- * `incidents/domain/placement.ts` and docs/calibracion-deduplicacion.md.
+ * `incidents/domain/placement.ts` and docs/deduplication-calibration.md.
  *
  *   pnpm -F @habitat/pipeline calibrate-dedup [--places places.json] [--judge claude-code:claude-sonnet-5-6] [--out report.json]
  *

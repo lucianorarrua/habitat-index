@@ -1,6 +1,6 @@
 /**
  * Extracts the 2022 census tracts (radios censales) that touch the Gran Santa Fe urban area, with their dwellings,
- * from the dataset published at source.coop (see docs/censo-2022.md). Downloads the country's file (62 MB), checks
+ * from the dataset published at source.coop (see docs/census-2022.md). Downloads the country's file (62 MB), checks
  * its sha256 and writes the tracts to a versioned file.
  *
  * Run with `pnpm -F @habitat/pipeline extract-census-tracts`, then `pnpm -F @habitat/pipeline pipeline seed` to load

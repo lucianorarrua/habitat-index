@@ -131,7 +131,7 @@ export interface PairJudge<Question> {
 /**
  * The judge of every comparison, and `recall`, the same model with the prompt that also reads the notes, for the search that looks
  * for a crime of unknown date whatever the dates. Only there: reading them everywhere merged two robberies of one place, days apart, that
- * both notes told (see docs/calibracion-deduplicacion.md). Each has its own name, and so its own measure and remembered verdicts.
+ * both notes told (see docs/deduplication-calibration.md). Each has its own name, and so its own measure and remembered verdicts.
  */
 export interface DuplicateJudge extends PairJudge<DuplicateQuestion> {
   readonly recall: PairJudge<RecallQuestion>;

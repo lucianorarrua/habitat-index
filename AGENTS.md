@@ -33,7 +33,9 @@ The PR title becomes the squash subject on `main`, so check it before `/pr` and 
 
 ## Code language
 
-All code is in English, file and directory names included: identifiers, types, functions, errors, CLI commands, package and turbo scripts, DB tables and columns, exported JSON and schema fields, test names, comments, lint messages and commit messages. Only user-facing text (UI copy) is in Spanish, the app's single language for now; i18n with Spanish as the only locale may come later.
+All code is in English: identifiers, types, functions, errors, CLI commands, package and turbo scripts, DB tables and columns, exported JSON and schema fields, test names, comments, lint messages and commit messages. Only user-facing text (UI copy) is in Spanish, the app's single language for now; i18n with Spanish as the only locale may come later.
+
+Every file and directory name in the repo is in English, documentation, ADRs, migrations and data included. This covers names only: documents written in Spanish stay in Spanish. Proper names, domain terms with no translation and names taken from an external source stay as they are (`gran-santa-fe`, `georef`, the `policiales` feed). The only exception is `apps/web/metodologia.html`: its name is the public URL `/metodologia`, which users read in Spanish.
 
 Domain terms keep their Spanish names in prose and in `GLOSSARY.md`, and take an English name in code. When a glossary term has no English code name yet, pick one and add it to that entry as a `_Code_:` line (`_Code_: Cell`).
 

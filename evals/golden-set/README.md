@@ -1,11 +1,11 @@
 # Conjunto de evaluación (golden set)
 
-326 **Publicaciones** de medios locales de Santa Fe (humanews, El Litoral y Uno Santa Fe), etiquetadas a mano con los términos de `GLOSSARY.md` y los `codigo` de `docs/taxonomia-tipos-de-delito.md` (v1, aprobada). Sirve para medir (a) el recall de un prefiltro barato y (b) la precisión y el costo de clasificadores y extractores con LLM.
+326 **Publicaciones** de medios locales de Santa Fe (humanews, El Litoral y Uno Santa Fe), etiquetadas a mano con los términos de `GLOSSARY.md` y los `codigo` de `docs/crime-type-taxonomy.md` (v1, aprobada). Sirve para medir (a) el recall de un prefiltro barato y (b) la precisión y el costo de clasificadores y extractores con LLM.
 
-- `publicaciones.jsonl`: una publicación por línea, solo metadatos y etiquetas. **No contiene texto de notas** (derechos de terceros). Se commitea.
-- `textos/<id>.txt`: título + cuerpo en texto plano, para correr evals offline. Está en `.gitignore`; no se commitea.
+- `publications.jsonl`: una publicación por línea, solo metadatos y etiquetas. **No contiene texto de notas** (derechos de terceros). Se commitea.
+- `texts/<id>.txt`: título + cuerpo en texto plano, para correr evals offline. Está en `.gitignore`; no se commitea.
 
-El título original publicado por el medio no se versiona (puede incluir nombres propios): vive solo en `textos/<id>.txt`, que está fuera de git. Las etiquetas (`titulo_neutro`, `notas`, `ubicacion_texto`) no llevan nombres, apodos ni edades.
+El título original publicado por el medio no se versiona (puede incluir nombres propios): vive solo en `texts/<id>.txt`, que está fuera de git. Las etiquetas (`titulo_neutro`, `notas`, `ubicacion_texto`) no llevan nombres, apodos ni edades.
 
 ## Esquema
 
@@ -72,7 +72,7 @@ Una **Publicación** puede respaldar varios **Hechos** (por ejemplo, tres entrad
 
 ## Cómo regenerar los textos
 
-Los textos no se commitean. Para regenerarlos: por cada línea de `publicaciones.jsonl`, bajar la `url` y guardar el título (`<h1>` o `og:title`) y los párrafos del cuerpo en `textos/<id>.txt`. Cuerpo por fuente:
+Los textos no se commitean. Para regenerarlos: por cada línea de `publications.jsonl`, bajar la `url` y guardar el título (`<h1>` o `og:title`) y los párrafos del cuerpo en `texts/<id>.txt`. Cuerpo por fuente:
 
 - humanews: párrafos `<p>` dentro de `<article>`.
 - El Litoral: párrafos `<p>` dentro de `<article>`.

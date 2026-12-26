@@ -131,7 +131,7 @@ export type Recomparison = {
  * An unknown date says only that the crime happened well before the note that recalls it, maybe years. So one that
  * matched none so far is also compared with those of the same type that happened at least `UNDATED_PAST_DAYS` before that note, and with others of unknown
  * date, by place alone (see `mayRecall`). A dated one looks, the other way round, for those that recall it, and takes
- * in every one. The search goes on after each join, so that the order they arrive in seldom matters (docs/calibracion-deduplicacion.md lists when it does):
+ * in every one. The search goes on after each join, so that the order they arrive in seldom matters (docs/deduplication-calibration.md lists when it does):
  * `RECALL_CANDIDATES` questions for each report, first about those at the same door, then those that name a place in common,
  * then the nearest. Here too only a "same" has any effect. The model
  * reads the notes in this search alone (see `DuplicateJudge`), and is not asked here about one it was already asked about above.

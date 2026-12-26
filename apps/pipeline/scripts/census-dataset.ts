@@ -1,4 +1,4 @@
-/** Reads the 2022 census tracts from the dataset published at source.coop (see docs/censo-2022.md). */
+/** Reads the 2022 census tracts from the dataset published at source.coop (see docs/census-2022.md). */
 import { createHash } from "node:crypto";
 import { type Geom, intersection } from "polyclip-ts";
 import type { CensusTract, MultiPolygon } from "../src/urban-areas/index.ts";

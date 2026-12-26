@@ -43,7 +43,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 
 ## Evidence on Hand
 
-- `evals/golden-set/publicaciones.jsonl`: 326 publicaciones y 263 hechos etiquetados, reales.
+- `evals/golden-set/publications.jsonl`: 326 publicaciones y 263 hechos etiquetados, reales.
 - `packages/shared/src/taxonomy.ts`: tipos y gravedades.
 - No hay testimonios, métricas de uso ni avales; no inventarlos.
 
