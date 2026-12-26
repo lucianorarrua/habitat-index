@@ -4,7 +4,7 @@ import { type City, neighborhoodName, normalizePlaceName, sameTown } from "./loc
 
 /**
  * Deduplication thresholds, calibrated on the golden set's duplicate groups (see
- * docs/calibracion-deduplicacion.md): two Incidents of the same type are duplicate candidates when they
+ * docs/deduplication-calibration.md): two Incidents of the same type are duplicate candidates when they
  * lie within `DEDUP_RADIUS_METERS` of each other and their dates differ by `DEDUP_WINDOW_DAYS` or less.
  */
 export const DEDUP_RADIUS_METERS = 1000;

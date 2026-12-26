@@ -119,7 +119,7 @@ _Avoid_: Carga histórica (procesa **Publicaciones** viejas por primera vez)
 _Code_: `reprocess`, reprocessIncidents
 
 **Motivo de descarte**:
-Razón por la que una **Publicación** no respalda ningún **Hecho**, de una lista cerrada de la taxonomía v1 (`docs/taxonomia-tipos-de-delito.md`).
+Razón por la que una **Publicación** no respalda ningún **Hecho**, de una lista cerrada de la taxonomía v1 (`docs/crime-type-taxonomy.md`).
 _Code_: DiscardReason (`no_delito` → `not_crime`, `agregado` → `aggregate`, `estadistica` → `statistics`, `opinion` → `opinion`, `sin_hecho_ubicable` → `no_locatable_incident`, `accidente_vial` → `road_accident`, `excluido_taxonomia` → `excluded_by_taxonomy`, `otro` → `other`)
 
 **Precisión de ubicación**:

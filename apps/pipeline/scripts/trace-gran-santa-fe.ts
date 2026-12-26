@@ -1,6 +1,6 @@
 /**
  * Traces the Gran Santa Fe urban area (Núcleo urbano) from the IGN's official municipal boundaries (see
- * docs/nucleo-gran-santa-fe.md). Downloads the `ign:municipio` features by their `in1` code, writes the
+ * docs/gran-santa-fe-urban-area.md). Downloads the `ign:municipio` features by their `in1` code, writes the
  * union of Santa Fe and Santo Tomé as the urban area's polygon, and writes the neighboring municipalities,
  * which stay outside the urban area, as a fixture for the boundary tests.
  *

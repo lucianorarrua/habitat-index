@@ -19,7 +19,7 @@ Cómo leer las marcas:
 
 Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Sin un acuerdo no hay avisos utilizables.
 
-**Decisión (2026-12-26)**: la capa usa las medianas por barrio del Índice Roomix, que se pueden reutilizar citando la fuente y no dependen de pedirle permiso a nadie ([ADR 0006](adr/0006-costo-de-vivienda-por-area-de-precio.md)).
+**Decisión (2026-12-26)**: la capa usa las medianas por barrio del Índice Roomix, que se pueden reutilizar citando la fuente y no dependen de pedirle permiso a nadie ([ADR 0006](adr/0006-housing-cost-by-price-area.md)).
 
 ## Resumen
 
@@ -178,7 +178,7 @@ La autorización de 5.4 "podrá otorgarse por correo electrónico", así que se 
 - **Qué ofrece**: medianas de USD/m² de venta por ciudad y barrio, con una serie mensual en CSV: "Reutilizable citando la fuente — CC BY 4.0" ([Santa Fe](https://roomix.ai/roomix-index/ciudad-de-santa-fe), [Santo Tomé](https://roomix.ai/roomix-index/santo-tome)).
 - **Valores a diciembre de 2026**: Santa Fe, US$ 1.585/m² sobre 1.042 avisos; Santo Tomé, US$ 500/m² sobre 146. Según Roomix, el valor actual cuenta los avisos activos el día de corte (2026-12-20), y el cierre mensual, los activos en cualquier momento del mes. Por eso estas cantidades no se comparan directamente con las del cierre de noviembre, donde Santo Tomé tiene 222.
 - **Límites**: son áreas, no celdas ni avisos. Usa "superficie informada", que puede no ser la cubierta. Los barrios tienen pocos avisos: Candioti Norte, 47 en noviembre.
-- **Origen de los datos**: sus [términos](https://roomix.ai/terms) dicen que indexa ZonaProp, Argenprop y Mercado Libre, y prohíben "extraer masivamente información sin autorización". La licencia cubre su índice; si alcanza frente a los portales de origen no está claro. Ese riesgo se acepta en la [ADR 0006](adr/0006-costo-de-vivienda-por-area-de-precio.md#consequences).
+- **Origen de los datos**: sus [términos](https://roomix.ai/terms) dicen que indexa ZonaProp, Argenprop y Mercado Libre, y prohíben "extraer masivamente información sin autorización". La licencia cubre su índice; si alcanza frente a los portales de origen no está claro. Ese riesgo se acepta en la [ADR 0006](adr/0006-housing-cost-by-price-area.md#consequences).
 - **Descarga**: `https://roomix.ai/datos/roomix-index/<slug>/precios.csv`, sin autenticación y sin que el [robots.txt](https://roomix.ai/robots.txt) la prohíba. Columnas: `mes`, `zona`, `slug`, `venta_usd_m2`, `avisos_venta`, `alquiler_ars`, `avisos_alquiler`. Trae los meses cerrados.
 - **Mínimo de avisos**: un valor vacío significa que no hay avisos suficientes. En los 14 CSV revisados, todo valor publicado tiene 10 avisos o más y todo valor vacío, 9 o menos. Es lo observado: no se encontró la regla documentada ni hay garantía de que se mantenga.
 - **Slugs equivocados** (2026-12-26): `slug-inexistente-x` respondió 404 con "# Zona no encontrada.", pero otros devuelven datos de otra área. `centro-santa-fe` respondió 200 con los de `centro-ciudad-de-santa-fe`, y `centro`, con los de otro lugar (4.471 avisos). Hacen falta dos controles además del código de respuesta. Validar la columna `slug` del CSV detecta los alias: al pedir `centro-santa-fe`, la columna dice `centro-ciudad-de-santa-fe`. No detecta un slug válido de otra ciudad: al pedir `centro`, dice `centro`. Ese caso lo cubre la lista fija de slugs verificados que pide la issue #3.

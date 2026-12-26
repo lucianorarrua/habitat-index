@@ -40,4 +40,4 @@ pnpm -F @habitat/pipeline pipeline seed   # reemplaza los radios y su fuente en 
 
 El script `apps/pipeline/scripts/extract-census-tracts.ts` baja la versión vigente, compara su sha256 con el de `versions.json` (si no coincide, falla sin escribir nada) y escribe `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe-census-2022.json`, con un radio por línea.
 
-Hay que correrlo de nuevo si cambia el polígono del núcleo (`docs/nucleo-gran-santa-fe.md`), porque de él depende qué radios entran. Si la versión nueva o el polígono cambian las cifras, el test lo marca: hay que revisarlas y actualizarlas ahí y en este documento.
+Hay que correrlo de nuevo si cambia el polígono del núcleo (`docs/gran-santa-fe-urban-area.md`), porque de él depende qué radios entran. Si la versión nueva o el polígono cambian las cifras, el test lo marca: hay que revisarlas y actualizarlas ahí y en este documento.

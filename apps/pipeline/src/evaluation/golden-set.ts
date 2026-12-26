@@ -55,19 +55,19 @@ type Line = {
 };
 
 /**
- * Reads `publicaciones.jsonl` and each Publication's text from `textos/<id>.txt` (not versioned; see
+ * Reads `publications.jsonl` and each Publication's text from `texts/<id>.txt` (not versioned; see
  * the golden set's README to regenerate them). The text's first line is the headline.
  */
 export async function readGoldenSet(directory: string): Promise<GoldPublication[]> {
-  const lines = (await readFile(join(directory, "publicaciones.jsonl"), "utf8")).trim().split("\n");
+  const lines = (await readFile(join(directory, "publications.jsonl"), "utf8")).trim().split("\n");
   return Promise.all(
     lines.map(async (raw) => {
       const line = JSON.parse(raw) as Line;
       let text: string;
       try {
-        text = await readFile(join(directory, "textos", `${line.id}.txt`), "utf8");
+        text = await readFile(join(directory, "texts", `${line.id}.txt`), "utf8");
       } catch {
-        throw new Error(`Missing ${line.id}.txt in ${join(directory, "textos")}: regenerate the texts as the golden set's README says.`);
+        throw new Error(`Missing ${line.id}.txt in ${join(directory, "texts")}: regenerate the texts as the golden set's README says.`);
       }
       return {
         id: line.id,
@@ -120,9 +120,9 @@ type PlacedLine = {
   }[];
 };
 
-/** Reads only the labels of `publicaciones.jsonl`: no note text is needed to calibrate deduplication. */
+/** Reads only the labels of `publications.jsonl`: no note text is needed to calibrate deduplication. */
 export async function readGoldenIncidents(directory: string): Promise<GoldPlacedIncident[]> {
-  const lines = (await readFile(join(directory, "publicaciones.jsonl"), "utf8")).trim().split("\n");
+  const lines = (await readFile(join(directory, "publications.jsonl"), "utf8")).trim().split("\n");
   return lines.flatMap((raw) => {
     const line = JSON.parse(raw) as PlacedLine;
     return line.hechos.map((hecho) => ({

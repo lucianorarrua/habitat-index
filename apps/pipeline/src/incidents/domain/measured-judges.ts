@@ -5,7 +5,7 @@
  * So does the use, since each has its own prompt (see `DuplicateJudge`): `pairs` for the usual comparisons, `recall` for
  * the search for a crime of unknown date whatever the dates.
  *
- * Add one only after repeating the sample of docs/calibracion-deduplicacion.md with it, merging no distinct pair of that use.
+ * Add one only after repeating the sample of docs/deduplication-calibration.md with it, merging no distinct pair of that use.
  */
 export const MEASURED_JUDGES = {
   // 2026-12-24: 21 distinct pairs, none merged.
@@ -25,6 +25,6 @@ export function unmeasuredJudgeWarning(judge: { name: string; recall: { name: st
   if (unmeasured.length === 0) return undefined;
   return (
     `Warning: the duplicate judge ${unmeasured.map((use) => names[use]).join(", ")} was not measured, so Incidents that no distance tells apart are not all compared: some duplicates may stay apart. ` +
-    `Measured: ${unmeasured.flatMap((use) => MEASURED_JUDGES[use]).join(", ")} (see docs/calibracion-deduplicacion.md).`
+    `Measured: ${unmeasured.flatMap((use) => MEASURED_JUDGES[use]).join(", ")} (see docs/deduplication-calibration.md).`
   );
 }

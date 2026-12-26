@@ -1,5 +1,5 @@
 /**
- * Crime type (Tipo de delito) taxonomy, v1. The methodology lives in docs/taxonomia-tipos-de-delito.md;
+ * Crime type (Tipo de delito) taxonomy, v1. The methodology lives in docs/crime-type-taxonomy.md;
  * this file is the source of truth for the codes and their severities (Gravedad).
  *
  * The codes are stable data values of the approved v1 taxonomy (also used by the golden set), so they
