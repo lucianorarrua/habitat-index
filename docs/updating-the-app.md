@@ -2,20 +2,16 @@
 
 Paso a paso para traer datos nuevos y volver a publicar el mapa en <https://lucianorarrua.github.io/habitat-index/>. El detalle de cada comando está en el [README](../README.md#desarrollo).
 
-- [A. Actualización habitual](#a-actualización-habitual): lo publicado desde el 2026-12-01.
+- [A. Actualización habitual](#a-actualización-habitual): las Publicaciones desde el 2026-12-01.
 - [B. Carga histórica de 24 meses](#b-carga-histórica-de-24-meses): una sola vez, para [#11](https://github.com/lucianorarrua/habitat-index/issues/11).
 
 ## Antes de empezar
 
 - **Todo se corre en el checkout principal, en `main`.** `pnpm publish:pages` publica el código y los datos exportados del checkout donde corre. Si los comandos se corren en un worktree, la exportación queda en ese worktree, y desde el principal se publicarían datos viejos.
 - **Lo publicado es público.** Cualquiera puede ver y copiar los datos: conviene mirar el mapa antes de publicar.
-- **`scan` y `worker` no arrancan si `.env.local` tiene un modelo `claude-code:` o `:batch`.** No hace falta editar el archivo: alcanza con vaciar esas variables solo para ese comando, como en los pasos de abajo. `.env.local` queda igual, y `assess` y `backfill` siguen usando los modelos de ahí.
+- **`scan` y `worker` no arrancan si `.env.local` tiene un modelo `claude-code:` o `:batch`.** No hace falta editar el archivo: alcanza con vaciar esas variables solo para ese comando, como hacen los pasos de abajo. `.env.local` queda igual, y `assess` y `backfill` siguen usando los modelos de ahí.
 
-  ```sh
-  LLM_CLASSIFIER= LLM_EXTRACTOR= LLM_DEDUPLICATOR= ANTHROPIC_API_KEY= pnpm -F @habitat/pipeline pipeline scan
-  ```
-
-  Vacías, las tres primeras toman el modelo por defecto, que es de pago. Por eso se vacía también la clave: así `scan` y `worker` solo guardan las Publicaciones, sin gastar. Los jobs que iban a leerlas con el modelo fallan, y es lo esperado: esas Publicaciones quedan esperando a `assess`.
+  Vacías, las variables `LLM_` toman el valor por defecto, y el del clasificador, el extractor y el juez es de pago. Por eso se vacía también la clave: así `scan` y `worker` solo guardan las Publicaciones, sin gastar. Los jobs que iban a leerlas con el modelo fallan, y es lo esperado: esas Publicaciones quedan esperando a `assess`.
 
 ### Backup de la base
 
@@ -36,11 +32,15 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
 
 ## A. Actualización habitual
 
-1. **Traer `main` y hacer el [backup](#backup-de-la-base).** Después, `setup` aplica las migraciones y carga las Fuentes nuevas:
+1. **Traer `main`:**
 
    ```sh
    git switch main && git pull --ff-only
-   # acá, el backup
+   ```
+
+   **Hacer el [backup](#backup-de-la-base)** y recién después correr `setup`, que aplica las migraciones y carga las Fuentes nuevas:
+
+   ```sh
    pnpm install
    pnpm -F @habitat/pipeline pipeline setup
    ```
@@ -48,18 +48,18 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
 2. **Buscar Publicaciones nuevas:**
 
    ```sh
-   LLM_CLASSIFIER= LLM_EXTRACTOR= LLM_DEDUPLICATOR= ANTHROPIC_API_KEY= pnpm -F @habitat/pipeline pipeline scan
+   LLM_FILTER= LLM_CLASSIFIER= LLM_EXTRACTOR= LLM_DEDUPLICATOR= ANTHROPIC_API_KEY= pnpm -F @habitat/pipeline pipeline scan
    ```
 
-   De LT10 lee hasta 300 notas por corrida, unos tres días. Si pasó más tiempo, repetir solo ese feed, con las mismas variables vacías adelante: `scan 'https://www.lt10.com.ar/noticia/{id}--x'`, hasta que su `scannedUntil` deje de avanzar en `pnpm -F @habitat/pipeline pipeline backfill summary`, que solo lee.
+   De LT10 recorre hasta 300 IDs por corrida, unos tres días. Si pasó más tiempo, repetir solo ese feed, con las mismas variables vacías adelante: `scan 'https://www.lt10.com.ar/noticia/{id}--x'`, hasta que su `scannedUntil` deje de avanzar en `pnpm -F @habitat/pipeline pipeline backfill summary`, que solo lee.
 
-3. **Procesarlas de a 20,** y repetir hasta que diga `Assessed 0`:
+3. **Procesarlas de a 20,** y repetir hasta que diga `Assessed 0` (si además dice `deferred`, no terminó: se gastó el techo mensual):
 
    ```sh
    pnpm -F @habitat/pipeline pipeline assess 20
    ```
 
-   Con `claude-code:` usa la suscripción de Claude: conviene mirar `/usage` entre tandas. Si se llega al límite, la corrida frena y más tarde sigue desde ahí. Cada corrida también ubica los Hechos, une los duplicados y exporta.
+   Con `claude-code:` usa la suscripción de Claude: conviene mirar `/usage` entre tandas. Al terminar, cada corrida ubica los Hechos, une los duplicados y exporta. Si frena antes, por ejemplo por el límite de la suscripción, no llega a hacerlo: hay que volver a correrla cuando se renueve o, para publicar lo que ya se extrajo, correr `pnpm -F @habitat/pipeline pipeline place`, que también usa el modelo para los duplicados.
 
 4. **Revisar los pendientes,** que no salen en el mapa hasta que se los resuelve:
 
@@ -68,7 +68,7 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
    pnpm -F @habitat/pipeline pipeline resolve <id> confirm   # o dismiss, merge <id-destino>, locate <lon> <lat>
    ```
 
-   Unir dos Hechos (`merge`) no se puede deshacer. No hace falta resolverlos todos para publicar.
+   Unir dos Hechos (`merge`) no se puede deshacer. A uno sin ubicación o sin fecha conocida no se lo puede confirmar: el comando dice qué hacer. No hace falta resolverlos todos para publicar.
 
 5. **Mirar el mapa** en <http://localhost:5173>. `pnpm dev` vuelve a exportar al arrancar; se frena con Ctrl+C.
 
@@ -88,17 +88,17 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
 
 ### Qué pasa con lo publicado antes
 
-La rama `gh-pages` tiene un solo commit, sin historial: cada publicación crea uno nuevo, sin padre, y reemplaza al anterior con un push forzado. No se puede volver a una versión anterior desde esa rama; hay que publicarla de nuevo, con los datos de un backup si hace falta. Tampoco es un borrado inmediato: GitHub puede seguir mostrando el commit viejo por su SHA durante un tiempo.
+La rama `gh-pages` tiene un solo commit, sin historial: cada corrida que sube algo crea uno nuevo, sin padre, y reemplaza al anterior con un push forzado. No se puede volver a una versión anterior desde esa rama; hay que publicarla de nuevo, con los datos de un backup si hace falta. Tampoco es un borrado inmediato: GitHub puede seguir mostrando el commit viejo por su SHA durante un tiempo.
 
 Si alguien más publicó en el medio, el push se rechaza en vez de pisarlo: hay que volver a correr el comando.
 
 ## B. Carga histórica de 24 meses
 
-Cubre lo publicado del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque lo ya procesado no se rehace si después cambian los modelos o la taxonomía. Al 2026-12-26 todavía no se corrió completa. Antes de empezar, hacer el chequeo de Fuentes que pide [#11](https://github.com/lucianorarrua/habitat-index/issues/11).
+Cubre las Publicaciones del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque lo ya procesado no se rehace si después cambian los modelos o la taxonomía. Al 2026-12-26 todavía no se corrió completa. Antes de empezar, hacer el chequeo de Fuentes que pide [#11](https://github.com/lucianorarrua/habitat-index/issues/11).
 
 1. **Elegir los modelos y el presupuesto** en `.env.local`. `backfill` no arranca sin `LLM_CLASSIFIER` y `LLM_EXTRACTOR`; el README explica cómo compararlos con `evaluate`.
    - Con clave de API, conviene `:batch` en esos dos (mitad de precio). `BACKFILL_BUDGET_USD` es lo máximo que puede gastar la carga en total: 10 USD si está vacío, 50 como mucho.
-   - Con `claude-code:`, el costo se registra como 0 y ese presupuesto no la frena: solo el límite de la suscripción.
+   - Con `claude-code:`, el costo se registra como 0 y ese presupuesto no la frena: solo el límite de la suscripción. Si la cuenta tiene activados los créditos de uso (`/usage-credits`), sigue de largo y eso sí se cobra.
 
 2. **Preparar la base:** el paso 1 de la [actualización habitual](#a-actualización-habitual), con su backup.
 
@@ -113,7 +113,7 @@ Cubre lo publicado del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque l
 4. **Dejar corriendo el `worker` cerca de un día y medio,** con la computadora encendida:
 
    ```sh
-   LLM_CLASSIFIER= LLM_EXTRACTOR= LLM_DEDUPLICATOR= ANTHROPIC_API_KEY= pnpm -F @habitat/pipeline pipeline worker
+   LLM_FILTER= LLM_CLASSIFIER= LLM_EXTRACTOR= LLM_DEDUPLICATOR= ANTHROPIC_API_KEY= pnpm -F @habitat/pipeline pipeline worker
    ```
 
    Lo que más tarda es LT10. Los sitemaps se leen entre las 5 y las 6 de la mañana, así que tiene que estar corriendo a esa hora. Si se corta, al volver a correrlo sigue desde donde quedó.
@@ -124,15 +124,19 @@ Cubre lo publicado del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque l
    pnpm -F @habitat/pipeline pipeline backfill summary
    ```
 
-   Está completo cuando el `scannedUntil` de LT10 deja de avanzar de a 300, los sitemaps tienen fecha y `publications` ya no crece.
+   Está completo cuando el `scannedUntil` de LT10 deja de avanzar de a 300, los sitemaps tienen fecha y `publications` ya no crece. Si `undated` no es 0, hay notas viejas guardadas sin fecha, que `backfill` no procesa: ver «Carga histórica» en el README antes de seguir.
 
 6. **Frenar el `worker`** con Ctrl+C. No puede correr a la vez que `backfill`.
 
-7. **Procesar primero 100 y después el resto:**
+7. **Procesar primero 100:**
 
    ```sh
    pnpm -F @habitat/pipeline pipeline backfill max 100
-   # revisar el gasto (o /usage) y los Hechos que salieron
+   ```
+
+   Revisar el gasto (o `/usage`) y los Hechos que salieron. Si está bien, **procesar el resto:**
+
+   ```sh
    pnpm -F @habitat/pipeline pipeline backfill
    ```
 
@@ -155,4 +159,4 @@ Cubre lo publicado del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque l
 No es una opción de los comandos, es un cambio de código, porque hay dos límites distintos:
 
 - `EXPORT_WINDOW_MONTHS` (`packages/shared/src/export-window.ts`): el mapa muestra solo los 24 meses anteriores a cada exportación. Los Hechos más viejos van saliendo del mapa, pero siguen en la base.
-- `GRAN_SANTA_FE_HISTORY` (`apps/pipeline/src/sources/infrastructure/gran-santa-fe-sources.ts`): `backfill` procesa un rango fijo, del 2024-12-01 al 2026-11-30, que no se mueve con el tiempo. Para ir más atrás también hay que bajar el `startId` de LT10, en el mismo archivo.
+- `GRAN_SANTA_FE_HISTORY` (`apps/pipeline/src/sources/infrastructure/gran-santa-fe-sources.ts`): `backfill` procesa un rango fijo, del 2024-12-01 al 2026-11-30, que no se mueve con el tiempo. Para ir más atrás también hay que bajar el `startId` de LT10, en el mismo archivo, y repetir los pasos 3 a 7 de la carga histórica: sin reiniciar las marcas, no se lee nada más viejo.
