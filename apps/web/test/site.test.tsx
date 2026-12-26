@@ -9,7 +9,10 @@ vi.mock("../src/app.tsx", () => ({ App: vi.fn(() => null) }));
 vi.mock("../src/methodology-page.tsx", () => ({ MethodologyPage: vi.fn(() => null) }));
 vi.mock("../src/use-export.ts", () => ({ useExport: vi.fn() }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 // The map stays mounted under the methodology page: with a load of its own, it would not know that the other one tried again.
 it.each([
@@ -23,4 +26,19 @@ it.each([
   renderToStaticMarkup(<Site urbanArea="gran-santa-fe" />);
 
   expect(vi.mocked(page).mock.lastCall![0]).toEqual({ urbanArea: "gran-santa-fe", layer, onReloadLayer: reload });
+});
+
+it.each([
+  ["the map", "/habitat-index/", App],
+  ["the methodology page", "/habitat-index/metodologia", MethodologyPage],
+  ["the methodology page", "/habitat-index/metodologia.html", MethodologyPage],
+])("opens %s at %s when the web is published under a path", (_, pathname, page) => {
+  vi.stubEnv("BASE_URL", "/habitat-index/");
+  vi.mocked(useExport).mockReturnValue([{ status: "failed" }, () => {}]);
+  vi.stubGlobal("location", { pathname });
+  vi.mocked(page).mockClear();
+
+  renderToStaticMarkup(<Site urbanArea="gran-santa-fe" />);
+
+  expect(page).toHaveBeenCalledOnce();
 });

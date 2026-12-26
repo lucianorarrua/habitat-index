@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { App } from "./app.tsx";
 import { focusOn } from "./focus.ts";
-import { METHODOLOGY_PATH } from "./methodology-link.tsx";
+import { methodologyPath } from "./methodology-link.tsx";
 import { MethodologyPage } from "./methodology-page.tsx";
 import { loadSecurityLayer } from "./security-layer.ts";
 import { useExport } from "./use-export.ts";
@@ -9,7 +9,7 @@ import { useExport } from "./use-export.ts";
 const TITLES = { map: "Habitat Index: mapa de hechos de Gran Santa Fe", methodology: "Cómo se calcula el Índice de seguridad | Habitat Index" };
 
 /** A static host may serve the page with a slash or its file's extension at the end. */
-const pageAt = (pathname: string): keyof typeof TITLES => (pathname.replace(/(\.html|\/)$/, "") === METHODOLOGY_PATH ? "methodology" : "map");
+const pageAt = (pathname: string): keyof typeof TITLES => (pathname.replace(/(\.html|\/)$/, "") === methodologyPath() ? "methodology" : "map");
 
 /**
  * The two pages of the web, each with its own URL. Once the map has been opened it is never unmounted, only hidden

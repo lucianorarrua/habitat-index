@@ -2,6 +2,7 @@ import { bandCount, dayOf, type SecurityLayerExport, securityLayerExportSchema }
 import { cellToBoundary, isValidCell } from "h3-js";
 import { bandColor } from "./bands.ts";
 import { formatDay } from "./dates.ts";
+import { publicPath } from "./public-path.ts";
 
 /** What a visitor reads while the Layer is on its way. */
 export const LAYER_LOADING_MESSAGE = "Cargando el índice…";
@@ -24,7 +25,7 @@ export const layerMismatchMessage = ({ generatedAt }: SecurityLayerExport, incid
  */
 export async function loadSecurityLayer(urbanArea: string): Promise<SecurityLayerExport> {
   try {
-    const path = `/data/${urbanArea}/security-layer.json`;
+    const path = publicPath(`data/${urbanArea}/security-layer.json`);
     const response = await fetch(path);
     if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
     const layer = securityLayerExportSchema.parse(await response.json());
