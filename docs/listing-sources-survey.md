@@ -19,7 +19,7 @@ Cómo leer las marcas:
 
 Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Sin un acuerdo no hay avisos utilizables.
 
-**Decisión (2026-12-26)**: la capa usa las medianas por barrio del Índice Roomix, que se pueden reutilizar citando la fuente y no dependen de pedirle permiso a nadie ([ADR 0006](adr/0006-housing-cost-by-price-area.md)).
+**Decisión (2026-12-26)**: el índice se calcula por **Celda** con los avisos de Roomix, que autorizó su uso ([ADR 0007](adr/0007-housing-cost-by-cell-from-roomix-listings.md)). Reemplaza a la primera decisión del mismo día, que tomaba las medianas por barrio de su índice ([ADR 0006](adr/0006-housing-cost-by-price-area.md)). El resto de este documento es anterior a esa autorización.
 
 ## Resumen
 
@@ -32,7 +32,7 @@ Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tamp
 | Properati (datos abiertos) | cobertura **sin verificar** | sí en 2023 (CC BY 3.0) | solo como histórico, si sigue vivo |
 | Mercado Único (portal de corredores, con sede en Santa Fe) | sí; volumen en el núcleo **sin verificar** | no de forma automatizada; se puede pedir acuerdo | mejor candidato si se busca un acuerdo |
 | Inmobiliarias con Tokko Broker | sí, una por una | con la clave que da cada inmobiliaria | sí, si adhieren varias |
-| Índice Roomix (CSV) | no: solo medianas por área | sí, CC BY 4.0 | no, pero sí para una capa por barrio: **elegida** |
+| Índice Roomix (CSV) | no: solo medianas por área | sí, CC BY 4.0 | no, pero sí para una capa por barrio: elegida primero, y después reemplazada por los avisos |
 | Clasificados de El Litoral | muy pocos (≈16) | no se encontraron términos | no |
 | Propia (COCIR) | no: es de la 2.ª circunscripción | no se pudieron leer | no |
 | Datos oficiales | no hay precios de venta | varía | no |
