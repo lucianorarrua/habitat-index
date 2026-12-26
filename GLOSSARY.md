@@ -33,7 +33,7 @@ _Code_: CensusTract
 _Code_: status `non_residential`; el umbral, `minDwellingsPerKm2`
 
 **Celda con datos insuficientes**:
-**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
+**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
 _Code_: status `insufficient_data` (las que tienen **Franja**: `banded`)
 
 ## Índices
@@ -66,7 +66,7 @@ _Avoid_: Nivel, categoría, bucket
 _Code_: Band
 
 **Peso por antigüedad**:
-Factor que reduce la influencia de un dato a medida que envejece, definido por una vida media y un corte máximo por **Capa**.
+Factor que reduce la influencia de un dato a medida que envejece, definido por una vida media y un corte máximo en cada **Capa** calculada por **Celda**.
 _Avoid_: Decay, ponderación temporal
 _Code_: ageWeight; la vida media, `halfLifeMonths`; el corte, `cutoffMonths`
 
@@ -152,7 +152,7 @@ _Code_: severity
 ## Vivienda
 
 **Área de precio**:
-Barrio, distrito o ciudad del **Núcleo urbano** para el que el Índice Roomix publica una mediana. Se muestra como un punto, sin límites, y dos pueden superponerse: un distrito contiene barrios.
+Barrio, distrito o ciudad de una lista fija por **Núcleo urbano**, cuya mediana se toma del Índice Roomix; puede no tener valor en un mes dado. Se muestra como un punto, sin límites. Dos pueden superponerse en el territorio, como un distrito y sus barrios, pero la mediana de un distrito no parece incluir los avisos de sus barrios.
 _Avoid_: Zona (es un grupo de **Celdas**)
 _Code_: PriceArea
 

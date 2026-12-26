@@ -15,7 +15,7 @@ Cómo leer las marcas:
 
 **No, según toda la evidencia disponible; la confirmación final necesita un token.** La búsqueda general `GET /sites/MLA/search` responde 403 sin token, y tres proyectos independientes informan que en 2026 también responde 403 con token válido. Uno de ellos probó justo la categoría Inmuebles. MercadoLibre sacó de su página principal de búsqueda los ejemplos por categoría y por texto entre fines de marzo y mayo de 2025.
 
-**Aunque un token funcionara, los términos no permiten lo que pide el spec sin autorización expresa.** Exigen permiso para publicar "cualquier estadística relativa al Sitio", solo dejan guardar copias intermedias que hay que borrar, y obligan a sacar lo que deja de estar publicado.
+**Aunque un token funcionara, los términos no permiten lo que pedía el spec original sin autorización expresa.** Exigen permiso para publicar "cualquier estadística relativa al Sitio", solo dejan guardar copias intermedias que hay que borrar, y obligan a sacar lo que deja de estar publicado.
 
 Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Sin un acuerdo no hay avisos utilizables.
 
@@ -32,7 +32,7 @@ Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tamp
 | Properati (datos abiertos) | cobertura **sin verificar** | sí en 2023 (CC BY 3.0) | solo como histórico, si sigue vivo |
 | Mercado Único (portal de corredores, con sede en Santa Fe) | sí; volumen en el núcleo **sin verificar** | no de forma automatizada; se puede pedir acuerdo | mejor candidato si se busca un acuerdo |
 | Inmobiliarias con Tokko Broker | sí, una por una | con la clave que da cada inmobiliaria | sí, si adhieren varias |
-| Índice Roomix (CSV) | no: solo medianas por zona | sí, CC BY 4.0 | no, pero sí para una capa por barrio: **elegida** |
+| Índice Roomix (CSV) | no: solo medianas por área | sí, CC BY 4.0 | no, pero sí para una capa por barrio: **elegida** |
 | Clasificados de El Litoral | muy pocos (≈16) | no se encontraron términos | no |
 | Propia (COCIR) | no: es de la 2.ª circunscripción | no se pudieron leer | no |
 | Datos oficiales | no hay precios de venta | varía | no |
@@ -61,7 +61,7 @@ El 403 sin token no prueba por sí solo que la búsqueda esté cerrada: también
 - La página [Crea una aplicación](https://developers.mercadolibre.com.ar/es_ar/crea-una-aplicacion-en-mercado-libre-es) (14/12/2026) fija la finalidad: "Las API de Mercado Libre están diseñadas para ayudar a los vendedores a gestionar sus cuentas **a partir de sus propios datos**."
 - La página [Error 403](https://developers.mercadolibre.com.ar/es_ar/error-403) (10/09/2026) pide "Validar que el Access token sea del owner de la información".
 
-**La documentación se contradice.** La guía [Localizar Inmuebles](https://developers.mercadolibre.com.ar/es_ar/localizar-inmuebles) (08/11/2025) todavía muestra la búsqueda que necesita el spec:
+**La documentación se contradice.** La guía [Localizar Inmuebles](https://developers.mercadolibre.com.ar/es_ar/localizar-inmuebles) (08/11/2025) todavía muestra la búsqueda que necesitaba el spec original:
 
 ```
 /sites/MLA/search?item_location=lat:$LAT1_$LAT2,lon:$LON1_$LON2&category=MLA1459
@@ -122,11 +122,11 @@ Fuente, salvo indicación: [Crea una aplicación](https://developers.mercadolibr
 
 **[Términos del Programa de Desarrolladores](https://developers.mercadolibre.com.ar/es-ar-terminos-y-condiciones)**
 
-| Cláusula | Texto | Qué parece implicar para el spec |
+| Cláusula | Texto | Qué parece implicar para el spec original |
 |---|---|---|
 | 5.4 y 5.4.1 | Hace falta "autorización expresa" para usar o publicar el contenido de forma que permita obtener "Cualquier estadística relativa al Sitio o a la actividad desarrollada dentro del Sitio" | La mediana de USD/m² por celda parece caer acá |
 | 2.2.1.3 | Solo "una cantidad limitada de copias intermedias", que hay que "eliminar irreversiblemente" cuando no hagan falta | No da un plazo, pero no encaja con un historial de Avisos |
-| 5.2 | Lo que deja de estar disponible "deberá ser eliminado de la Aplicación". El contenido "no podrá confundirse ni combinarse con el contenido de terceros" | Choca con conservar avisos dados de baja y con fusionar portales en un **Inmueble** |
+| 5.2 | Lo que deja de estar disponible "deberá ser eliminado de la Aplicación". El contenido "no podrá confundirse ni combinarse con el contenido de terceros" | Choca con conservar avisos dados de baja y con fusionar avisos de distintos portales en un mismo inmueble |
 | 5.3 | Actualizar cada 24 horas; 6 horas para listados | Impone una frecuencia alta |
 | 2 | Uso "únicamente para facilitar, mejorar el uso y la funcionalidad del Sitio"; prohíbe divulgar información "a terceros que no son usuarios de Mercado Libre" | Un mapa público de precios no es claramente ese fin |
 | 7.6 | Prohíbe "robots, harvesters, spiders, scraping" | Cierra el scraping para quien aceptó estos términos |
@@ -147,13 +147,13 @@ La autorización de 5.4 "podrá otorgarse por correo electrónico", así que se 
 - **Términos** ([texto](https://www.argenprop.com/terminoscondiciones)): el usuario acepta no usar el sitio "de manera ilegal, lo que incluye, sin carácter restrictivo, extraer (scraping) contenido del sitio o la base de datos para obtener listas de inventario u otra información privada". También: "El material de este Sitio no puede ser copiado, reproducido, republicado [...] en forma alguna".
 - **[robots.txt](https://www.argenprop.com/robots.txt)**: permite las páginas 1 a 3 de cada listado y prohíbe el resto, más `/api/` y `GetMarkersByArea`. Declara sitemaps, incluido uno de fichas de Santa Fe. Que el robots.txt deje pasar no anula los términos.
 - **Campos y cobertura en el núcleo**: **sin verificar**; no se leyeron listados.
-- **Conclusión**: es un portal "cuyos términos lo prohíben" en el sentido del spec. Usarlo pide permiso del portal o una decisión explícita del mantenedor.
+- **Conclusión**: es un portal "cuyos términos lo prohíben" en el sentido del spec original. Usarlo pide permiso del portal o una decisión explícita del mantenedor.
 
 ### Zonaprop
 
 - **Términos** ([copia del 2026-01-15](http://web.archive.org/web/20260115180453/https://www.zonaprop.com.ar/terminos.bum), porque el sitio responde 403 a pedidos automáticos): la cláusula 1.5.1 prohíbe "El uso o intento de uso de cualquier máquina, software, herramienta, agente u otro mecanismo para navegar o buscar en este Sitio Web que sean distintos a las herramientas de búsqueda provistos por NAVENT".
 - **[robots.txt](https://www.zonaprop.com.ar/robots.txt)**: permite hasta la página 5 y prohíbe `/avisos-api/`.
-- **Conclusión**: sigue afuera, como ya dice el spec.
+- **Conclusión**: sigue afuera, como ya decía el spec original.
 
 ### Properati
 
@@ -176,11 +176,13 @@ La autorización de 5.4 "podrá otorgarse por correo electrónico", así que se 
 ### Índice Roomix
 
 - **Qué ofrece**: medianas de USD/m² de venta por ciudad y barrio, con una serie mensual en CSV: "Reutilizable citando la fuente — CC BY 4.0" ([Santa Fe](https://roomix.ai/roomix-index/ciudad-de-santa-fe), [Santo Tomé](https://roomix.ai/roomix-index/santo-tome)).
-- **Valores a diciembre de 2026**: Santa Fe, US$ 1.585/m² sobre 1.042 avisos; Santo Tomé, US$ 500/m² sobre 146.
-- **Límites**: son zonas, no celdas ni avisos. Usa "superficie informada", que puede no ser la cubierta. Los barrios tienen pocos avisos: Candioti Norte, 47 en noviembre.
-- **Origen de los datos**: sus [términos](https://roomix.ai/terms) dicen que indexa ZonaProp, Argenprop y Mercado Libre, y prohíben "extraer masivamente información sin autorización". La licencia cubre su índice; si alcanza frente a los portales de origen no está claro.
-- **Descarga**: `https://roomix.ai/datos/roomix-index/<slug>/precios.csv`, sin autenticación y sin que el [robots.txt](https://roomix.ai/robots.txt) la prohíba. Columnas: `mes`, `zona`, `slug`, `venta_usd_m2`, `avisos_venta`, `alquiler_ars`, `avisos_alquiler`. Trae los meses cerrados; un valor vacío significa que no hay avisos suficientes, y un slug desconocido responde 200 con "Zona no encontrada".
-- **Inconsistencia sin explicar**: los avisos de venta por tipo (742 departamentos y 466 casas) suman más que el total de 1.042.
+- **Valores a diciembre de 2026**: Santa Fe, US$ 1.585/m² sobre 1.042 avisos; Santo Tomé, US$ 500/m² sobre 146. Según Roomix, el valor actual cuenta los avisos activos el día de corte (2026-12-20), y el cierre mensual, los activos en cualquier momento del mes. Por eso estas cantidades no se comparan directamente con las del cierre de noviembre, donde Santo Tomé tiene 222.
+- **Límites**: son áreas, no celdas ni avisos. Usa "superficie informada", que puede no ser la cubierta. Los barrios tienen pocos avisos: Candioti Norte, 47 en noviembre.
+- **Origen de los datos**: sus [términos](https://roomix.ai/terms) dicen que indexa ZonaProp, Argenprop y Mercado Libre, y prohíben "extraer masivamente información sin autorización". La licencia cubre su índice; si alcanza frente a los portales de origen no está claro. Ese riesgo se acepta en la [ADR 0006](adr/0006-costo-de-vivienda-por-area-de-precio.md#consequences).
+- **Descarga**: `https://roomix.ai/datos/roomix-index/<slug>/precios.csv`, sin autenticación y sin que el [robots.txt](https://roomix.ai/robots.txt) la prohíba. Columnas: `mes`, `zona`, `slug`, `venta_usd_m2`, `avisos_venta`, `alquiler_ars`, `avisos_alquiler`. Trae los meses cerrados.
+- **Mínimo de avisos**: un valor vacío significa que no hay avisos suficientes. En los 14 CSV revisados, todo valor publicado tiene 10 avisos o más y todo valor vacío, 9 o menos. Es lo observado: no se encontró la regla documentada ni hay garantía de que se mantenga.
+- **Slugs equivocados** (2026-12-26): `slug-inexistente-x` respondió 404 con "# Zona no encontrada.", pero otros devuelven datos de otra área. `centro-santa-fe` respondió 200 con los de `centro-ciudad-de-santa-fe`, y `centro`, con los de otro lugar (4.471 avisos). Hacen falta dos controles además del código de respuesta. Validar la columna `slug` del CSV detecta los alias: al pedir `centro-santa-fe`, la columna dice `centro-ciudad-de-santa-fe`. No detecta un slug válido de otra ciudad: al pedir `centro`, dice `centro`. Ese caso lo cubre la lista fija de slugs verificados que pide la issue #3.
+- **Inconsistencia sin explicar**: los avisos de venta por tipo (742 departamentos y 466 casas) suman más que el total de 1.042. Roomix dice que los 1.042 son los avisos con precio y superficie válidos: puede explicar la diferencia, pero no la prueba.
 - **Uso**: capa por **Área de precio**, con atribución y enlace.
 
 Cierre de noviembre de 2026 en las 14 áreas del núcleo revisadas:
@@ -204,10 +206,12 @@ Cierre de noviembre de 2026 en las 14 áreas del núcleo revisadas:
 
 Los slugs `centro` y `distrito-centro` son de otras ciudades. Con tan pocos avisos los valores se mueven mucho: Guadalupe Oeste pasó de 583 a 335 entre agosto y noviembre.
 
+**Inferido**: la mediana de un distrito no parece incluir los avisos de sus barrios. Distrito Centro tiene 47 avisos y Centro, 63; Distrito La Costa tiene 12 y Colastiné, 29. Que esos barrios estén dentro de esos distritos es una deducción geográfica, no algo que Roomix diga.
+
 Dos señales útiles para el diseño:
 
-- **Volumen**: suma unos 1.190 avisos de venta con precio y superficie en las dos ciudades, juntando varios portales. El ADR 0001 implica algo más de 300 celdas residenciales, así que serían unos 4 por celda en promedio, y concentrados en el centro. **Inferido**: muchas celdas quedarían con datos insuficientes, aun con acceso completo.
-- **Mezcla de tipos**: en Santa Fe, los departamentos están a US$ 1.851/m² y las casas a US$ 719/m². Una mediana que los mezcla puede mostrar qué tipo predomina en la celda más que cuánto cuesta la zona.
+- **Volumen**: suma unos 1.190 avisos de venta con precio y superficie en las dos ciudades, activos al corte del 2026-12-20, juntando varios portales. El ADR 0001 implica algo más de 300 celdas residenciales, así que serían unos 4 por celda en promedio, y concentrados en el centro. **Inferido**: muchas celdas quedarían con datos insuficientes, aun con acceso completo.
+- **Mezcla de tipos**: en Santa Fe, los departamentos están a US$ 1.851/m² y las casas a US$ 719/m². Una mediana que los mezcla puede mostrar qué tipo predomina en la celda más que cuánto cuesta el lugar.
 
 ### Otros portales locales
 
@@ -243,7 +247,7 @@ Compara con la versión anterior a esta decisión, que partía de avisos de Merc
 | Una app registrada con OAuth resuelve ese 403 | **Cae**, por evidencia secundaria coherente con la documentación |
 | La API oficial es la vía que respeta los términos | **Cae** sin autorización expresa (5.4, 2.2.1.3, 5.2) |
 | Guardar última fecha visto activo y último precio | **En duda** con contenido de MercadoLibre; con un acuerdo propio, depende de lo pactado |
-| Unir avisos de distintos portales en un **Inmueble** | **En duda** con MercadoLibre: 5.2 prohíbe combinar su contenido con el de terceros |
+| Unir avisos de distintos portales en un mismo inmueble | **En duda** con MercadoLibre: 5.2 prohíbe combinar su contenido con el de terceros |
 | Argenprop por scraping si falta volumen | **Cae como opción por defecto**: sus términos nombran el scraping |
 | Zonaprop queda afuera | **En pie** |
 | No scrapear lo prohibido sin decisión del mantenedor | **En pie**, y ahora alcanza a los tres portales grandes |
