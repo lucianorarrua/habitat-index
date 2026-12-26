@@ -22,6 +22,8 @@ Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por
 
 ## Desarrollo
 
+Para actualizar los datos y volver a publicar el mapa, paso a paso: [`docs/updating-the-app.md`](docs/updating-the-app.md).
+
 Requisitos: Node 24, pnpm y Docker.
 
 ```sh
