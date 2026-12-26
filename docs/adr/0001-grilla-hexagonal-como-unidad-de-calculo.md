@@ -1,6 +1,6 @@
 # Grilla hexagonal como unidad de cálculo
 
-Los índices se calculan sobre **Celdas** hexagonales de igual área (H3) y no sobre barrios ni sobre clusters de puntos. Las **Zonas** no se definen de antemano: surgen de agrupar celdas contiguas que caen en la misma **Franja**, así que cada **Capa** tiene sus propias zonas, como pide el producto. Además, el cruce para el **Índice de habitabilidad** es directo porque ambas capas comparten la misma celda. Los **Barrios** quedan solo como referencia visual y como nivel de **Precisión de ubicación**.
+Los índices se calculan sobre **Celdas** hexagonales de igual área (H3) y no sobre barrios ni sobre clusters de puntos. Las **Zonas** no se definen de antemano: surgen de agrupar celdas contiguas que caen en la misma **Franja**, así que cada **Capa** calculada por **Celda** tiene sus propias zonas, como pide el producto. Además, cruzar capas calculadas por **Celda** es directo porque comparten la misma celda. Los **Barrios** quedan solo como referencia visual y como nivel de **Precisión de ubicación**. La excepción es el **Índice de costo de vivienda**, que es un dato externo ya calculado y va por **Área de precio**, así que su cruce para el **Índice de habitabilidad** no es directo ([ADR 0006](0006-costo-de-vivienda-por-area-de-precio.md)).
 
 ## Considered Options
 
@@ -9,7 +9,7 @@ Los índices se calculan sobre **Celdas** hexagonales de igual área (H3) y no s
 
 ## Consequences
 
-- El tamaño de celda, el suavizado y el mínimo de datos se configuran por núcleo. Cambiarlos solo pide volver a exportar, pero el tamaño lo comparten todas las capas: con más de una, hay que recalcularlas juntas.
+- El tamaño de celda, el suavizado y el mínimo de datos se configuran por núcleo. Cambiarlos solo pide volver a exportar, pero el tamaño lo comparten todas las capas por **Celda**: con más de una, hay que recalcularlas juntas.
 
 ## Valores de Gran Santa Fe
 
