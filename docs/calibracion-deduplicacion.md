@@ -67,7 +67,7 @@ En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo segú
 
 El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual de esas comparaciones es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
 
-- **7 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte), los 4 pares de tipos distintos de `dup-07` y `gs-0012` / `gs-0145` (`dup-43`), que cuando se hizo la muestra figuraba como distinto (ver "Muestra con el comienzo de cada nota").
+- **7 pares del mismo hecho**: los dos casos reales del 2026-12-24 (la esquina de barrio Chalet y los heridos de Colastiné Norte), los 4 pares de tipos distintos de `dup-07` y `gs-0012` / `gs-0145` (`dup-43`, con la etiqueta corregida después: ver "Muestra con el comienzo de cada nota").
 - **9 pares de hechos distintos** del conjunto de evaluación, de tipos que pueden ser el mismo caso, confirmados, del núcleo y con 3 días o menos de diferencia, con los títulos y lugares de las etiquetas y ubicados con los geocodificadores reales. Solo 1 pasa los filtros, así que de estos el pipeline solo consultaría ese. Los otros 8 no los pasan: se eligieron a mano entre los más cercanos en lugar y fecha, y 4 de ellos comparan los mismos dos hechos de barrio Guadalupe (un doble homicidio y un motociclista baleado un día después).
 
 | Par | Distancia | Esperado | Respuesta |
@@ -211,7 +211,7 @@ Con `pnpm -F @habitat/pipeline calibrate-dedup`, el 2026-12-26, sobre las etique
 | 2000 m | 3 | 84 | 14 |
 | 3000 m | 3 | 84 | 46 |
 
-Desde la medición anterior (2026-12-23: 91 pares de duplicados, 81 de ellos candidatos, los mismos 9 pares distintos y 51 fusiones "seguras") cambiaron dos cosas, que se midieron por separado corriendo el comando con la etiqueta vieja y con la nueva sobre las mismas respuestas de los geocodificadores:
+Desde la medición anterior (2026-12-23: 91 pares de duplicados, 81 de ellos candidatos, los mismos 9 pares distintos y 51 fusiones "seguras") cambiaron dos cosas. El efecto de la etiqueta se aisló corriendo el comando con la vieja y con la nueva sobre las mismas respuestas de los geocodificadores; el resto se atribuye a las ubicaciones:
 
 - **La etiqueta de `gs-0012` / `gs-0145`** (`dup-43`) no mueve ningún número de la tabla, ni la regla "seguro", ni el caso inverso, porque ahí solo se comparan **Hechos** del mismo tipo y estos son `robo` y `robo_con_arma`. Solo cambia los pares que se comparan sin distancia: de 11 del mismo **Hecho** y 20 distintos pasan a ser 12 y 19.
 - **Las ubicaciones** explican el resto de la tabla: las demás etiquetas y la forma de armar los pares son las mismas. Entre las dos mediciones cambió cómo se ubica (#31 y #38), y las respuestas de los servicios también pueden cambiar. En el caso inverso cambió además qué localidades se consideran compatibles.
