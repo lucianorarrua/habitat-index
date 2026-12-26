@@ -17,7 +17,9 @@ export const GRAN_SANTA_FE: UrbanArea = {
   mainLocality: "Santa Fe",
   cities: GRAN_SANTA_FE_CITIES,
   places: GRAN_SANTA_FE_PLACES,
-  // Chosen on the map with real data (#45), provisional until reviewed after the historical backfill (#11): see ADR 0001.
+  // Cell size, ring weights and minimum of data: chosen on the map with real data (#45), to review after the historical
+  // backfill (#11), see ADR 0001. Half-life, cutoff and Bands: initial values, also provisional. The dwellings threshold
+  // was reviewed in #45 and kept.
   securityIndex: {
     h3Resolution: 8,
     neighborRingWeights: [0.5],

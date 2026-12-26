@@ -13,7 +13,7 @@ Los índices se calculan sobre **Celdas** hexagonales de igual área (H3) y no s
 
 ## Valores de Gran Santa Fe
 
-Elegidos el 2026-12-24 por el mantenedor con un prototipo sobre el mapa (#45). Son **provisorios**: se revisan después de la carga histórica (#11).
+Elegidos el 2026-12-24 por el mantenedor con un prototipo sobre el mapa (#45). Son **provisorios**: se revisan después de la carga histórica (#11). Para repetir la comparación, el prototipo está en el tag `prototype-45-cell-size`, fuera de `main`, y se corre con `pnpm -F @habitat/web prototype:cell-size`.
 
 | Valor | Elegido | Se comparó con |
 |---|---|---|
@@ -36,6 +36,6 @@ Con el mínimo en 2, sobre las celdas residenciales:
 
 - **Tamaño**: con 9 casi todo queda con datos insuficientes y con 7 buena parte de la ciudad se vuelve un solo bloque.
 - **Suavizado**: dos anillos cubren más, pero con hechos ocurridos a unos 2 km, y el mapa parecería más completo de lo que los datos permiten afirmar. Se eligió el valor que probablemente quede cuando haya más hechos.
-- **Mínimo**: con 2, ninguna celda debe su franja a un solo hecho, y en una sola de las 99 un hecho aporta más de la mitad de la suma. Es el valor más atado a la cantidad de hechos: con la carga histórica puede quedar bajo.
+- **Mínimo**: con 2, ninguna celda debe su franja a un solo hecho, y en una sola de las 99 un hecho aporta más de la mitad de la suma. Con 1 pasa en 23 de 143 (56 % con datos insuficientes); con 5, en ninguna, pero solo 28 celdas llevan franja (91 %). Es el valor más atado a la cantidad de hechos: con la carga histórica puede quedar bajo.
 
 De paso se revisó el umbral de 10 viviendas por km² de las celdas no residenciales, que se mantiene: llevarlo de 5 a 20 cambia 22 de las 810 celdas, y ningún hecho que entra al índice cae en una no residencial.
