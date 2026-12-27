@@ -58,4 +58,41 @@ describe("Photon contract (recorded responses)", () => {
 
     expect(place).toEqual({ point: { longitude: -60.6915746, latitude: -31.6328127 }, precision: "neighborhood" });
   });
+
+  // Recorded on 2026-12-26: asked for a street it does not know by that name, Photon answers with another one of the town.
+  describe("when it answers with another street", () => {
+    const candioti = { neighborhood: "Candioti", locality: "Santa Fe" };
+    const inCandioti = { point: { longitude: -60.6915746, latitude: -31.6328127 }, precision: "neighborhood" };
+
+    it("finds 1 de Mayo however the Publication writes its ordinal, and not 25 de Mayo", async () => {
+      http.serve(query({ street: "1ro de Mayo", housenumber: "1600" }), recorded("photon-1ro-de-mayo.json"));
+      http.serve(query({ street: "1 de Mayo", housenumber: "1600" }), recorded("photon-1-de-mayo.json"));
+
+      const place = await photon.locate({ ...candioti, locationText: "1ro de Mayo al 1600, entre General López y Monseñor Zaspe", precision: "address" });
+
+      expect(place).toEqual({ point: { longitude: -60.7135129, latitude: -31.6564718 }, precision: "address" });
+    });
+
+    it("refuses a door number on it", async () => {
+      http.serve(query({ street: "Pasaje Lasaga", housenumber: "3900" }), recorded("photon-other-street.json"));
+
+      expect(await photon.locate({ ...candioti, locationText: "Pasaje Lasaga al 3900", precision: "address" })).toEqual(inCandioti);
+    });
+
+    it("refuses the street and asks for the next one the text names", async () => {
+      http.serve(query({ street: "Imprenta Oficial de la Provincia" }), recorded("photon-no-street.json"));
+      http.serve(query({ street: "Bulevar Gálvez" }), recorded("photon-street.json"));
+
+      const place = await photon.locate({ ...candioti, locationText: "Imprenta Oficial de la Provincia, calle Bulevar Gálvez", precision: "street" });
+
+      expect(place).toEqual({ point: { longitude: -60.7009494, latitude: -31.635982 }, precision: "street" });
+    });
+
+    it("refuses it as the answer for a neighborhood", async () => {
+      http.serve(query({ district: "Lasaga" }), recorded("photon-other-street.json"));
+      http.serve(query({}), JSON.stringify({ type: "FeatureCollection", features: [] }));
+
+      expect(await photon.locate({ locationText: "barrio Lasaga", neighborhood: "Lasaga", locality: "Santa Fe", precision: "neighborhood" })).toBeNull();
+    });
+  });
 });

@@ -2,13 +2,13 @@ import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts
 import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { certainCityOf, type City, localityNames, samePlaceName } from "../../domain/locality.ts";
-import { addressTexts, firstStreet, streetAndNumber } from "./place-text.ts";
+import { addressTexts, firstStreet, sameStreet, streetAndNumber } from "./place-text.ts";
 
 const API = "https://photon.komoot.io";
 
 type Feature = {
   geometry: { coordinates: [number, number] };
-  properties: { type?: string; name?: string; city?: string; state?: string; countrycode?: string };
+  properties: { type?: string; name?: string; street?: string; city?: string; state?: string; countrycode?: string };
 };
 type FeatureCollection = { features?: Feature[] };
 
@@ -37,8 +37,8 @@ function precisionOf(type: string | undefined): LocationPrecision {
  * Photon (OpenStreetMap), the fallback geocoder (docs/adr/0002), always queried through its structured
  * endpoint, never as free text, and from the finest query to the coarsest: the address or street, then
  * the neighborhood, then the locality alone, which only serves to tell an Incident outside the urban
- * area. A result in another province or town is no answer: Photon falls back to the closest name it
- * knows anywhere. A query it rejects is no answer either: the next, coarser one tries.
+ * area. A result in another province or town, or on another street, is no answer: Photon falls back to the
+ * closest name it knows anywhere. A query it rejects is no answer either: the next, coarser one tries.
  */
 export function photonGeocoder({ http, state, defaultLocality, cities = [], only, baseUrl = API }: PhotonOptions): Geocoder {
   async function search(fields: Record<string, string>, locality: string) {
@@ -47,9 +47,14 @@ export function photonGeocoder({ http, state, defaultLocality, cities = [], only
     if (!response) return null;
     const [feature] = (JSON.parse(response.body.toString("utf8")) as FeatureCollection).features ?? [];
     if (!feature) return null;
-    const { type, name, city, state: foundState } = feature.properties;
+    const { type, name, street, city, state: foundState } = feature.properties;
     const town = precisionOf(type) === "none" ? name : city;
     if (!foundState || !samePlaceName(foundState, state) || !town || !samePlaceName(town, locality)) return null;
+    if (type === "house" || type === "street") {
+      const asked = fields.street ?? fields.district;
+      const found = type === "house" ? street : name;
+      if (!asked || !found || !sameStreet(asked, found)) return null;
+    }
     const [longitude, latitude] = feature.geometry.coordinates;
     return { point: { longitude, latitude }, precision: precisionOf(type) };
   }

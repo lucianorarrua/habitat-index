@@ -41,6 +41,15 @@ describe("Georef contract (recorded responses)", () => {
     expect(place).toEqual({ point: { longitude: -60.6689889138187, latitude: -31.6042964329097 }, precision: "address" });
   });
 
+  // Recorded on 2026-12-26. Georef finds nothing for "1ro", "1º", "1er" nor "Primero de Mayo".
+  it.each(["1ro de Mayo", "1º de Mayo", "1er de Mayo", "Primero de Mayo"])("places an address on %j", async (street) => {
+    http.serve(query("1 de Mayo 1600"), recorded("georef-1-de-mayo.json"));
+
+    const place = await georef.locate({ locationText: `${street} al 1600`, neighborhood: null, locality: "Santa Fe", precision: "address" });
+
+    expect(place).toEqual({ point: { longitude: -60.7135696279304, latitude: -31.6563529569694 }, precision: "address" });
+  });
+
   it("places an intersection", async () => {
     const place = await georef.locate({ locationText: "Bv. Gálvez y Rivadavia", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
 
