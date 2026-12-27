@@ -28,6 +28,16 @@ describe("the address a geocoder is asked for", () => {
     ["General López y 1ro de Mayo", "General López y 1 de Mayo"],
     ["General López y calle 1° de Mayo", "General López y 1 de Mayo"],
     ["Primera Junta y Tucumán", "Primera Junta y Tucumán"],
+    ["calle 25 de Mayo al 800", "25 de Mayo 800"],
+    ["Calle 9 de julio al 2300", "9 de julio 2300"],
+    ["inmediaciones de calle 25 de Mayo al 800", "25 de Mayo 800"],
+    ["la calle 4 de Enero y Gorostiaga", "4 de Enero y Gorostiaga"],
+    ["General López y calle 9 de Julio", "General López y 9 de Julio"],
+    ["General López y la calle 9 de Julio", "General López y 9 de Julio"],
+    // A numbered street is named so, also in a corner.
+    ["calle 507 al 1700", "calle 507 1700"],
+    ["calle  18", "calle 18"],
+    ["calle 18 y calle 25", "calle 18 y calle 25"],
     ["Ayacucho al 200 (lugar del hecho); auto hallado en Colastiné Norte", "Ayacucho 200"],
   ])("%j is asked as %j", (locationText, asked) => {
     expect(addressText(locationText)).toBe(asked);

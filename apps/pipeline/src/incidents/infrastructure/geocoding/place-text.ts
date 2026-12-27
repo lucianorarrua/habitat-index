@@ -11,14 +11,21 @@ const LEAD_IN =
 /** The article before "calle" or "avenida", at the start or in a corner's second street: "Las Heras" keeps its own. */
 const STREET_ARTICLE = /(^\s*|\s[ye]\s+)(?:la|las)\s+(?=(?:calles?|avenidas?|av(?:da)?\.?)\s)/gi;
 
+const MONTH = "(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)(?!\\p{L})";
+
 /** A date's ordinal first day: "1ro de Mayo", "1° de Mayo", "Primero de Mayo". Geocoders only know "1 de Mayo". */
-const FIRST_OF_MONTH =
-  /(?<![\p{L}\d])(?:1\s*\.?\s*(?:°|º|ro|er|ero)\.?|primero)\s+de\s+(?=(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)(?!\p{L}))/giu;
+const FIRST_OF_MONTH = new RegExp(`(?<![\\p{L}\\d])(?:1\\s*\\.?\\s*(?:°|º|ro|er|ero)\\.?|primero)\\s+de\\s+(?=${MONTH})`, "giu");
+
+/**
+ * The "calle" before a street's name, at the start or in a corner's second street. "calle 18" is a numbered street's
+ * name and keeps it; "calle 25 de Mayo" is named after a date, which Georef only knows without it.
+ */
+const CALLE = new RegExp(`(^\\s*|\\s[ye]\\s+)calle\\s+(?=[^\\d\\s]|\\d{1,2}\\s+de\\s+${MONTH})`, "giu");
 
 /**
  * The place as the Publication words it, cleaned for a geocoder: no words that only introduce it (see `LEAD_IN`), no
  * aside in parentheses or after a comma or a semicolon ("Espora al 3500 (barbería)", "Urquiza al 3026, entre Crespo y Suipacha"), no
- * leading "calle", "calles" or "avenidas" before a name, and "al" dropped before a door number ("Córdoba al 2200" is
+ * leading "calle", "calles" or "avenidas" before a name (see `CALLE`), and "al" dropped before a door number ("Córdoba al 2200" is
  * "Córdoba 2200"), with no dot for the thousands ("al 2.100"), and a date's first day as a number ("1ro de Mayo" is
  * "1 de Mayo").
  */
@@ -30,9 +37,7 @@ export function addressText(locationText: string): string {
     .replace(STREET_ARTICLE, "$1")
     .replace(FIRST_OF_MONTH, "1 de ")
     .replace(/^\s*(?:calles|avenidas)\s+/i, "")
-    // "calle 18" is a numbered street's name: only "calle" before a name, or before "1 de Mayo", is dropped.
-    .replace(/^\s*calle\s+(?=\D|1 de )/i, "")
-    .replace(/\s+(y|e)\s+calle\s+(?=\D|1 de )/i, " $1 ")
+    .replace(CALLE, "$1")
     .replace(/\s+al\s+(\d+)/i, " $1")
     .replace(/\s(\d{1,2})\.(\d{3})$/, " $1$2")
     .replace(/\s{2,}/g, " ")

@@ -50,6 +50,23 @@ describe("Georef contract (recorded responses)", () => {
     expect(place).toEqual({ point: { longitude: -60.7135696279304, latitude: -31.6563529569694 }, precision: "address" });
   });
 
+  // Recorded on 2026-12-26. Georef finds nothing for "calle 25 de Mayo 800".
+  it("places an address on a street named after a date, asked without its \"calle\"", async () => {
+    http.serve(query("25 de Mayo 800", "Calchaquí"), recorded("georef-25-de-mayo.json"));
+
+    const place = await georef.locate({ locationText: "calle 25 de Mayo al 800", neighborhood: null, locality: "Calchaquí", precision: "address" });
+
+    expect(place).toEqual({ point: { longitude: -60.2890330032524, latitude: -29.8863546281368 }, precision: "address" });
+  });
+
+  it("places a corner whose second street is a date", async () => {
+    http.serve(query("General López y 9 de Julio"), recorded("georef-9-de-julio-corner.json"));
+
+    const place = await georef.locate({ locationText: "General López y calle 9 de Julio", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
+
+    expect(place).toEqual({ point: { longitude: -60.7122692055907, latitude: -31.6565721530878 }, precision: "intersection" });
+  });
+
   it("places an intersection", async () => {
     const place = await georef.locate({ locationText: "Bv. Gálvez y Rivadavia", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
 
