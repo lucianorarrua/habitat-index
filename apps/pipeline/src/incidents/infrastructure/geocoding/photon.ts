@@ -44,8 +44,8 @@ function precisionOf(type: string | undefined): LocationPrecision {
 }
 
 /**
- * The place that Photon's answer gives in the town and on the street, or in the neighborhood, asked, or `null`: it falls back to the closest name
- * it knows anywhere. Throws when it is no answer of Photon's.
+ * The place that Photon's answer gives in the town and on the street, or in the neighborhood, asked, or `null`: it falls
+ * back to the closest name it knows anywhere. Throws when it is no answer of Photon's.
  */
 function placeIn({ city, state, street, district, areas }: Asked, body: Buffer): GeocodedPlace | null {
   const { features } = JSON.parse(body.toString("utf8")) as FeatureCollection;

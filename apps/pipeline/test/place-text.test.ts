@@ -53,6 +53,9 @@ describe("the texts a geocoder is asked for, in order", () => {
     ["esquina de calles Lamadrid y Jujuy", ["Lamadrid y Jujuy"]],
     ["un galpón sobre calle sin nombre", ["un galpón sobre calle sin nombre"]],
     ["Lamadrid y calle Jujuy", ["Lamadrid y Jujuy"]],
+    ["vivienda en calle 25 de Mayo al 800", ["vivienda en calle 25 de Mayo 800", "25 de Mayo 800"]],
+    ["local, calle 9 de Julio al 2300", ["local", "9 de Julio 2300"]],
+    ["depósito de calle 18", ["depósito de calle 18"]],
   ])("%j", (locationText, asked) => {
     expect(addressTexts(locationText)).toEqual(asked);
   });
@@ -189,7 +192,12 @@ describe("whether a text names a neighborhood", () => {
     ["Gral. Belgrano", "General Belgrano"],
     ["Sta. Rosa de Lima", "Santa Rosa de Lima"],
     ["7 Jefes", "Siete Jefes"],
-    ["La Loma", "Loma"],
+    ["B°Abasto", "Abasto"],
+    ["vivienda en Abasto", "Abasto"],
+    ["zona del Triángulo", "El Triángulo"],
+    ["Las Flores 2", "Las Flores II"],
+    ["Liceo Zona Norte", "Liceo Zona Norte"],
+    ["Pro-Mejoras Barrio Barranquitas", "Pro-Mejoras Barrio Barranquitas"],
   ])("%j names %j", (text, name) => {
     expect(namesNeighborhood(text, name)).toBe(true);
   });
@@ -211,6 +219,11 @@ describe("whether a text names a neighborhood", () => {
     ["Las Flores II", "Las Flores I"],
     ["Santa Rita", "Santa Marta"],
     ["la guardia del Hospital Cullen", "La Guardia"],
+    ["Hospital Cullen (guardia)", "La Guardia"],
+    ["Hospital Cullen, Guardia", "La Guardia"],
+    ["zona norte", "Liceo Zona Norte"],
+    ["zona sur", "Barrio Sur"],
+    ["Barranquitas", "Pro-Mejoras Barrio Barranquitas"],
     ["", "Roma"],
   ])("%j does not name %j", (text, name) => {
     expect(namesNeighborhood(text, name)).toBe(false);

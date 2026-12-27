@@ -85,6 +85,13 @@ describe("Photon contract (recorded responses)", () => {
       expect(await photon.locate({ locationText, neighborhood: null, locality: "Santa Fe", precision: "neighborhood" })).toBeNull();
     });
 
+    it("refuses one for a street, though it has the street's name", async () => {
+      http.serve(query({ street: "Candioti Norte" }), recorded("photon-neighborhood.json"));
+      nowhereButTheTown();
+
+      expect(await photon.locate({ locationText: "calle Candioti Norte", neighborhood: null, locality: "Santa Fe", precision: "street" })).toBeNull();
+    });
+
     it("takes the one that the place's own text names", async () => {
       const locationText = "vivienda en barrio Candioti Norte";
       http.serve(query({ district: locationText }), recorded("photon-neighborhood.json"));

@@ -1,4 +1,4 @@
-import { normalizePlaceName, samePlaceName } from "../../domain/locality.ts";
+import { neighborhoodName, normalizePlaceName, samePlaceName } from "../../domain/locality.ts";
 
 /**
  * Words that introduce a place without being part of its name, one after another: "esquina de", "en la intersección
@@ -13,6 +13,9 @@ const STREET_ARTICLE = /(^\s*|\s[ye]\s+)(?:la|las)\s+(?=(?:calles?|avenidas?|av(
 
 const MONTH = "(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)(?!\\p{L})";
 
+/** A street's name that is a date: "25 de Mayo". */
+const DATE = `\\d{1,2}\\s+de\\s+${MONTH}`;
+
 /** A date's ordinal first day: "1ro de Mayo", "1° de Mayo", "Primero de Mayo". Geocoders only know "1 de Mayo". */
 const FIRST_OF_MONTH = new RegExp(`(?<![\\p{L}\\d])(?:1\\s*\\.?\\s*(?:°|º|ro|er|ero)\\.?|primero)\\s+de\\s+(?=${MONTH})`, "giu");
 
@@ -20,7 +23,7 @@ const FIRST_OF_MONTH = new RegExp(`(?<![\\p{L}\\d])(?:1\\s*\\.?\\s*(?:°|º|ro|e
  * The "calle" before a street's name, at the start or in a corner's second street. "calle 18" is a numbered street's
  * name and keeps it; "calle 25 de Mayo" is named after a date, which Georef only knows without it.
  */
-const CALLE = new RegExp(`(^\\s*|\\s[ye]\\s+)calle\\s+(?=[^\\d\\s]|\\d{1,2}\\s+de\\s+${MONTH})`, "giu");
+const CALLE = new RegExp(`(^\\s*|\\s[ye]\\s+)calle\\s+(?=[^\\d\\s]|${DATE})`, "giu");
 
 /**
  * The place as the Publication words it, cleaned for a geocoder: no words that only introduce it (see `LEAD_IN`), no
@@ -45,7 +48,10 @@ export function addressText(locationText: string): string {
 }
 
 /** Where a street starts being named after a place that is not one: "Imprenta Oficial, sobre avenida Peñaloza". */
-const STREET_WITHIN = /(?:inmediaciones|cercan[ií]as|esquina|intersecci[oó]n|cruce)\s+(?:del?|entre)\s+|(?:calles?|avenidas?|bulevar|bv\.?|pasaje)\s+(?-i:\p{Lu})/iu;
+const STREET_WITHIN = new RegExp(
+  `(?:inmediaciones|cercan[ií]as|esquina|intersecci[oó]n|cruce)\\s+(?:del?|entre)\\s+|(?:calles?|avenidas?|bulevar|bv\\.?|pasaje)\\s+(?:(?-i:\\p{Lu})|${DATE})`,
+  "iu",
+);
 
 /**
  * The texts to ask a geocoder for, the best first: the whole place (see `addressText`), then the street it names after
@@ -80,6 +86,12 @@ const IGNORED_WORDS = new Set(
 const TITLES = new Set(
   "general gral grl doctor dr doctora dra monsenor mons ingeniero ing presbitero pbro padre fray intendente int gobernador gob gdor coronel cnel capitan cap teniente tte almirante alte almte presidente pte pdte sargento sgto comandante cte cmte brigadier brig profesor prof don obispo ob arzobispo arz cardenal card comisario crio".split(" "),
 );
+
+/** The words of a name without the titles, unless it has no other. */
+function withoutTitles(words: string[]): string[] {
+  const named = words.filter((word) => !TITLES.has(word));
+  return named.length > 0 ? named : words;
+}
 
 const ABBREVIATIONS = new Map([
   ["sta", "santa"],
@@ -130,11 +142,10 @@ function streetName(text: string): { words: string[]; numbers: string[] } {
   const tokens = (plain.match(/\d+|[a-z]{2,}/g) ?? []).map((token) => NUMBER_WORDS.get(token) ?? token);
   const isNumber = (token: string) => /^\d/.test(token);
   const words = tokens.filter((token) => !isNumber(token) && !IGNORED_WORDS.has(token));
-  const named = words.filter((word) => !TITLES.has(word));
   const numbers = tokens.filter(isNumber);
   // "La Rioja 2400" ends in a door number; "Pasaje 531" and "Ruta 168" are named by theirs.
   if (/\s\d{3,5}$/.test(plain) && words.some((word) => !ROAD_WORDS.has(word))) numbers.pop();
-  return { words: (named.length > 0 ? named : words).map(bySound), numbers };
+  return { words: withoutTitles(words).map(bySound), numbers };
 }
 
 /** Whether one word is the other with a letter more, which is not the first. A changed letter is another surname: "Alberti", "Alberdi". */
@@ -188,16 +199,19 @@ export function sameStreet(asked: string, found: string, areas: string[] = []): 
   return part.every((word) => whole.some((other) => sameWord(word, other)));
 }
 
-/** What a text says before a neighborhood's name: "vivienda en barrio Abasto", "zona del Triángulo". */
-const BEFORE_NEIGHBORHOOD = /^.*(?<![a-z])(?:barrio|b\.?\s*[°º]|sector|zona|distrito|paraje)\s*(?![a-z])/;
+/** What a text says before a neighborhood's name: "vivienda en barrio Abasto", "zona del Triángulo". "zona norte" names none. */
+const BEFORE_NEIGHBORHOOD = /^.*(?<!\p{L})(?:(?:barrio|sector|distrito|paraje)\s+|b\.?\s*[°º]\s*|zona\s+(?=del?\s)|en\s+(?=(?-i:\p{Lu})))/iu;
 
-/** A neighborhood's name as it is compared: with no article nor title, abbreviations and numbers written one way. */
-function neighborhoodKey(text: string): string {
-  const words = (normalizePlaceName(text).replace(BEFORE_NEIGHBORHOOD, "").match(/[a-z]+|\d+/g) ?? [])
-    .map((word) => NUMBER_WORDS.get(word) ?? ABBREVIATIONS.get(word) ?? word)
-    .filter((word) => !/^(?:de|del|la|las|lo|los|el)$/.test(word));
-  const named = words.filter((word) => !TITLES.has(word));
-  return (named.length > 0 ? named : words).join(" ");
+const ROMAN_NUMERALS = new Map([["i", "1"], ["ii", "2"], ["iii", "3"], ["iv", "4"], ["v", "5"]]);
+
+/**
+ * A neighborhood's name as it is compared: with no title, and its abbreviations and numbers written one way. It keeps its
+ * article, without which "La Guardia" would be a hospital's "guardia".
+ */
+function neighborhoodKey(name: string): string {
+  const plain = neighborhoodName(name).replace(/^del\s+/, "el ").replace(/^de\s+/, "");
+  const words = (plain.match(/[a-z]+|\d+/g) ?? []).map((word) => NUMBER_WORDS.get(word) ?? ROMAN_NUMERALS.get(word) ?? ABBREVIATIONS.get(word) ?? word);
+  return withoutTitles(words).join(" ");
 }
 
 /**
@@ -207,5 +221,5 @@ function neighborhoodKey(text: string): string {
  */
 export function namesNeighborhood(text: string, name: string): boolean {
   const key = neighborhoodKey(name);
-  return key !== "" && text.split(/[,;()]/).some((part) => neighborhoodKey(part) === key);
+  return key !== "" && text.split(/[,;()]/).some((part) => [part, part.replace(BEFORE_NEIGHBORHOOD, "")].some((asked) => neighborhoodKey(asked) === key));
 }

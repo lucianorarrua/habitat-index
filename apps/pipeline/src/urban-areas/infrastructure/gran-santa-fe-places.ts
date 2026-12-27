@@ -48,7 +48,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     // Not the René Favaloro neighborhood, 11 km away in the north: the notes call it a sector of Colastiné Norte,
     // which gives the point (OpenStreetMap).
     kind: "neighborhood",
-    names: ["Favaloro"],
+    names: ["Favaloro", "Favaloro de Colastiné", "Favaloro de Colastiné Norte"],
     city: "Santa Fe",
     within: "Colastiné",
     point: { longitude: -60.6049955, latitude: -31.6230417 },
@@ -154,16 +154,16 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
   {
     // The notes put "Pedro Zenteno al 2100" and "Córdoba al 2200" in it, 150 m apart; the point is the first (Georef).
     kind: "neighborhood",
-    names: ["El Triángulo"],
+    names: ["El Triángulo", "Triángulo"],
     city: "Santa Fe",
     point: { longitude: -60.695165, latitude: -31.628515 },
   },
   {
-    // OpenStreetMap's hospital, the new one. The old one, elsewhere, kept the name in the notes.
+    // OpenStreetMap's hospital, the new one. The notes also name the old one, elsewhere: "Viejo Hospital Iturraspe".
     kind: "landmark",
     names: ["Hospital Iturraspe", "Hospital José Bernardo Iturraspe"],
     city: "Santa Fe",
-    except: ["viejo", "ex", "antiguo"],
+    except: ["viejo", "vieja", "antiguo", "antigua", "ex", "Pellegrini"],
     point: { longitude: -60.7277569, latitude: -31.5837318 },
   },
   {

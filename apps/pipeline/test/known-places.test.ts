@@ -45,6 +45,9 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["estadio Brigadier López, cancha de Colón", "neighborhood", null, "Santa Fe", [-60.725, -31.663]],
     ["galpones municipales detrás de la Estación Belgrano", "neighborhood", null, "Santa Fe", [-60.687, -31.638]],
     ["edificio de la exCasa Cuna", "neighborhood", null, "Santa Fe", [-60.721, -31.644]],
+    ["vivienda en Abasto", "neighborhood", null, "Santa Fe", [-60.744, -31.562]],
+    ["barrio Abasto de Santa Fe", "neighborhood", null, "Santa Fe", [-60.744, -31.562]],
+    ["sector Favaloro de Colastiné Norte", "neighborhood", null, "Santa Fe", [-60.605, -31.623]],
     ["Turismo Oldani", "neighborhood", null, "Santa Fe", [-60.705, -31.646]],
   ] as const)("%s is placed as a neighborhood", async (text, precision, neighborhood, locality, [longitude, latitude]) => {
     const { place } = await locate(text, precision, neighborhood, locality);
@@ -68,6 +71,9 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["another police station", "Comisaría 18", null, "Santa Fe"],
     ["the old Iturraspe hospital, elsewhere in the city,", "vereda del Viejo Hospital Iturraspe", null, "Santa Fe"],
     ["the emergency room of a hospital", "la guardia del Hospital Cullen", null, "Santa Fe"],
+    ["the emergency room, set off by a comma,", "Hospital Cullen, la guardia", null, "Santa Fe"],
+    ["the old Iturraspe hospital by its street", "Hospital Iturraspe de bulevar Pellegrini", null, "Santa Fe"],
+    ["the old Iturraspe hospital's building", "antigua sede del Hospital Iturraspe", null, "Santa Fe"],
     ["a part of a neighborhood", "barrio Barranquitas Oeste", "Barranquitas Oeste", "Santa Fe"],
     ["the San Lorenzo of no named city", "barrio San Lorenzo", "San Lorenzo", "San Lorenzo"],
   ])("does not take %s for one of them", async (_, text, neighborhood, locality) => {
