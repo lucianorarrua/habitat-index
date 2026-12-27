@@ -47,6 +47,8 @@ export type KnownPlace = {
   city: string;
   /** Another place its Publications also name, for one whose name alone means a different place. */
   within?: string;
+  /** Words that, next to its name, mean another place: the "viejo" hospital of that name. */
+  except?: string[];
   point: Point;
 };
 

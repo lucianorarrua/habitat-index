@@ -19,7 +19,9 @@ Las notas nombran la localidad de muchas maneras: un **Hecho** de Colastiné pue
 - Un **distrito** no se confunde con otra ciudad, así que alcanza para buscar el lugar en Santa Fe. Un **barrio** nombrado como localidad puede ser también una ciudad de otro lado ("San Lorenzo", "Abasto"): no alcanza para ubicarlo en Santa Fe ni para descartarlo, y el **Hecho** queda pendiente.
 - Los barrios son los que dibuja OpenStreetMap en la ciudad más los que aparecen en las notas guardadas (2026-12-24). Si una nota nombra uno que falta, hay que agregarlo.
 
-El mismo archivo tiene los lugares que Georef y Photon no conocen o ubican mal (`GRAN_SANTA_FE_PLACES`), cada uno con el origen de su punto: el barrio Abasto, el sector Favaloro de Colastiné, el Samco de Santo Tomé, la Comisaría 8ª, la Imprenta Oficial y el Puente Colgante.
+El mismo archivo tiene los lugares que Georef y Photon no conocen o ubican mal (`GRAN_SANTA_FE_PLACES`), cada uno con el origen de su punto: OpenStreetMap, o una dirección que las notas ubican ahí y que Georef conoce. Un **barrio** de la lista se reconoce por su nombre entero ("Barranquitas Oeste" no es "Barranquitas"), y un lugar, como un hospital o un estadio, cuando la nota lo menciona.
+
+Se agrega uno cuando su punto se puede verificar y, además, un **Hecho** guardado quedaría sin ubicar por él o aparece seguido en las notas. Quedaron afuera, revisados el 2026-12-27: "La Loma" (una nota lo pone en San José del Rincón), "Colastiné" a secas (puede ser Norte o Sur), "la Costanera" (mide kilómetros), la Estación Sur (las notas nombran su jurisdicción, no el edificio) y el viejo Hospital Iturraspe (sin dirección en las notas).
 
 ## Fuente
 

@@ -27,6 +27,25 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["Comisaría 8ª", "neighborhood", null, "Santa Fe", [-60.675, -31.604]],
     ["letras corpóreas frente al Puente Colgante", "neighborhood", null, "Santa Fe", [-60.683, -31.64]],
     ["Imprenta Oficial, sobre avenida Peñaloza", "street", null, "Santa Fe", [-60.713, -31.616]],
+    ["barrio La Guardia", "neighborhood", "La Guardia", "Santa Fe", [-60.623, -31.642]],
+    ["vivienda", "neighborhood", null, "La Guardia", [-60.623, -31.642]],
+    ["barrio Barranquitas", "neighborhood", "Barranquitas", "Santa Fe", [-60.711, -31.627]],
+    ["barrio San Lorenzo", "neighborhood", "San Lorenzo", "Santa Fe", [-60.73, -31.656]],
+    ["barrio Candioti Sur", "neighborhood", "Candioti Sur", "Santa Fe", [-60.694, -31.642]],
+    ["barrio Los Hornos", "neighborhood", "Los Hornos", "Santa Fe", [-60.706, -31.612]],
+    ["barrio Liceo Norte", "neighborhood", "Liceo Norte", "Santa Fe", [-60.72, -31.581]],
+    ["barrio Nuevo Horizonte", "neighborhood", "Nuevo Horizonte", "Santa Fe", [-60.733, -31.565]],
+    ["barrio Santa Rita", "neighborhood", "Santa Rita", "Santa Fe", [-60.725, -31.576]],
+    ["una vivienda de barrio Santa Lucía", "neighborhood", "Santa Lucía", "Santa Fe", [-60.728, -31.65]],
+    ["barrio Guadalupe Residencial", "neighborhood", "Guadalupe Residencial", "Santa Fe", [-60.673, -31.599]],
+    ["zona del Triángulo", "neighborhood", null, "Santa Fe", [-60.695, -31.629]],
+    ["zona de Terapia Intensiva del Hospital Iturraspe", "neighborhood", null, "Santa Fe", [-60.728, -31.584]],
+    ["Cárcel de Las Flores", "neighborhood", null, "Santa Fe", [-60.73, -31.58]],
+    ["CapiPlaza, Parque del Sur", "neighborhood", null, "Santa Fe", [-60.709, -31.662]],
+    ["estadio Brigadier López, cancha de Colón", "neighborhood", null, "Santa Fe", [-60.725, -31.663]],
+    ["galpones municipales detrás de la Estación Belgrano", "neighborhood", null, "Santa Fe", [-60.687, -31.638]],
+    ["edificio de la exCasa Cuna", "neighborhood", null, "Santa Fe", [-60.721, -31.644]],
+    ["Turismo Oldani", "neighborhood", null, "Santa Fe", [-60.705, -31.646]],
   ] as const)("%s is placed as a neighborhood", async (text, precision, neighborhood, locality, [longitude, latitude]) => {
     const { place } = await locate(text, precision, neighborhood, locality);
 
@@ -47,6 +66,10 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["a Favaloro with nothing of Colastiné", "barrio Favaloro", "Favaloro", "Santa Fe"],
     ["the Abasto of no named city", "vivienda en Abasto", "Abasto", "Abasto"],
     ["another police station", "Comisaría 18", null, "Santa Fe"],
+    ["the old Iturraspe hospital, elsewhere in the city,", "vereda del Viejo Hospital Iturraspe", null, "Santa Fe"],
+    ["the emergency room of a hospital", "la guardia del Hospital Cullen", null, "Santa Fe"],
+    ["a part of a neighborhood", "barrio Barranquitas Oeste", "Barranquitas Oeste", "Santa Fe"],
+    ["the San Lorenzo of no named city", "barrio San Lorenzo", "San Lorenzo", "San Lorenzo"],
   ])("does not take %s for one of them", async (_, text, neighborhood, locality) => {
     expect((await locate(text, "neighborhood", neighborhood, locality)).place).toBeNull();
   });

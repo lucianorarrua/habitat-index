@@ -81,4 +81,131 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     city: "Santa Fe",
     point: { longitude: -60.6828477, latitude: -31.6397289 },
   },
+  {
+    // OpenStreetMap has it, but Photon answers La Boca, almost 8 km away.
+    kind: "neighborhood",
+    names: ["La Guardia"],
+    city: "Santa Fe",
+    point: { longitude: -60.6226848, latitude: -31.6415782 },
+  },
+  {
+    // OpenStreetMap has it, but Photon answers its northern part, Pro Mejoras.
+    kind: "neighborhood",
+    names: ["Barranquitas"],
+    city: "Santa Fe",
+    point: { longitude: -60.7107321, latitude: -31.6268261 },
+  },
+  {
+    // OpenStreetMap's "Solidaridad y Progreso San Lorenzo"; the addresses the notes put in it are around that point.
+    kind: "neighborhood",
+    names: ["San Lorenzo"],
+    city: "Santa Fe",
+    point: { longitude: -60.7296419, latitude: -31.6556947 },
+  },
+  {
+    // OpenStreetMap's "Candioti Sud".
+    kind: "neighborhood",
+    names: ["Candioti Sur"],
+    city: "Santa Fe",
+    point: { longitude: -60.6938492, latitude: -31.641786 },
+  },
+  {
+    // OpenStreetMap's "República Los Hornos".
+    kind: "neighborhood",
+    names: ["Los Hornos"],
+    city: "Santa Fe",
+    point: { longitude: -60.7058079, latitude: -31.6122952 },
+  },
+  {
+    // OpenStreetMap's "Liceo Zona Norte".
+    kind: "neighborhood",
+    names: ["Liceo Norte"],
+    city: "Santa Fe",
+    point: { longitude: -60.7195296, latitude: -31.581491 },
+  },
+  {
+    // The notes put "José Gollán al 10.100" in it (Georef).
+    kind: "neighborhood",
+    names: ["Nuevo Horizonte"],
+    city: "Santa Fe",
+    point: { longitude: -60.732536, latitude: -31.564677 },
+  },
+  {
+    // Its parish, Santa Rita de Casia (OpenStreetMap), on Florencio Fernández, the street the notes put in it.
+    kind: "neighborhood",
+    names: ["Santa Rita"],
+    city: "Santa Fe",
+    point: { longitude: -60.7250185, latitude: -31.5763115 },
+  },
+  {
+    // The notes put "Corrientes al 4100" in it (Georef).
+    kind: "neighborhood",
+    names: ["Santa Lucía"],
+    city: "Santa Fe",
+    point: { longitude: -60.728483, latitude: -31.650258 },
+  },
+  {
+    // The notes put "Tacuarí al 8000" in it (Georef).
+    kind: "neighborhood",
+    names: ["Guadalupe Residencial"],
+    city: "Santa Fe",
+    point: { longitude: -60.673101, latitude: -31.598715 },
+  },
+  {
+    // The notes put "Pedro Zenteno al 2100" and "Córdoba al 2200" in it, 150 m apart; the point is the first (Georef).
+    kind: "neighborhood",
+    names: ["El Triángulo"],
+    city: "Santa Fe",
+    point: { longitude: -60.695165, latitude: -31.628515 },
+  },
+  {
+    // OpenStreetMap's hospital, the new one. The old one, elsewhere, kept the name in the notes.
+    kind: "landmark",
+    names: ["Hospital Iturraspe", "Hospital José Bernardo Iturraspe"],
+    city: "Santa Fe",
+    except: ["viejo", "ex", "antiguo"],
+    point: { longitude: -60.7277569, latitude: -31.5837318 },
+  },
+  {
+    // OpenStreetMap's prison.
+    kind: "landmark",
+    names: ["Cárcel de Las Flores", "Cárcel Las Flores"],
+    city: "Santa Fe",
+    point: { longitude: -60.730459, latitude: -31.5798699 },
+  },
+  {
+    // OpenStreetMap's "Parque del Sur Manuel Belgrano".
+    kind: "landmark",
+    names: ["Parque del Sur"],
+    city: "Santa Fe",
+    point: { longitude: -60.7087437, latitude: -31.6623824 },
+  },
+  {
+    // Colón's stadium (OpenStreetMap).
+    kind: "landmark",
+    names: ["estadio Brigadier López", "cancha de Colón"],
+    city: "Santa Fe",
+    point: { longitude: -60.7252465, latitude: -31.6632166 },
+  },
+  {
+    // The former railway station (OpenStreetMap), not the General Belgrano neighborhood.
+    kind: "landmark",
+    names: ["Estación Belgrano"],
+    city: "Santa Fe",
+    point: { longitude: -60.6870912, latitude: -31.6376037 },
+  },
+  {
+    // San Juan 2388, as the notes say (Georef).
+    kind: "landmark",
+    names: ["Casa Cuna", "exCasa Cuna"],
+    city: "Santa Fe",
+    point: { longitude: -60.721102, latitude: -31.644414 },
+  },
+  {
+    // In the Galería Rivadavia, La Rioja 2441, as the notes say (Georef).
+    kind: "landmark",
+    names: ["Turismo Oldani", "Oldani Turismo"],
+    city: "Santa Fe",
+    point: { longitude: -60.704792, latitude: -31.646006 },
+  },
 ];

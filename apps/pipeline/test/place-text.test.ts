@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressText, addressTexts, firstStreet, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
+import { addressText, addressTexts, firstStreet, namesNeighborhood, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
 
 describe("the address a geocoder is asked for", () => {
   it.each([
@@ -172,5 +172,47 @@ describe("whether a street found is the one asked for", () => {
     expect(sameStreet("Rivadavia en Recreo", "Recreo", ["Recreo"])).toBe(false);
     // Unless nothing else is a name: the city of Santa Fe has a street of its own name.
     expect(sameStreet("cochera en Santa Fe", "Santa Fe", ["Santa Fe"])).toBe(true);
+  });
+});
+
+describe("whether a text names a neighborhood", () => {
+  it.each([
+    ["Roma", "Roma"],
+    ["barrio Roma", "Roma"],
+    ["B° Roma", "Roma"],
+    ["Barrio Transporte", "Transporte"],
+    ["vivienda en barrio Abasto", "Abasto"],
+    ["Club La Salle, Cabaña Leiva", "Cabaña Leiva"],
+    ["CABANA LEIVA", "Cabaña Leiva"],
+    ["barrio Roma (zona oeste)", "Roma"],
+    ["Alvear", "General Alvear"],
+    ["Gral. Belgrano", "General Belgrano"],
+    ["Sta. Rosa de Lima", "Santa Rosa de Lima"],
+    ["7 Jefes", "Siete Jefes"],
+    ["La Loma", "Loma"],
+  ])("%j names %j", (text, name) => {
+    expect(namesNeighborhood(text, name)).toBe(true);
+  });
+
+  // The first ones are what Photon answered on 2026-12-26 and 2026-12-27.
+  it.each([
+    ["La Guardia", "La Boca"],
+    ["Santa Lucía", "Santa Marta"],
+    ["La Loma", "Santa Rosa de Lima"],
+    ["Guadalupe Residencial", "Central Guadalupe"],
+    ["Colastiné", "Colastiné Sur"],
+    ["edificio de la exCasa Cuna", "San Ignacio de Loyola Sur"],
+    ["galpones municipales detrás de la Estación Belgrano", "General Belgrano"],
+    ["estadio Brigadier López, cancha de Colón", "Estanislao López"],
+    ["Cárcel de Las Flores", "Piquete y Las Flores"],
+    ["Candioti", "Candioti Norte"],
+    ["Barranquitas Oeste", "Barranquitas"],
+    ["Las Flores II", "Las Flores"],
+    ["Las Flores II", "Las Flores I"],
+    ["Santa Rita", "Santa Marta"],
+    ["la guardia del Hospital Cullen", "La Guardia"],
+    ["", "Roma"],
+  ])("%j does not name %j", (text, name) => {
+    expect(namesNeighborhood(text, name)).toBe(false);
   });
 });

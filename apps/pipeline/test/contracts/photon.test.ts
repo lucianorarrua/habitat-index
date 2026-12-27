@@ -12,7 +12,7 @@ describe("Photon contract (recorded responses)", () => {
   const http = fakeHttp();
   http.serve(query({ street: "Javier de la Rosa", housenumber: "400" }), recorded("photon-address.json"));
   http.serve(query({ street: "Bulevar Gálvez" }), recorded("photon-street.json"));
-  http.serve(query({ district: "Candioti" }), recorded("photon-neighborhood.json"));
+  http.serve(query({ district: "Candioti Norte" }), recorded("photon-neighborhood.json"));
   http.serve(query({}, "Recreo"), recorded("photon-locality.json"));
   // A street Photon does not know in Santa Fe: it answers its namesake in another town of the province.
   http.serve(query({ street: "Pasaje Inexistente", housenumber: "99999" }), recorded("photon-other-city.json"));
@@ -31,7 +31,7 @@ describe("Photon contract (recorded responses)", () => {
   });
 
   it("places a neighborhood", async () => {
-    const place = await photon.locate({ locationText: "barrio Candioti", neighborhood: "Candioti", locality: "Santa Fe", precision: "neighborhood" });
+    const place = await photon.locate({ locationText: "barrio Candioti Norte", neighborhood: "Candioti Norte", locality: "Santa Fe", precision: "neighborhood" });
 
     expect(place).toEqual({ point: { longitude: -60.6915746, latitude: -31.6328127 }, precision: "neighborhood" });
   });
@@ -54,14 +54,48 @@ describe("Photon contract (recorded responses)", () => {
   it("takes a query it rejects for good (400) as no answer and tries the next, coarser one", async () => {
     http.serve(query({ street: "Rechazada", housenumber: "1" }), JSON.stringify({ message: "bad request" }), 400);
 
-    const place = await photon.locate({ locationText: "Calle Rechazada 1", neighborhood: "Candioti", locality: "Santa Fe", precision: "address" });
+    const place = await photon.locate({ locationText: "Calle Rechazada 1", neighborhood: "Candioti Norte", locality: "Santa Fe", precision: "address" });
 
     expect(place).toEqual({ point: { longitude: -60.6915746, latitude: -31.6328127 }, precision: "neighborhood" });
   });
 
+  // Recorded on 2026-12-27: it answers with the closest name it knows, and has "La Guardia" only further down its list.
+  describe("when it answers with another neighborhood", () => {
+    const nowhereButTheTown = () => http.serve(query({}), JSON.stringify({ type: "FeatureCollection", features: [] }));
+
+    it("refuses it, so that the Incident waits for a reviewer", async () => {
+      http.serve(query({ district: "La Guardia" }), recorded("photon-other-neighborhood.json"));
+      nowhereButTheTown();
+
+      expect(await photon.locate({ locationText: "barrio La Guardia", neighborhood: "La Guardia", locality: "Santa Fe", precision: "neighborhood" })).toBeNull();
+    });
+
+    it("refuses a part of the one asked for: Candioti is also Candioti Sur", async () => {
+      http.serve(query({ district: "Candioti" }), recorded("photon-neighborhood.json"));
+      nowhereButTheTown();
+
+      expect(await photon.locate({ locationText: "barrio Candioti", neighborhood: "Candioti", locality: "Santa Fe", precision: "neighborhood" })).toBeNull();
+    });
+
+    it("refuses one for a place that is no neighborhood", async () => {
+      const locationText = "costanera de La Guardia";
+      http.serve(query({ district: locationText }), recorded("photon-other-neighborhood.json"));
+      nowhereButTheTown();
+
+      expect(await photon.locate({ locationText, neighborhood: null, locality: "Santa Fe", precision: "neighborhood" })).toBeNull();
+    });
+
+    it("takes the one that the place's own text names", async () => {
+      const locationText = "vivienda en barrio Candioti Norte";
+      http.serve(query({ district: locationText }), recorded("photon-neighborhood.json"));
+
+      expect((await photon.locate({ locationText, neighborhood: null, locality: "Santa Fe", precision: "neighborhood" }))?.precision).toBe("neighborhood");
+    });
+  });
+
   // Recorded on 2026-12-26: asked for a street it does not know by that name, Photon answers with another one of the town.
   describe("when it answers with another street", () => {
-    const candioti = { neighborhood: "Candioti", locality: "Santa Fe" };
+    const candioti = { neighborhood: "Candioti Norte", locality: "Santa Fe" };
     const inCandioti = { point: { longitude: -60.6915746, latitude: -31.6328127 }, precision: "neighborhood" };
 
     it("finds 1 de Mayo however the Publication writes its ordinal, and not 25 de Mayo", async () => {

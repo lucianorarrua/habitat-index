@@ -187,3 +187,25 @@ export function sameStreet(asked: string, found: string, areas: string[] = []): 
     a === b || ((sharesAWord || Math.min(a.length, b.length) >= TYPO_LENGTH) && oneLetterMore(a, b));
   return part.every((word) => whole.some((other) => sameWord(word, other)));
 }
+
+/** What a text says before a neighborhood's name: "vivienda en barrio Abasto", "zona del Triángulo". */
+const BEFORE_NEIGHBORHOOD = /^.*(?<![a-z])(?:barrio|b\.?\s*[°º]|sector|zona|distrito|paraje)\s*(?![a-z])/;
+
+/** A neighborhood's name as it is compared: with no article nor title, abbreviations and numbers written one way. */
+function neighborhoodKey(text: string): string {
+  const words = (normalizePlaceName(text).replace(BEFORE_NEIGHBORHOOD, "").match(/[a-z]+|\d+/g) ?? [])
+    .map((word) => NUMBER_WORDS.get(word) ?? ABBREVIATIONS.get(word) ?? word)
+    .filter((word) => !/^(?:de|del|la|las|lo|los|el)$/.test(word));
+  const named = words.filter((word) => !TITLES.has(word));
+  return (named.length > 0 ? named : words).join(" ");
+}
+
+/**
+ * Whether the text names that very neighborhood, alone or as a part of it set off by a comma: "Club La Salle, Cabaña
+ * Leiva". Unlike a street (see `sameStreet`), a part of the name is not enough, since it tells one neighborhood from the
+ * next: "Barranquitas Oeste" is not "Barranquitas", nor is "Candioti" only "Candioti Norte".
+ */
+export function namesNeighborhood(text: string, name: string): boolean {
+  const key = neighborhoodKey(name);
+  return key !== "" && text.split(/[,;()]/).some((part) => neighborhoodKey(part) === key);
+}
