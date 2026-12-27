@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Choice, onIndexOn, onLayerChange, type Panel, withPanel } from "../src/panels.ts";
+import { type Choice, hasColours, onIndexOn, onLayerChange, type Panel, withPanel } from "../src/panels.ts";
 
 const CELL = "88b24d36e7fffff";
 const OTHER = "88b24d36e3fffff";
@@ -48,6 +48,18 @@ describe("changing the Layer", () => {
     const withIncident = withPanel(inSecurity, INCIDENT);
     expect(onIndexOn(withIncident)).toEqual({ panel: INCIDENT });
     expect(onIndexOn(withPanel(withIncident, undefined)).panel).toBeUndefined();
+  });
+
+  it.each(["failed", "loading"] as const)("keeps the Cell waiting while the security Layer is %s, though its index is on", (status) => {
+    const inSecurity = onLayerChange({ panel: cellPanel(CELL) }, CELL, hasColours("security", true, status));
+
+    expect(inSecurity.panel).toBeUndefined();
+    expect(onLayerChange(inSecurity, undefined, hasColours("housing", true, status)).panel).toEqual(cellPanel(CELL));
+  });
+
+  it("shows a Cell's panel in the security Layer only with its index on and loaded", () => {
+    expect(hasColours("security", true, "ready")).toBe(true);
+    expect(hasColours("security", false, "ready")).toBe(false);
   });
 
   it("does not bring back one that was closed in the prices", () => {

@@ -27,7 +27,7 @@ import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
-import { BACK_LABEL, type Choice, onIndexOn, onLayerChange, type Panel, withPanel } from "./panels.ts";
+import { BACK_LABEL, type Choice, hasColours, onIndexOn, onLayerChange, type Panel, withPanel } from "./panels.ts";
 import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
@@ -205,7 +205,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   /** What is chosen on the ground is the same place in the other Layer. The Incidents and the neighborhoods are only of the security one. */
   const changeLayer = (next: LayerName) => {
     setChosenLayer(next);
-    replaceChoice(onLayerChange(choice, chosenH3, next === "housing" || showsLayer));
+    replaceChoice(onLayerChange(choice, chosenH3, hasColours(next, showsLayer, layer.status)));
   };
   /** Without the Layer there is no colour to explain: its Cell goes away with it, and an Incident reached from it stays on its own. */
   const toggleLayer = (isOn: boolean) => {
@@ -415,8 +415,8 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
         </div>
 
         {ground && isGroundOn && !noPrices && baseMap !== "unsupported" && (
-          // On a small phone lying down, beside the zoom buttons: the map is too low for one over the other.
-          <div className="absolute bottom-3 left-3 z-10 small-lying:left-16 desktop:hidden">
+          // On a small phone lying down, beside the zoom buttons: under the Layer selector, the map is too low for one over the other.
+          <div className={`absolute bottom-3 left-3 z-10 desktop:hidden ${housing ? "small-lying:left-16" : ""}`}>
             {/* A sheet from the bottom takes its place; a card at the side does not. */}
             <div className={isOpen ? "hidden beside:block" : ""}>
               {showsPrices ? (
