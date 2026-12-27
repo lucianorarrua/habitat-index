@@ -4,6 +4,7 @@ import { type BackfillLock, backfillLock } from "./backfill-lock.ts";
 import { UsageError } from "./cli-errors.ts";
 import type { HttpClient } from "./http/http-client.ts";
 import {
+  articleText,
   assessHistory,
   assessPending,
   assessPublications,
@@ -25,6 +26,7 @@ import {
   type HistoryWindow,
   listExtractedIncidents,
   judgeReserve,
+  type PublicationFilter,
   type LlmStages,
   monthlyBudget,
   pendingIncidents,
@@ -49,17 +51,23 @@ import {
   drizzlePublicationRepository,
   httpPageFetcher,
   listPublications,
+  publishedAtIn,
   storePublication,
 } from "./publications/index.ts";
 import {
+  checkSources,
   drizzleSourceRepository,
   type FeedReaders,
+  feedSurveyors,
   listFeeds,
   loadSources,
   lt10IdWalkReader,
+  type NotePage,
+  noteReader,
   rssReader,
   scanFeed,
   sitemapReader,
+  type SourceCheckSettings,
 } from "./sources/index.ts";
 import {
   drizzleCensusRepository,
@@ -110,7 +118,29 @@ export type BackfillRun = {
   onUsed?: (stages: StageSpend[]) => void;
 };
 
-/** The only place where adapters are injected into the use cases. */
+/** What the pipeline reads in a page: `articleText` puts the headline first, unless it is given another. */
+function readPage(html: string): NotePage {
+  const body = articleText(html, "");
+  const text = articleText(html, null);
+  return { headline: text.slice(0, text.length - body.length).trim(), body, publishedAt: publishedAtIn(html) };
+}
+
+/** The check of the Sources, apart from the pipeline: it takes no database, so it cannot write, and only a filter, which the entry point chooses. */
+export function createSourceCheck({ http, filter, settings, now }: { http: HttpClient; filter: PublicationFilter; settings: SourceCheckSettings; now?: () => Date }) {
+  const pages = httpPageFetcher(http);
+  return checkSources({
+    surveyors: feedSurveyors(http),
+    notes: noteReader(async (url) => (await pages.fetch(url)).content, readPage),
+    async looksLikeCrime(headlines) {
+      const { answers } = await filter.filter(headlines.map((title) => ({ url: "", title, text: "", publishedOn: "" })));
+      return answers.map((answer) => "passes" in answer && answer.passes);
+    },
+    settings,
+    now,
+  });
+}
+
+/** The pipeline, with its adapters injected into the use cases: this file is the only place that does it. */
 export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, urbanArea, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const { cities } = urbanArea;
   const urbanAreas = drizzleUrbanAreaRepository(db);

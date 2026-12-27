@@ -43,7 +43,8 @@ Propuesta para el MVP (5–10 Fuentes con backfill): Aire, El Litoral, LT10, Uno
 - **Paginación de sección**: `/policiales/N` funciona del lado del servidor, con ≈12–14 notas por página. La página 600 llega a 2024-10. Sirve como alternativa, pero el sitemap es más limpio.
 - **Volumen**: ≈8 notas de policiales por día. ≈60 % menciona Santa Fe, Santo Tomé o un barrio en el slug.
 - **Bloqueos**: hay **filtro por User-Agent** detrás de Cloudflare. Devuelve 403 a `curl/x` y `python-requests/x`, y 200 a cualquier UA que empiece con `Mozilla/5.0`, incluso `Mozilla/5.0 (compatible; habitat-index/0.1)`. Eso explica el "fetch vacío" de antes. **No requiere navegador headless**: la nota viene renderizada en el servidor, con `articleBody` en JSON-LD e `isAccessibleForFree: true`. No hay paywall. robots.txt no restringe nada.
-- **Adaptador**: rss (policiales + santa-fe) para lo diario y sitemap (news-full mensual, filtrando `/policiales/` y `/santa-fe/`) para el backfill.
+- **Secciones (medido el 2026-12-27 con `check-sources` sobre los 25 sitemaps desde 2024-12)**: además de policiales y santa-fe se guardan `judiciales` (355 notas en 24 meses, ≈14 por mes; 51 % de los títulos parecen delitos) y las notas **sin sección**, publicadas directo en la raíz (`/titulo-nNNNNNN`): 1486 en 24 meses, ≈60 por mes, 16 % con títulos de delitos, casi la misma proporción que santa-fe (13 %). Entre ellas hay hechos del núcleo que no están en otra sección, como una entradera en un country de Santo Tomé (mayo de 2026). Se dejan afuera `actualidad` (44 % parecen delitos, pero son nacionales: 46 de 2146 nombran Santa Fe o un barrio), `internacionales` y `rosario`.
+- **Adaptador**: rss (policiales + santa-fe) para lo diario y sitemap (news-full mensual, filtrando `/policiales/`, `/santa-fe/`, `/judiciales/` y las notas sin sección) para el backfill.
 
 ### El Litoral — https://www.ellitoral.com
 - **Tipo**: diario.
@@ -73,7 +74,9 @@ Propuesta para el MVP (5–10 Fuentes con backfill): Aire, El Litoral, LT10, Uno
 - **Sección**: `/policiales` y `/policiales/N` dan 404. **Sin verificar** cuál es la URL real de la sección. No hace falta, porque el sitemap alcanza.
 - **Volumen**: ≈3 notas de policiales por día; ≈1–2 sobre el núcleo. La sección `/santa-fe/` (≈500 por mes) trae más delitos locales.
 - **Bloqueos**: el mismo filtro por UA que Aire: 403 a `curl` y `python-requests`, 200 con `Mozilla/5.0 (compatible; ...)`. Las notas vienen renderizadas en el servidor y son abiertas. No hace falta headless.
-- **Adaptador**: rss (`/rss/pages/policiales.xml`) para lo diario y sitemap (news-full mensual, filtrando `/policiales/` y `/santa-fe/`) para el backfill.
+- **Secciones (medido el 2026-12-27 con `check-sources` sobre los 25 sitemaps desde 2024-12)**: además de policiales y santa-fe se guardan `judiciales` (683 notas en 24 meses, ≈27 por mes; 71 % de los títulos parecen delitos) y las notas **sin sección**, publicadas directo en la raíz (`/titulo-nNNNNNNNN.html`): 919 en 24 meses, ≈37 por mes, 12 % con títulos de delitos. Entre ellas hay hechos del núcleo, como "Barrio Siete Jefes: asaltaron a un hombre, le dispararon en una mano y le robaron la moto" (24/12/2026). La página tampoco dice la sección, así que no hay de dónde sacarla. La carga histórica sumará además unas 245 notas de 2020 a 2024 que el sitio volvió a fechar (muchas, publicidad de casinos), que quedan fuera del período por la fecha de su página.
+- **Índice de sitemaps**: el sitio actualizó el `<lastmod>` de todos los meses a la vez a fines de noviembre de 2026, así que esa fecha no sirve para saber cuáles cambiaron.
+- **Adaptador**: rss (`/rss/pages/policiales.xml`) para lo diario y sitemap (news-full mensual, filtrando `/policiales/`, `/santa-fe/`, `/judiciales/` y las notas sin sección) para el backfill.
 
 ### El Santotomesino — https://www.elsantotomesino.com.ar
 - **Tipo**: diario digital de Santo Tomé y la región (WordPress).

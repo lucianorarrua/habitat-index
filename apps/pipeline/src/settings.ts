@@ -83,3 +83,19 @@ export function analysisRequestFrom(args: string[]): AnalysisRequest {
   if (out === "" || (radiusMeters !== undefined && !(radiusMeters > 0 && Number.isFinite(radiusMeters)))) throw new UsageError(ANALYSIS_USAGE);
   return { radiusMeters, out };
 }
+
+/** What the operator asked of `check-sources`: whether to check every month of the history too, and one Source instead of all. */
+export type CheckRequest = { history: boolean; source?: string };
+
+/** Reads the arguments of `check-sources`; `sources` are the configured slugs. */
+export function checkRequestFrom(args: string[], sources: string[]): CheckRequest {
+  const usage = `Usage: check-sources [--history] [--source ${sources.join(" | ")}]`;
+  let values: { history?: boolean; source?: string };
+  try {
+    ({ values } = parseArgs({ args, options: { history: { type: "boolean" }, source: { type: "string" } } }));
+  } catch (error) {
+    throw new UsageError(usage, { cause: error });
+  }
+  if (values.source !== undefined && !sources.includes(values.source)) throw new UsageError(`No Source "${values.source}" is configured. ${usage}`);
+  return { history: values.history ?? false, source: values.source };
+}

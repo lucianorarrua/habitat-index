@@ -1,3 +1,9 @@
+/** The section of the notes that a site publishes right under its root, such as `/a-headline-n123.html`. */
+export const NO_SECTION = "";
+
+/** Whether a feed that only keeps `sections` keeps a note of this one; without `sections`, it keeps all it can place. */
+export const keepsSection = (sections: string[] | undefined, section: string | undefined) => section !== undefined && (!sections || sections.includes(section));
+
 /** What kind of origin a Source is. */
 export type SourceType = "newspaper" | "portal" | "radio";
 
@@ -6,7 +12,8 @@ export type RssFeed = { kind: "rss"; url: string; schedule: string; since?: stri
 
 /**
  * A generic sitemap, or a sitemap index whose sitemaps it follows. `sections` keeps only the URLs
- * whose first path segment is one of them (`/policiales/...`), so no page is fetched just to discard
+ * whose first path segment is one of them (`/policiales/...`) and, with `NO_SECTION`, the ones right
+ * under the site's root, so no page is fetched just to discard
  * it; `since` is where the first scan starts. It is required, so a new sitemap never downloads a
  * site's whole history by omission.
  */
