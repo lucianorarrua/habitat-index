@@ -64,11 +64,13 @@ export function weightedSumRange({ cells }: SecurityLayerExport): [lowest: numbe
 
 /** Where the Incidents of a Cell come from, or its listings, and how much less the ones around it count. */
 export function neighborWeightText(ringWeights: number[]): string {
-  const [weight] = ringWeights;
-  if (weight === undefined) return "De este hexágono";
-  const percent = `el ${Math.round(weight * 100)} %`;
-  const worth = ringWeights.length > 1 ? "menos" : weight === 0.5 ? "la mitad" : weight === 1 ? "lo mismo" : percent;
-  return `De este hexágono y de los que lo rodean, que valen ${worth}`;
+  return ringWeights.length === 0 ? "De este hexágono" : `De este hexágono y de los que lo rodean, que valen ${worthText(ringWeights)}`;
+}
+
+/** "la mitad": what one in a neighboring Cell is worth, next to one in the Cell itself. There has to be some ring. */
+export function worthText(ringWeights: number[]): string {
+  const weight = ringWeights[0]!;
+  return ringWeights.length > 1 ? "menos" : weight === 0.5 ? "la mitad" : weight === 1 ? "lo mismo" : `el ${Math.round(weight * 100)} %`;
 }
 
 /** What the list of Cells shows. */

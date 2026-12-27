@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Choice, onLayerChange, type Panel, withPanel } from "../src/panels.ts";
+import { type Choice, onIndexOn, onLayerChange, type Panel, withPanel } from "../src/panels.ts";
 
 const CELL = "88b24d36e7fffff";
 const OTHER = "88b24d36e3fffff";
@@ -39,6 +39,15 @@ describe("changing the Layer", () => {
     expect(toPrices(withIncident).panel).toBeUndefined();
     expect(toPrices(withPanel(withIncident, undefined)).panel).toBeUndefined();
     expect(toPrices(withPanel(withIncident, cellPanel(OTHER)), OTHER).panel).toEqual(cellPanel(OTHER));
+  });
+
+  it("opens it in the security Layer when its index is turned on, unless something else was chosen", () => {
+    const inSecurity = toSecurityOff({ panel: cellPanel(CELL) }, CELL);
+    expect(onIndexOn(inSecurity)).toEqual({ panel: cellPanel(CELL) });
+
+    const withIncident = withPanel(inSecurity, INCIDENT);
+    expect(onIndexOn(withIncident)).toEqual({ panel: INCIDENT });
+    expect(onIndexOn(withPanel(withIncident, undefined)).panel).toBeUndefined();
   });
 
   it("does not bring back one that was closed in the prices", () => {

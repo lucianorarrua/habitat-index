@@ -1,6 +1,7 @@
 import type { HousingCostLayerExport, SecurityLayerExport } from "@habitat/shared";
 import { useRef } from "react";
 import { MethodologyArticle } from "./methodology-article.tsx";
+import { HOUSING_PART } from "./methodology-link.tsx";
 import { publicPath } from "./public-path.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { type Load, useExport } from "./use-export.ts";
@@ -12,16 +13,16 @@ export function MethodologyPage({ urbanArea, layer, onReloadLayer, housing, onRe
   const [area, reloadArea] = useExport(loadUrbanArea, urbanArea);
   const main = useRef<HTMLElement>(null);
 
-  // The button goes away when pressed.
-  const focusTitle = () => main.current?.querySelector("h1")?.focus({ preventScroll: true });
+  // The button goes away when pressed, so the focus moves to the title of what it was about, and the view stays.
+  const focusTitle = (heading: string) => main.current?.querySelector<HTMLElement>(heading)?.focus({ preventScroll: true });
   const retry = () => {
     onReloadLayer();
     if (area.status === "failed") reloadArea();
-    focusTitle();
+    focusTitle("h1");
   };
   const retryHousing = () => {
     onReloadHousing();
-    focusTitle();
+    focusTitle(`#${HOUSING_PART}`);
   };
 
   return (

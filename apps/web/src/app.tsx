@@ -27,7 +27,7 @@ import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
-import { BACK_LABEL, type Choice, onLayerChange, type Panel, withPanel } from "./panels.ts";
+import { BACK_LABEL, type Choice, onIndexOn, onLayerChange, type Panel, withPanel } from "./panels.ts";
 import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
@@ -210,6 +210,8 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   /** Without the Layer there is no colour to explain: its Cell goes away with it, and an Incident reached from it stays on its own. */
   const toggleLayer = (isOn: boolean) => {
     setShowsLayer(isOn);
+    // While the Layer is not loaded there is no panel to show, so the Cell keeps waiting.
+    if (isOn && layer.status === "ready") return replaceChoice(onIndexOn(choice));
     if (isOn || !chosenH3) return;
     setPanel(panel?.kind === "incident" ? { ...panel, from: undefined } : undefined);
   };
@@ -335,7 +337,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
           </button>
           {housing && (
             // Under the name on an upright phone, on its same line on one lying down, whose map has no height to spare.
-            <div className="basis-full pr-2 beside:basis-auto beside:pr-0 max-desktop:beside:w-72 desktop:mt-5">
+            <div className="basis-full pr-2 small-lying:w-64 small-lying:basis-auto small-lying:pr-0 beside:basis-auto beside:pr-0 max-desktop:beside:w-72 desktop:mt-5">
               <LayerSelector value={chosenLayer} onChange={changeLayer} />
             </div>
           )}
@@ -413,7 +415,8 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
         </div>
 
         {ground && isGroundOn && !noPrices && baseMap !== "unsupported" && (
-          <div className="absolute bottom-3 left-3 z-10 desktop:hidden">
+          // On a small phone lying down, beside the zoom buttons: the map is too low for one over the other.
+          <div className="absolute bottom-3 left-3 z-10 small-lying:left-16 desktop:hidden">
             {/* A sheet from the bottom takes its place; a card at the side does not. */}
             <div className={isOpen ? "hidden beside:block" : ""}>
               {showsPrices ? (

@@ -36,7 +36,7 @@ describe("the values of the methodology page", () => {
     expect(text).toMatch(/Corte [^|]*\| 24 meses/);
     expect(text).toMatch(/Mínimo de datos [^|]*\| 2 \|/);
     expect(text).toMatch(/Vecinos [^|]*\| 0,5 \|/);
-    expect(text).toMatch(/Franjas [^|]*\| 5, con la misma cantidad de hexágonos/);
+    expect(text).toMatch(/Franjas [^|]*\| 5, con la misma cantidad de hexágonos, o casi/);
     expect(text).toMatch(/Mínimo de viviendas [^|]*\| 10 por km²/);
     expect(text).toContain("va de 7,2 a 50,1");
     expect(text).toContain("Fecha de los datos: 24/12/2026");

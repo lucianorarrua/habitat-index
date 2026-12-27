@@ -1,11 +1,12 @@
-import { bandCount, type DwellingType, type HousingCostCell, type HousingCostLayerExport } from "@habitat/shared";
+import { bandCount, type DwellingType, type HousingCostCell, type HousingCostLayerExport, type HousingCostParameters } from "@habitat/shared";
 import type { Ref } from "react";
 import { PRICE_BANDS } from "./bands.ts";
 import { CellCard, NON_RESIDENTIAL_TITLE, NonResidentialText } from "./cell-card.tsx";
-import { findCell, neighborWeightText } from "./cells.ts";
+import { findCell, neighborWeightText, worthText } from "./cells.ts";
 import { formatMonth } from "./dates.ts";
 import { Figure } from "./figure.tsx";
 import { countListings, DWELLINGS_TEXT, formatPrice, isPriced, ofDwellings, type PricedCell } from "./housing-cost-layer.ts";
+import { formatWeight } from "./methodology.ts";
 import { PricesSource } from "./prices-source.tsx";
 import { formatNumber } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
@@ -30,7 +31,7 @@ export function HousingCellPanel({ ref, cell, name, layer, type, onClose }: Prop
         <Priced cell={cell} layer={layer} type={type} />
       ) : cell.status === "insufficient_data" ? (
         <>
-          <p className="mb-3 tabular-nums">{nearbyText(cell.listingCount, type, parameters.neighborRingWeights.length > 0)}</p>
+          <p className="mb-3 tabular-nums">{nearbyText(cell.listingCount, type, parameters)}</p>
           <p>No quiere decir que el precio sea bajo ni alto.</p>
         </>
       ) : (
@@ -43,10 +44,13 @@ export function HousingCellPanel({ ref, cell, name, layer, type, onClose }: Prop
   );
 }
 
-/** How many listings there are, when they are too few. */
-function nearbyText(count: number, type: DwellingType, countsNeighbors: boolean): string {
+/** How many listings there are, when they are too few, and why: they may be more than the minimum, and weigh less. */
+function nearbyText(count: number, type: DwellingType, { neighborRingWeights, minWeightedListings }: HousingCostParameters): string {
+  const countsNeighbors = neighborRingWeights.length > 0;
   if (count === 0) return `No hay ninguno en este hexágono${countsNeighbors ? " ni en los que lo rodean" : ""}.`;
-  return `Hay ${countListings(count, type)}, de este hexágono${countsNeighbors ? " o de los que lo rodean" : ""}.`;
+  const found = `Hay ${countListings(count, type)}, de este hexágono`;
+  if (!countsNeighbors) return `${found}.`;
+  return `${found} o de los que lo rodean. Los de alrededor valen ${worthText(neighborRingWeights)}, y entre todos tienen que sumar ${formatWeight(minWeightedListings)} o más.`;
 }
 
 function titleOf(cell: HousingCostCell, type: DwellingType): string {
@@ -77,7 +81,7 @@ function Priced({ cell, layer, type }: { cell: PricedCell; layer: HousingCostLay
       <dl className="grid gap-4">
         <div>
           <dt className="text-label font-semibold">Qué es</dt>
-          <dd className="text-ink-soft">Mediana del precio pedido de venta: la mitad de los avisos pide menos y la otra mitad, más.</dd>
+          <dd className="text-ink-soft">Mediana del precio pedido de venta: el precio que deja a cada lado la mitad del peso de los avisos.</dd>
         </div>
         <Figure label="Avisos que cuentan" value={formatNumber(cell.listingCount)} note={`${neighborWeightText(parameters.neighborRingWeights)}.`} />
         <div className="flex justify-between gap-4">

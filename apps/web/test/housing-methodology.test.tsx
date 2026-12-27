@@ -28,6 +28,13 @@ describe("the methodology page with two indexes", () => {
     expect(read(page(undefined))).not.toContain("vivienda en particular");
   });
 
+  it("makes its title and those of its parts larger than those of the sections, and changes nothing without prices", () => {
+    const sizes = (housing: Load<HousingCostLayerExport> | undefined) => new Set([...renderToStaticMarkup(page(housing)).matchAll(/<h([1-3]) [^>]*class="[^"]*?(text-[\w-]+)/g)].map(([, level, size]) => `h${level} ${size}`));
+
+    expect(sizes({ status: "ready", data: LAYER })).toEqual(new Set(["h1 text-page-title", "h2 text-part-title", "h3 text-title"]));
+    expect(sizes(undefined)).toEqual(new Set(["h1 text-title", "h2 text-title"]));
+  });
+
   it("takes the values of the prices from the exported Layer", () => {
     const text = read(page({ status: "ready", data: LAYER }));
 
@@ -35,6 +42,7 @@ describe("the methodology page with two indexes", () => {
     expect(text).toContain("menos de 150 o más de 5.500 dólares por m²");
     expect(text).toContain("los pesos tienen que sumar 7 o más");
     expect(text).toContain("En los de alrededor pesa menos (0,25)");
+    expect(text).toContain("Son 5, con la misma cantidad de hexágonos, o casi.");
     expect(text).toContain("Hoy tienen precio 1 hexágonos con todas las viviendas, 0 con casas y 0 con departamentos.");
   });
 

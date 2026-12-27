@@ -29,6 +29,7 @@ describe("the panel of a Cell with a price", () => {
     expect(text).toContain("US$ 1.208 por m²");
     expect(text).toContain("Entre las partes de Gran Santa Fe con el precio más alto.");
     expect(text).toContain("Avisos que cuentan | 14 | De este hexágono y de los que lo rodean, que valen la mitad.");
+    expect(text).toContain("Mediana del precio pedido de venta: el precio que deja a cada lado la mitad del peso de los avisos.");
     expect(text).toContain("Mes | diciembre de 2026");
     expect(text).toContain(`Fuente: ${SOURCE}.`);
   });
@@ -51,6 +52,8 @@ describe("the panel of a Cell without a price", () => {
 
   it.each<[number, DwellingType, string[]]>([
     [3, "all", ["No hay suficientes avisos cerca para dar un precio", "Hay 3 avisos, de este hexágono o de los que lo rodean."]],
+    // More than the minimum, but they weigh less than that.
+    [8, "apartment", ["Hay 8 avisos de departamentos, de este hexágono o de los que lo rodean. Los de alrededor valen la mitad, y entre todos tienen que sumar 5 o más."]],
     [1, "house", ["No hay suficientes avisos de casas cerca para dar un precio", "Hay 1 aviso de casas, de este hexágono o de los que lo rodean."]],
     [0, "all", ["No hay ninguno en este hexágono ni en los que lo rodean."]],
   ])("with %i listings of %s, says how many there are and that it is not a low price", (count, type, parts) => {
@@ -58,6 +61,17 @@ describe("the panel of a Cell without a price", () => {
 
     for (const part of [...parts, "No quiere decir que el precio sea bajo ni alto."]) expect(text).toContain(part);
     expect(text).not.toContain("US$");
+  });
+
+  it("speaks of the weight and the minimum that the Layer was computed with, and of no weight when the neighbors do not count", () => {
+    const cell = withoutPrice(CENTRE, 8);
+    const withWeights = (neighborRingWeights: number[]) => {
+      const layer = housingLayerOf([cell]);
+      return read(<HousingCellPanel ref={null} cell={cell} name={null} layer={{ ...layer, parameters: { ...layer.parameters, neighborRingWeights, minWeightedListings: 7.5 } }} type="all" onClose={nothing} />);
+    };
+
+    expect(withWeights([0.25])).toContain("Los de alrededor valen el 25 %, y entre todos tienen que sumar 7,5 o más.");
+    expect(withWeights([])).not.toContain("alrededor");
   });
 
   it("explains a non-residential one, with nothing about Incidents", () => {

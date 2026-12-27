@@ -23,7 +23,7 @@ const SECURITY_TITLE = "Cómo se calcula el Índice de seguridad";
  */
 export const MethodologyArticle = ({ housing, onRetryHousing, ...security }: SecurityProps & { housing: Load<HousingCostLayerExport> | undefined; onRetryHousing: () => void }) => (
   <article className="flex flex-col gap-4">
-    <h1 tabIndex={-1} className="text-title font-semibold outline-none">
+    <h1 tabIndex={-1} className={`${housing ? "text-page-title" : "text-title"} font-semibold outline-none`}>
       {housing ? "Metodología" : SECURITY_TITLE}
     </h1>
     {housing ? (

@@ -28,6 +28,9 @@ export type Choice = {
 /** Another panel, or none, in place of the open one. The Cell that waits is forgotten, unless there was nothing to close. */
 export const withPanel = (choice: Choice, panel: Panel | undefined): Choice => (panel || choice.panel ? { panel } : choice);
 
+/** On turning the security index on, there is a colour to explain again: the Cell that waits gets its panel. */
+export const onIndexOn = (choice: Choice): Choice => (choice.waitingCell ? { panel: { kind: "cell", h3: choice.waitingCell } } : choice);
+
 /**
  * On changing the Layer, what is chosen on the ground is the same place in the other one, and the rest closes. `cell` is
  * the chosen one, and `explainsColour` tells whether the next Layer is on: if it is not, the Cell waits with no panel.

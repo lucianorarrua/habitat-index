@@ -97,7 +97,7 @@ function neighborsText(weights: number[]): string {
 export const cutsText = (cuts: number[]): string => list.format(cuts.map(formatWeight));
 
 const bandsText = (scale: BandScale): string =>
-  scale.kind === "quantiles" ? `${bandCount(scale)}, con la misma cantidad de hexágonos` : `${bandCount(scale)}, con cortes en ${cutsText(scale.cuts)}`;
+  scale.kind === "quantiles" ? `${bandCount(scale)}, con la misma cantidad de hexágonos, o casi` : `${bandCount(scale)}, con cortes en ${cutsText(scale.cuts)}`;
 
 type Example = { ageText: string; ageWeight: number; ringWeight: number };
 
