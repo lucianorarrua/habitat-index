@@ -4,6 +4,7 @@ Paso a paso para traer datos nuevos y volver a publicar el mapa en <https://luci
 
 - [A. Actualización habitual](#a-actualización-habitual): las Publicaciones desde el 2026-12-01.
 - [B. Carga histórica de 24 meses](#b-carga-histórica-de-24-meses): una sola vez, para [#11](https://github.com/lucianorarrua/habitat-index/issues/11).
+- [C. Precios de vivienda](#c-precios-de-vivienda): una vez por mes.
 
 ## Antes de empezar
 
@@ -82,7 +83,7 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
    pnpm publish:pages
    ```
 
-   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy. No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. Si nada cambió desde la última vez, lo dice y no sube nada.
+   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si nada cambió desde la última vez, lo dice y no sube nada.
 
 7. **Abrir <https://lucianorarrua.github.io/habitat-index/>** uno o dos minutos después y mirar la fecha de «Datos al…» en el panel de filtros.
 
@@ -153,6 +154,24 @@ Cubre las Publicaciones del 2024-12-01 al 2026-11-30. Se corre una sola vez, por
    Solo lee la base. Qué hay que decidir y cómo comparar los tamaños de Celda está en los comentarios de [#11](https://github.com/lucianorarrua/habitat-index/issues/11). Cambiar un valor es un cambio de código: va por PR, y después hay que traer `main` y correr `pnpm -F @habitat/pipeline pipeline export`.
 
 10. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual.
+
+## C. Precios de vivienda
+
+La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **Todavía no hay forma de obtener ese archivo con avisos reales** ([#3](https://github.com/lucianorarrua/habitat-index/issues/3)): por ahora el comando sirve con avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
+
+1. **Dejar el archivo de avisos fuera del repo,** por ejemplo en `~/habitat-listings/`. No se sube ni se publica. El formato está en [`housing-listings-file.md`](housing-listings-file.md).
+
+2. **Calcular la Capa,** en el checkout principal y con la base levantada y `setup` ya corrido, porque usa las viviendas del censo:
+
+   ```sh
+   pnpm -F @habitat/pipeline pipeline housing-cost ~/habitat-listings/2026-12.json
+   ```
+
+   Dice cuántos avisos contaron, cuántos quedaron afuera y por qué, y cuántas Celdas tienen precio con todas las viviendas, con casas y con departamentos. Si muchos quedaron afuera por el mismo motivo, conviene revisar el archivo antes de seguir. Si termina con error, queda la exportación anterior.
+
+3. **Revisar el mínimo de avisos,** la primera vez con avisos reales. Es de 5 y es provisorio (`housingCost` en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`). Cambiarlo va por PR, y después se repite el paso 2.
+
+4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, elegir «Costo de vivienda» y mirar el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
 
 ## Más de 24 meses
 

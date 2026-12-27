@@ -349,6 +349,8 @@ Los mismos hexágonos, Zonas y toques que la Capa de seguridad, con la escala az
 | 2 | «Precio más alto que en la mayor parte de Gran Santa Fe» |
 | 1 | «Entre las partes de Gran Santa Fe con el precio más alto» |
 
+**Cuándo aparece.** El selector de Capa solo está si hay una exportación de precios. Sin ella, la interfaz es la de la Capa de seguridad sola, sin selector ni aviso. Si el archivo está pero no carga, el selector queda, y la falla se dice al elegir «Costo de vivienda». Con avisos inventados, que solo existen en desarrollo, un aviso fijo sobre el mapa dice «Estos precios son inventados, para desarrollo. No salen de avisos reales.», y la fuente dice «avisos inventados para desarrollo».
+
 **Controles,** en este orden:
 1. **«Tipo de vivienda»:** «Todas», «Casas» y «Deptos.», con la misma forma que el período; un lector de pantalla dice «Departamentos». Abre en Todas: quien busca dónde vivir puede no haber elegido un tipo, y el mapa casi no cambia. Cada opción tiene sus propias Franjas, así que el mismo azul no es el mismo precio en las tres; por eso la leyenda siempre lleva los precios. Cambiar de tipo no mueve el mapa ni suelta la Celda elegida; una Zona pasa a la Celda que se tocó.
 2. **«Hexágonos» y «Zonas».**
