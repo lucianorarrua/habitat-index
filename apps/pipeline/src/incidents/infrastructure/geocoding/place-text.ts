@@ -28,11 +28,11 @@ export function addressText(locationText: string): string {
     .split(",")[0]!
     .replace(LEAD_IN, "")
     .replace(STREET_ARTICLE, "$1")
-    .replace(/^\s*(?:calles|avenidas)\s+/i, "")
-    // "calle 18" is a numbered street's name: only "calle" before a name is dropped.
-    .replace(/^\s*calle\s+(?=\D)/i, "")
-    .replace(/\s+(y|e)\s+calle\s+(?=\D)/i, " $1 ")
     .replace(FIRST_OF_MONTH, "1 de ")
+    .replace(/^\s*(?:calles|avenidas)\s+/i, "")
+    // "calle 18" is a numbered street's name: only "calle" before a name, or before "1 de Mayo", is dropped.
+    .replace(/^\s*calle\s+(?=\D|1 de )/i, "")
+    .replace(/\s+(y|e)\s+calle\s+(?=\D|1 de )/i, " $1 ")
     .replace(/\s+al\s+(\d+)/i, " $1")
     .replace(/\s(\d{1,2})\.(\d{3})$/, " $1$2")
     .replace(/\s{2,}/g, " ")
@@ -63,11 +63,11 @@ export function streetAndNumber(text: string): { street: string; number: string 
 
 /** The first street of an intersection: "Bv. Gálvez y Rivadavia" and "Bv. Gálvez casi Rivadavia" give "Bv. Gálvez". */
 export function firstStreet(text: string): string {
-  return text.split(/\s+(?:y|e|casi|entre(?!\s+r[ií]os))\s+/i)[0]!.trim();
+  return text.split(/\s+(?:e\/\s*|(?:y|e|casi|esquina|esq\.?|entre(?!\s+r[ií]os))\s+)/i)[0]!.trim();
 }
 
 /** Words that say what kind of way it is, or only join others: they may differ or be missing in the same street. */
-const KIND_WORDS = new Set(
+const IGNORED_WORDS = new Set(
   "calle calles avenida avenidas av avda avdas bulevar boulevard bv blvd bvar pasaje pasajes pje psje publico diagonal diag peatonal paseo camino callejon cjon numero nro en de del la las lo los el".split(" "),
 );
 
@@ -75,6 +75,19 @@ const KIND_WORDS = new Set(
 const TITLES = new Set(
   "general gral grl doctor dr doctora dra monsenor mons ingeniero ing presbitero pbro padre fray intendente int gobernador gob gdor coronel cnel capitan cap teniente tte almirante alte almte presidente pte pdte sargento sgto comandante cte cmte brigadier brig profesor prof don".split(" "),
 );
+
+const ABBREVIATIONS = new Map([
+  ["sta", "santa"],
+  ["sto", "santo"],
+  ["fco", "francisco"],
+  ["nac", "nacional"],
+  ["prov", "provincial"],
+  ["rn", "ruta nacional"],
+  ["rp", "ruta provincial"],
+]);
+
+/** Shared by so many names that it says nothing of which one it is: "Santa Marta" is not "Santa María". */
+const SAINT_WORDS = new Set(["san", "santa", "santo"]);
 
 /** What a road is called besides its number: "Ruta 11" has no other name. */
 const ROAD_WORDS = new Set(["ruta", "nacional", "provincial", "autopista", "kilometro", "km"]);
@@ -95,11 +108,14 @@ const bySound = (word: string) =>
 
 /** What tells a street from another: the words of its name and its numbers. */
 function streetName(text: string): { words: string[]; numbers: string[] } {
-  const plain = normalizePlaceName(text.replace(/\([^)]*\)/g, "").replace(FIRST_OF_MONTH, "1 de "));
+  const plain = normalizePlaceName(text.replace(/\([^)]*\)/g, "").replace(FIRST_OF_MONTH, "1 de ")).replace(
+    /[a-z]+/g,
+    (word) => ABBREVIATIONS.get(word) ?? word,
+  );
   // An initial says too little to compare: "J. J. Paso" is "Juan José Paso".
   const tokens = (plain.match(/\d+|[a-z]{2,}/g) ?? []).map((token) => NUMBER_WORDS.get(token) ?? token);
   const isNumber = (token: string) => /^\d/.test(token);
-  const words = tokens.filter((token) => !isNumber(token) && !KIND_WORDS.has(token));
+  const words = tokens.filter((token) => !isNumber(token) && !IGNORED_WORDS.has(token));
   const named = words.filter((word) => !TITLES.has(word));
   const numbers = tokens.filter(isNumber);
   // "La Rioja 2400" ends in a door number; "Pasaje 531" and "Ruta 168" are named by theirs.
@@ -107,16 +123,17 @@ function streetName(text: string): { words: string[]; numbers: string[] } {
   return { words: (named.length > 0 ? named : words).map(bySound), numbers };
 }
 
-/** Whether two words differ in one letter at most: changed, missing or added. */
+/** Whether two words differ in one letter at most, changed, missing or added, which is not the first. */
 function oneLetterApart(a: string, b: string): boolean {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short[0] !== long[0]) return false;
   let start = 0;
   while (start < short.length && short[start] === long[start]) start++;
   return short.slice(long.length === short.length ? start + 1 : start) === long.slice(start + 1);
 }
 
-/** What a Publication says before a street's name, in lower case: "cochera en Rivadavia", "pasillo de calle Vera Mujica". */
-const BEFORE_NAME = /^[^\p{Lu}\d]+(?=\p{Lu})/u;
+/** What a Publication says before a street's name: "Vivienda en Rivadavia", or in lower case "pasillo de calle Vera Mujica". */
+const BEFORE_NAME = /^(?:.*\s(?:en|sobre)\s+|[^\p{Lu}\d]+)(?=\p{Lu})/u;
 
 /** The shortest word that a different letter leaves recognizable by itself: "Tomás" is not "Tobas". */
 const TYPO_LENGTH = 6;
@@ -127,13 +144,13 @@ const TYPO_LENGTH = 6;
  * apart, but its numbers never change: "1 de Mayo" is not "25 de Mayo".
  */
 export function sameStreet(asked: string, found: string): boolean {
-  const a = streetName(asked.replace(BEFORE_NAME, ""));
-  const b = streetName(found);
-  if ([...a.numbers].sort().join() !== [...b.numbers].sort().join()) return false;
-  const [part, whole] = a.words.length <= b.words.length ? [a.words, b.words] : [b.words, a.words];
-  if (part.length === 0) return whole.length === 0 && a.numbers.length > 0;
-  const sharesAWord = part.some((word) => whole.includes(word));
-  return part.every((word) =>
-    whole.some((other) => word === other || ((sharesAWord || Math.min(word.length, other.length) >= TYPO_LENGTH) && oneLetterApart(word, other))),
-  );
+  const wanted = streetName(asked.replace(BEFORE_NAME, ""));
+  const given = streetName(found);
+  if ([...wanted.numbers].sort().join() !== [...given.numbers].sort().join()) return false;
+  const [part, whole] = wanted.words.length <= given.words.length ? [wanted.words, given.words] : [given.words, wanted.words];
+  if (part.length === 0) return whole.length === 0 && wanted.numbers.length > 0;
+  const sharesAWord = part.some((word) => !SAINT_WORDS.has(word) && whole.includes(word));
+  const sameWord = (a: string, b: string) =>
+    a === b || ((sharesAWord || Math.min(a.length, b.length) >= TYPO_LENGTH) && oneLetterApart(a, b));
+  return part.every((word) => whole.some((other) => sameWord(word, other)));
 }

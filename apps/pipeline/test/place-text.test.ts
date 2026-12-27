@@ -24,7 +24,9 @@ describe("the address a geocoder is asked for", () => {
     ["1° de Mayo al 1600", "1 de Mayo 1600"],
     ["1º de mayo al 1600", "1 de mayo 1600"],
     ["calle Primero de Mayo al 7800", "1 de Mayo 7800"],
+    ["calle 1ro de Mayo al 1600", "1 de Mayo 1600"],
     ["General López y 1ro de Mayo", "General López y 1 de Mayo"],
+    ["General López y calle 1° de Mayo", "General López y 1 de Mayo"],
     ["Primera Junta y Tucumán", "Primera Junta y Tucumán"],
   ])("%j is asked as %j", (locationText, asked) => {
     expect(addressText(locationText)).toBe(asked);
@@ -50,6 +52,8 @@ describe("the first street of a corner", () => {
     ["Bv. Gálvez y Rivadavia", "Bv. Gálvez"],
     ["Peñaloza casi Derqui", "Peñaloza"],
     ["San Juan entre Zeballos y Gobernador Freire", "San Juan"],
+    ["San Juan esquina Salta", "San Juan"],
+    ["San Martín e/ Salta y Junín", "San Martín"],
     ["avenida Entre Ríos y Arenales", "avenida Entre Ríos"],
   ])("of %j is %j", (text, street) => {
     expect(firstStreet(text)).toBe(street);
@@ -85,6 +89,10 @@ describe("whether a street found is the one asked for", () => {
     ["1ro de Mayo", "1° de Mayo"],
     ["9 de Julio", "Nueve de Julio"],
     ["Ruta 11", "Ruta Nacional 11"],
+    ["RN 11", "Ruta Nacional 11"],
+    ["Ruta Prov. 1", "Ruta Provincial 1"],
+    ["Sta. Rosa", "Santa Rosa"],
+    ["Vivienda en Rivadavia", "Bernardino Rivadavia"],
   ])("%j is %j", (asked, found) => {
     expect(sameStreet(asked, found)).toBe(true);
   });
@@ -104,6 +112,8 @@ describe("whether a street found is the one asked for", () => {
     ["hotel ubicado en ruta provincial número 40", "Ruta Nacional 11 Juan de Garay"],
     // Not recorded from Photon: Georef answers the first so.
     ["Tomás", "Tobas"],
+    ["Santa Marta", "Santa María"],
+    ["Hernández", "Fernández"],
     ["Ruta Provincial 1", "Ruta Nacional 1"],
     ["Pasaje 78 bis", "Pasaje 78"],
     ["Calle 1", "Ruta 1"],
