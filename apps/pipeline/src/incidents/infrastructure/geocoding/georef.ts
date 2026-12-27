@@ -1,5 +1,6 @@
 import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts";
 import type { LocationPrecision } from "../../domain/extraction.ts";
+import type { GeocodedPlace } from "../../domain/placement.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { type City, cityOf, samePlaceName } from "../../domain/locality.ts";
 import { addressTexts, sameStreet } from "./place-text.ts";
@@ -32,11 +33,34 @@ type GeorefResponse = {
   localidades_censales?: GeorefTown[];
 };
 
-/** Whether Georef's answer lists anything. Throws when it is no answer of Georef's. */
-export function georefFound(_url: string, body: Buffer): boolean {
-  const { total } = JSON.parse(body.toString("utf8")) as GeorefResponse;
-  if (typeof total !== "number") throw new Error("Georef's answer does not say how many matches it has.");
-  return total > 0;
+/**
+ * The place that Georef's answer about an address gives on the streets asked, or `null`: it forgives typos, and finds
+ * "Tobas" for "Tomás". `areas` are the neighborhood and the town that the Publication names, which are no street.
+ */
+function addressIn({ direcciones, parametros }: GeorefResponse, areas: string[]): GeocodedPlace | null {
+  const [found] = direcciones ?? [];
+  const { lat, lon } = found?.ubicacion ?? {};
+  if (!found || typeof lat !== "number" || typeof lon !== "number") return null;
+  const asked = parametros?.direccion?.calles ?? [];
+  const isAsked = (street: Street | null, index: number) =>
+    !street?.nombre || (asked[index] !== undefined && sameStreet(asked[index], street.nombre, areas));
+  if (![found.calle, found.calle_cruce_1, found.calle_cruce_2].every(isAsked)) return null;
+  const precision: LocationPrecision =
+    found.altura?.valor != null ? "address" : found.calle_cruce_1?.nombre ? "intersection" : "street";
+  return { point: { longitude: lon, latitude: lat }, precision };
+}
+
+/**
+ * Whether Georef's answer has what was asked: an address, as `addressIn` reads it, though the request does not tell the
+ * neighborhood; or, of any other resource, anything at all. Throws when it is no answer of Georef's.
+ */
+export function georefFound(url: string, body: Buffer): boolean {
+  const answer = JSON.parse(body.toString("utf8")) as GeorefResponse;
+  if (typeof answer.total !== "number") throw new Error("Georef's answer does not say how many matches it has.");
+  const { pathname, searchParams } = new URL(url);
+  if (!pathname.endsWith("/direcciones")) return answer.total > 0;
+  const town = searchParams.get("localidad_censal");
+  return addressIn(answer, town ? [town] : []) !== null;
 }
 
 export type GeorefOptions = {
@@ -129,17 +153,9 @@ export function georefGeocoder({ http, province, defaultLocality, cities = [], b
           const town = await townElsewhere(locality);
           if (town) answer = await ask("direcciones", { direccion, localidad_censal: town, max: "1" });
         }
-        const [found] = answer?.direcciones ?? [];
-        const { lat, lon } = found?.ubicacion ?? {};
-        if (!found || typeof lat !== "number" || typeof lon !== "number") continue;
-        const asked = answer?.parametros?.direccion?.calles ?? [];
         const areas = [neighborhood, locality ?? defaultLocality].filter((area) => area !== null);
-        const isAsked = (street: Street | null, index: number) =>
-          !street?.nombre || (asked[index] !== undefined && sameStreet(asked[index], street.nombre, areas));
-        if (![found.calle, found.calle_cruce_1, found.calle_cruce_2].every(isAsked)) continue;
-        const reached: LocationPrecision =
-          found.altura?.valor != null ? "address" : found.calle_cruce_1?.nombre ? "intersection" : "street";
-        return { point: { longitude: lon, latitude: lat }, precision: reached };
+        const place = answer && addressIn(answer, areas);
+        if (place) return place;
       }
       return null;
     },

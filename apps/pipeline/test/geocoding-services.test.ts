@@ -79,6 +79,40 @@ describe("the answers of the geocoding services", () => {
     expect(http.requests.slice(asked)).toContain(photonUrl({ street: "Pasaje Inexistente" }));
   });
 
+  it("are read with today's rules: one kept on another street places nothing, and asks nothing", async () => {
+    // Kept as it came, as a version that did not compare the street would have used it.
+    const url = photonUrl({ street: "Bulevar Gálvez" });
+    http.serve(url, recorded("photon-other-street.json"));
+    http.serve(georefUrl("Bulevar Gálvez"), GEOREF_NOTHING);
+    http.serve(photonUrl({}), NOTHING);
+    await rememberingAnswers(db, http.client, { found: () => true, now: () => now }).get(url);
+    http.requests.length = 0;
+
+    expect(await locate("Bulevar Gálvez")).toEqual({ place: null, deferred: false });
+
+    expect(http.requests).not.toContain(url);
+  });
+
+  it.each([
+    ["Photon", photonUrl({ street: "Bulevar Gálvez" }), "photon-other-street.json"],
+    ["Georef", georefUrl("Bulevar Gálvez"), "georef-other-street.json"],
+  ])("on another street, from %s, expire as those that found nothing", async (_, url, fixture) => {
+    http.serve(georefUrl("Bulevar Gálvez"), GEOREF_NOTHING);
+    http.serve(photonUrl({ street: "Bulevar Gálvez" }), NOTHING);
+    http.serve(photonUrl({}), NOTHING);
+    http.serve(url, recorded(fixture));
+    expect((await locate("Bulevar Gálvez")).place).toBeNull();
+    http.requests.length = 0;
+
+    now = new Date(now.getTime() + 29 * DAY_MS);
+    await locate("Bulevar Gálvez");
+    expect(http.requests).toEqual([]);
+
+    now = new Date(now.getTime() + 2 * DAY_MS);
+    await locate("Bulevar Gálvez");
+    expect(http.requests).toContain(url);
+  });
+
   it("expire by what today's geocoder reads in them, not by what the one that asked did", async () => {
     http.serve("https://photon.test/", "{}");
     const readBy = (found: boolean) => rememberingAnswers(db, http.client, { found: () => found, now: () => now });
