@@ -3,9 +3,9 @@ import { useMemo } from "react";
 import { PRICE_BANDS } from "./bands.ts";
 import { CellRow, Group, UNNAMED_CELL } from "./cell-rows.tsx";
 import { formatMonth } from "./dates.ts";
-import { countListings, DWELLINGS_TEXT, formatPrice, LISTINGS_TEXT, listPrices, noPricesMessage, pricesOf } from "./housing-cost-layer.ts";
+import { countListings, DWELLINGS_TEXT, formatPrice, listPrices, noPricesMessage, pricesOf } from "./housing-cost-layer.ts";
 import { DwellingSelector } from "./layer-controls.tsx";
-import { MethodologyLink } from "./methodology-link.tsx";
+import { PricesSource } from "./prices-source.tsx";
 import { countCells, formatNumber } from "./text.ts";
 
 type Props = {
@@ -14,11 +14,13 @@ type Props = {
   onTypeChange: (type: DwellingType) => void;
   /** "Cerca de…", when the Incidents tell it. */
   nameOf: (h3: string) => string | null;
+  /** What the visitor reads while what names the Cells, which is not in this Layer, is not loaded. */
+  namesStatus: string | undefined;
   onSelect: (h3: string) => void;
 };
 
 /** The housing cost Layer without the map: its Cells by Band, each one a way into its panel. */
-export function HousingCellList({ layer, type, onTypeChange, nameOf, onSelect }: Props) {
+export function HousingCellList({ layer, type, onTypeChange, nameOf, namesStatus, onSelect }: Props) {
   const { bands, insufficient, nonResidential } = useMemo(() => listPrices(pricesOf(layer, type)), [layer, type]);
   const noPrices = noPricesMessage(layer.byDwellingType[type], type);
 
@@ -31,6 +33,7 @@ export function HousingCellList({ layer, type, onTypeChange, nameOf, onSelect }:
         Hexágonos de Gran Santa Fe, del precio más alto al más bajo. Es el precio pedido de venta de {DWELLINGS_TEXT[type]}, en dólares por m² cubierto
         (mediana), con los avisos activos en {formatMonth(layer.month)}.
       </p>
+      {namesStatus && <p className="mb-6">{namesStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.</p>}
       {noPrices ? (
         <p className="mb-6">{noPrices}</p>
       ) : (
@@ -41,7 +44,7 @@ export function HousingCellList({ layer, type, onTypeChange, nameOf, onSelect }:
                 {cells.map(({ h3, medianUsdPerM2, listingCount }) => (
                   <CellRow
                     key={h3}
-                    name={nameOf(h3) ?? UNNAMED_CELL}
+                    name={nameOf(h3) ?? (namesStatus ? "Hexágono" : UNNAMED_CELL)}
                     facts={`${formatPrice(medianUsdPerM2)} por m². ${countListings(listingCount)} ${listingCount === 1 ? "cuenta" : "cuentan"}.`}
                     onOpen={() => onSelect(h3)}
                   />
@@ -55,7 +58,7 @@ export function HousingCellList({ layer, type, onTypeChange, nameOf, onSelect }:
       )}
       {insufficient + nonResidential > 0 && <p className="mb-4 tabular-nums">{withoutPriceText(insufficient, nonResidential)}</p>}
       <p>
-        Fuente: {LISTINGS_TEXT[layer.listingSource]}. <MethodologyLink part="housing" />
+        <PricesSource layer={layer} />
       </p>
     </>
   );

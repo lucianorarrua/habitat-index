@@ -6,7 +6,7 @@ import { ExternalLink } from "./external-link.tsx";
 import { HATCHED_SAMPLE } from "./ground.ts";
 import { HOUSING_TITLE, HousingMethodology } from "./housing-methodology.tsx";
 import { SecurityScale } from "./layer-legend.tsx";
-import { HOUSING_PART } from "./methodology-link.tsx";
+import { HOUSING_PART, SECURITY_PART } from "./methodology-link.tsx";
 import { Limit, MissingValues, missingText, Parameter, Part, Section, Source, Subheading, Table, TableCell, Unbanded } from "./methodology-parts.tsx";
 import { cutsText, exampleWeights, formatWeight, layerValues } from "./methodology.ts";
 import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
@@ -16,7 +16,6 @@ import type { Load } from "./use-export.ts";
 type SecurityProps = { layer: Load<SecurityLayerExport>; area: Load<UrbanAreaExport>; onRetry: () => void };
 
 const SECURITY_TITLE = "Cómo se calcula el Índice de seguridad";
-const SECURITY_PART = "seguridad";
 
 /**
  * The text of the methodology page: that of the security index and, when there is a housing cost Layer, that of both,

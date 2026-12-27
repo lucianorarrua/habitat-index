@@ -133,8 +133,10 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
 
   const hasOther = useMemo(() => load.status === "ready" && load.data.incidents.some((incident) => groupOf(incident.crimeType) === "other"), [load]);
 
+  /** Without the prices a chosen Cell has no panel, but it is still the chosen one: for when they load, or for the other Layer. */
+  const isWaitingForPrices = showsPrices && !prices;
   // An Incident that the filters leave out loses its detail for good: it must not open again with them.
-  const isGone = panel !== undefined && !selected && !neighborhood && !zone && !(panel.kind === "cell" && (cell ?? pricedCell));
+  const isGone = panel !== undefined && !selected && !neighborhood && !zone && !(panel.kind === "cell" && (cell ?? pricedCell ?? isWaitingForPrices));
   useEffect(() => {
     if (isGone) setPanel(undefined);
   }, [isGone]);
@@ -295,6 +297,9 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const noPrices = prices && noPricesMessage(prices.byDwellingType[dwellingType], dwellingType);
   const pricesSummary = prices ? pricesTitle(prices) : housing?.status === "failed" ? PRICES_LOAD_ERROR_MESSAGE : PRICES_LOADING_MESSAGE;
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
+  const layerStatus = layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE;
+  /** The Cells of the prices take their names from the Incidents that count in the security index. */
+  const namesStatus = layer.status !== "ready" ? layerStatus : isReady ? undefined : summary;
 
   return (
     <div className="flex h-dvh flex-col desktop:flex-row">
@@ -325,17 +330,17 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
               </button>
             )}
           </div>
+          <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={openFilters}>
+            {showsPrices ? "Leyenda" : "Capa y filtros"}
+          </button>
           {housing && (
-            // Under the name on an upright phone, beside it on one lying down, whose map has no height to spare.
-            <div className="order-last basis-full pr-2 beside:order-none beside:basis-auto beside:pr-0 max-desktop:beside:w-72 desktop:mt-5">
+            // Under the name on an upright phone, on its same line on one lying down, whose map has no height to spare.
+            <div className="basis-full pr-2 beside:basis-auto beside:pr-0 max-desktop:beside:w-72 desktop:mt-5">
               <LayerSelector value={chosenLayer} onChange={changeLayer} />
             </div>
           )}
           <div className={`${housing ? "mt-5" : "mt-6"} hidden flex-1 desktop:block`}>{controls}</div>
         </div>
-        <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={openFilters}>
-          {showsPrices ? "Leyenda" : "Capa y filtros"}
-        </button>
       </header>
 
       <main className="relative min-h-0 flex-1">
@@ -492,7 +497,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
       <Sheet ref={listDialog} title={showsPrices ? "Costo de vivienda" : listView === "index" ? "Índice de seguridad" : "Hechos"} tone="surface" footer="Volver al mapa">
         {showsPrices ? (
           prices ? (
-            <HousingCellList layer={prices} type={dwellingType} onTypeChange={changeDwellingType} nameOf={nameOfCell} onSelect={openListedCell} />
+            <HousingCellList layer={prices} type={dwellingType} onTypeChange={changeDwellingType} nameOf={nameOfCell} namesStatus={namesStatus} onSelect={openListedCell} />
           ) : (
             <p>{pricesSummary}</p>
           )
@@ -505,7 +510,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
               layer.status === "ready" ? (
                 <CellList layer={layer.data} nameOf={nameOfSecurityCell} incidentsStatus={isReady ? undefined : summary} onSelect={({ h3 }: SecurityCell) => openListedCell(h3)} />
               ) : (
-                <p>{layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE}</p>
+                <p>{layerStatus}</p>
               )
             ) : isReady ? (
               <IncidentList

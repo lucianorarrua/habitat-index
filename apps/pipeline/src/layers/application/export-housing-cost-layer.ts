@@ -6,26 +6,18 @@ import {
   housingCostLayerExportSchema,
   type HousingCostMap,
   type HousingCostParameters,
+  housingCostParametersSchema,
 } from "@habitat/shared";
 import { type AreaPolygon, cellAt, isInside, type LayerGrid } from "../domain/grid.ts";
 import { computeHousingCost, type PricedListing } from "../domain/housing-cost.ts";
-import { type Listing, type ListingReading, type MalformedListing, type PropertyType, UnusableListings } from "../domain/listings.ts";
+import { type Listing, type ListingReading, type PropertyType, UnusableListings } from "../domain/listings.ts";
 import type { LayerAreaRepository, LayerExportTarget, ListingReader } from "../domain/ports.ts";
 import { zonesOf } from "../domain/zones.ts";
-import { InvalidLayerExport } from "./export-security-layer.ts";
-import { loadLayerGrid } from "./layer-grid.ts";
+import { type HousingCostReport, housingCostReportText, malformedText } from "./housing-cost-report.ts";
+import { checkedParameters, InvalidLayerExport, loadLayerGrid } from "./layer-grid.ts";
 
 /** With a larger part of its rows malformed, the format of a reading has changed: what is left of it would pass for the whole. */
 const MAX_MALFORMED_SHARE = 0.1;
-
-/** What was done with each listing of a reading. */
-export type HousingCostReport = {
-  read: number;
-  counted: { house: number; apartment: number };
-  /** The well-formed ones that do not count, each under the first of these reasons it meets. */
-  leftOut: { notDwelling: number; notInUsd: number; withoutCoveredArea: number; impossiblePrice: number; outsideArea: number; repeated: number };
-  malformed: MalformedListing[];
-};
 
 /** What each property counts as; `null` for what is not a dwelling. */
 const DWELLING_OF: Record<PropertyType, Exclude<DwellingType, "all"> | null> = { house: "house", apartment: "apartment", ph: "apartment", other: null };
@@ -67,8 +59,7 @@ function checkReading({ readOn, listings, malformed }: ListingReading, today: st
   const rows = listings.length + malformed.length;
   if (rows === 0) throw new UnusableListings("There are no listings.");
   if (malformed.length > rows * MAX_MALFORMED_SHARE) {
-    const [{ row, reason }] = malformed as [MalformedListing];
-    throw new UnusableListings(`${malformed.length} of the ${rows} listings are malformed, too many to trust the others. The first one, row ${row}: ${reason}.`);
+    throw new UnusableListings(`${malformed.length} of the ${rows} listings are malformed, too many to trust the others.\n${malformedText(malformed)}`);
   }
 }
 
@@ -78,8 +69,9 @@ function checkReading({ readOn, listings, malformed }: ListingReading, today: st
  * leaves every Cell without a price, or when the urban area or its census is not loaded.
  */
 export const exportHousingCostLayer =
-  (areas: LayerAreaRepository, target: LayerExportTarget, parameters: HousingCostParameters, now: () => Date = () => new Date()) =>
+  (areas: LayerAreaRepository, target: LayerExportTarget, configured: HousingCostParameters, now: () => Date = () => new Date()) =>
   async (urbanArea: string, reader: ListingReader): Promise<{ layer: HousingCostLayerExport; report: HousingCostReport }> => {
+    const parameters = checkedParameters(housingCostParametersSchema, configured, `The housing cost index of ${urbanArea}`);
     const generatedAt = now().toISOString();
     const reading = await reader.read();
     checkReading(reading, dayOf(generatedAt));
@@ -91,9 +83,15 @@ export const exportHousingCostLayer =
       return { cells, zones: zonesOf(cells) };
     };
     const [houses, apartments] = (["house", "apartment"] as const).map((type) => counted.filter((listing) => listing.type === type)) as [Counted[], Counted[]];
+    const report: HousingCostReport = {
+      read: reading.listings.length + reading.malformed.length,
+      counted: { house: houses.length, apartment: apartments.length },
+      leftOut,
+      malformed: reading.malformed,
+    };
     const all = mapOf(counted);
     if (all.zones.length === 0) {
-      throw new UnusableListings(`Of the ${reading.listings.length} listings, ${counted.length} count, and no Cell reaches the minimum of ${parameters.minWeightedListings} to have a price.`);
+      throw new UnusableListings(`No Cell reaches the minimum of ${parameters.minWeightedListings} listings to have a price.\n${housingCostReportText(report)}`);
     }
 
     const result = housingCostLayerExportSchema.safeParse({
@@ -109,6 +107,5 @@ export const exportHousingCostLayer =
     if (!result.success) throw new InvalidLayerExport(`The housing cost Layer of ${urbanArea} does not match the schema: ${result.error.message}`);
     await target.writeHousingCostLayer(urbanArea, result.data);
 
-    const { listings, malformed } = reading;
-    return { layer: result.data, report: { read: listings.length + malformed.length, counted: { house: houses.length, apartment: apartments.length }, leftOut, malformed } };
+    return { layer: result.data, report };
   };

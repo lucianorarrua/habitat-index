@@ -1,5 +1,5 @@
 import type * as maplibregl from "maplibre-gl";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -61,7 +61,8 @@ const BORDER_ROOM = 8;
  * Keeps what was chosen in the part of the map that its card leaves free: when it is chosen, and when the map changes
  * size, as on turning a phone, unless the visitor had moved the map until it was out of sight.
  */
-export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | undefined, card: RefObject<HTMLElement | null>) {
+export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | undefined, opening: number, card: RefObject<HTMLElement | null>) {
+  const broughtIn = useRef<number>(undefined);
   useEffect(() => {
     if (!map || !chosen) return;
     const { center, corners } = chosen;
@@ -98,7 +99,9 @@ export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | 
     const onResize = () => {
       if (!leftBehind) bringIn();
     };
-    bringIn();
+    // What another control chose in place of what was open, as on changing the Layer, does not move the map.
+    if (broughtIn.current !== opening) bringIn();
+    broughtIn.current = opening;
     map.on("move", onMove);
     map.on("resize", onResize);
     return () => {

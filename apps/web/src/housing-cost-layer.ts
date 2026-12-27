@@ -27,6 +27,9 @@ export const LISTINGS_TEXT: Record<ListingSource, string> = {
 /** What the interface calls the dwellings that each choice takes in. */
 export const DWELLINGS_TEXT: Record<DwellingType, string> = { all: "casas y departamentos", house: "casas", apartment: "departamentos" };
 
+/** " de casas", to say which listings when only one type is seen; nothing with all of them. */
+export const ofDwellings = (type: DwellingType): string => (type === "all" ? "" : ` de ${DWELLINGS_TEXT[type]}`);
+
 export function parseHousingCostLayer(content: unknown): HousingCostLayerExport {
   const layer = housingCostLayerExportSchema.parse(content);
   // The other types have the same Cells.
@@ -43,9 +46,10 @@ export async function loadHousingCostLayer(urbanArea: string): Promise<HousingCo
   try {
     const path = publicPath(`data/${urbanArea}/housing-cost-layer.json`);
     const response = await fetch(path);
-    // A host that answers every unknown path with a page, as Vite's while developing, has no file there either.
-    if (response.status === 404 || response.headers.get("content-type")?.includes("text/html")) return null;
+    if (response.status === 404) return null;
     if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
+    // A host that answers every unknown path with a page, as Vite's while developing, has no file there either.
+    if (response.headers.get("content-type")?.includes("text/html")) return null;
     return parseHousingCostLayer(await response.json());
   } catch (cause) {
     throw new Error(PRICES_LOAD_ERROR_MESSAGE, { cause });
@@ -74,11 +78,11 @@ export const priceRangeText = (lowest: number, highest: number): string =>
 
 /** "1 aviso", "12 avisos de casas". */
 export const countListings = (count: number, type: DwellingType = "all"): string =>
-  `${formatNumber(count)} ${count === 1 ? "aviso" : "avisos"}${type === "all" ? "" : ` de ${DWELLINGS_TEXT[type]}`}`;
+  `${formatNumber(count)} ${count === 1 ? "aviso" : "avisos"}${ofDwellings(type)}`;
 
 /** What a visitor reads when no Cell reaches the minimum for a type of dwelling; nothing when some does. */
 export const noPricesMessage = ({ cells }: HousingCostMap, type: DwellingType): string | undefined =>
-  cells.some(isPriced) ? undefined : `No hay suficientes avisos${type === "all" ? "" : ` de ${DWELLINGS_TEXT[type]}`} para comparar.`;
+  cells.some(isPriced) ? undefined : `No hay suficientes avisos${ofDwellings(type)} para comparar.`;
 
 /** The Cells by Band, from the first to the last, each from the highest price to the lowest, and how many have none. */
 export function listPrices({ parameters, cells }: GroundLayer & HousingCostMap) {

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { build } from "vite";
 import { checkData } from "./exported-data.ts";
-import { isExpected, NO_JEKYLL, PAGES } from "./site-files.ts";
+import { DATA, isExpected, NO_JEKYLL, PAGES } from "./site-files.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const BASE = "/habitat-index/";
@@ -37,10 +37,10 @@ function publish(work: string, source: string) {
   const files = readdirSync(site, { recursive: true, withFileTypes: true })
     .filter((entry) => !entry.isDirectory())
     .map((entry) => relative(site, join(entry.parentPath, entry.name)).replaceAll(sep, "/"));
-  // Again, over what is about to be pushed: an export may have run while the web was being built.
-  const data = checkData(site).map(({ file }) => file);
-  const absent = [...PAGES, ...data].filter((file) => !files.includes(file));
+  const absent = [...PAGES, ...DATA].filter((file) => !files.includes(file));
   if (absent.length > 0) throw new Error(`The build left out ${absent.join(", ")}.`);
+  // Again, over what is about to be pushed: an export may have run while the web was being built.
+  checkData(site);
   const unexpected = files.filter((file) => !isExpected(file));
   if (unexpected.length > 0) throw new Error(`The build has files that are not part of the web, so nothing was published: ${unexpected.join(", ")}`);
 

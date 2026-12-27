@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { App } from "./app.tsx";
 import { focusOn } from "./focus.ts";
-import { methodologyPath } from "./methodology-link.tsx";
+import { HasParts, methodologyPath } from "./methodology-link.tsx";
 import { MethodologyPage } from "./methodology-page.tsx";
 import { loadSecurityLayer } from "./security-layer.ts";
 import { useExport } from "./use-export.ts";
@@ -67,14 +67,16 @@ export function Site({ urbanArea }: { urbanArea: string }) {
   };
 
   return (
-    <div onClick={onClick}>
-      {hasOpenedMap && (
-        // Out of sight and of the tab order, but with its size, so that the map does not move.
-        <div className={page === "map" ? undefined : "invisible fixed inset-0"}>
-          <App urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} housing={housing} onReloadHousing={reloadHousing} />
-        </div>
-      )}
-      {page === "methodology" && <MethodologyPage urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} housing={housing} onReloadHousing={reloadHousing} />}
-    </div>
+    <HasParts value={hasHousing}>
+      <div onClick={onClick}>
+        {hasOpenedMap && (
+          // Out of sight and of the tab order, but with its size, so that the map does not move.
+          <div className={page === "map" ? undefined : "invisible fixed inset-0"}>
+            <App urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} housing={housing} onReloadHousing={reloadHousing} />
+          </div>
+        )}
+        {page === "methodology" && <MethodologyPage urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} housing={housing} onReloadHousing={reloadHousing} />}
+      </div>
+    </HasParts>
   );
 }

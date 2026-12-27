@@ -14,12 +14,7 @@ import { cellAt, type LayerGrid } from "../domain/grid.ts";
 import type { LayerAreaRepository, LayerExportTarget } from "../domain/ports.ts";
 import { type ComputedCell, computeSecurityIndex, type WeightedIncident } from "../domain/security-index.ts";
 import { zonesOf } from "../domain/zones.ts";
-import { loadLayerGrid } from "./layer-grid.ts";
-
-/** The urban area configures its security index with values it cannot be computed with. */
-export class InvalidSecurityIndexParameters extends Error {}
-
-export class InvalidLayerExport extends Error {}
+import { checkedParameters, InvalidLayerExport, loadLayerGrid } from "./layer-grid.ts";
 
 /** Whether an Incident's point is only that of its neighborhood, not of where it happened. */
 export const isPlacedByNeighborhood = ({ geocodedPrecision }: ExportedIncident): boolean => geocodedPrecision === "neighborhood";
@@ -58,12 +53,7 @@ export type SecurityIndexInputs = {
 export const securityIndexInputs =
   (areas: LayerAreaRepository, configured: SecurityIndexParameters) =>
   async ({ urbanArea, generatedAt, incidents }: IncidentExport): Promise<SecurityIndexInputs> => {
-    const checked = securityIndexParametersSchema.safeParse(configured);
-    if (!checked.success) {
-      const reasons = checked.error.issues.map(({ path, message }) => `${path.join(".")}: ${message}`).join("; ");
-      throw new InvalidSecurityIndexParameters(`The security index of ${urbanArea} is not configured right, so it was not computed. ${reasons}.`);
-    }
-    const parameters = checked.data;
+    const parameters = checkedParameters(securityIndexParametersSchema, configured, `The security index of ${urbanArea}`);
     const counted = countedIncidents(incidents, parameters.h3Resolution);
     const placed = counted.flatMap(({ placedIn }) => placedIn.map(({ cell }) => cell));
     const { grid, census } = await loadLayerGrid(areas)(urbanArea, parameters, placed);

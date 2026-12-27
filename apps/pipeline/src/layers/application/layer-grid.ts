@@ -1,4 +1,5 @@
 import type { LayerSource, SecurityIndexParameters } from "@habitat/shared";
+import type { z } from "zod";
 import { type AreaPolygon, cellsTouching, type LayerGrid } from "../domain/grid.ts";
 import type { LayerAreaRepository } from "../domain/ports.ts";
 
@@ -7,6 +8,20 @@ export class LayerAreaNotLoaded extends Error {}
 
 /** Without the census there is no telling where nobody lives, and every Cell would pass for a residential one. */
 export class CensusNotLoaded extends Error {}
+
+/** An index is not configured right in its urban area, so its Layer is not computed. */
+export class InvalidLayerParameters extends Error {}
+
+/** What was computed does not match the schema that the web reads it with, so it is not written. */
+export class InvalidLayerExport extends Error {}
+
+/** The parameters of an index, if they are right. `index` names it in the error. */
+export function checkedParameters<T>(schema: z.ZodType<T>, configured: T, index: string): T {
+  const checked = schema.safeParse(configured);
+  if (checked.success) return checked.data;
+  const reasons = checked.error.issues.map(({ path, message }) => `${path.join(".")}: ${message}`).join("; ");
+  throw new InvalidLayerParameters(`${index} is not configured right, so it was not computed. ${reasons}.`);
+}
 
 /**
  * The grid of an urban area, which any of its Layers is computed over: the Cells its polygon touches plus `placed`,

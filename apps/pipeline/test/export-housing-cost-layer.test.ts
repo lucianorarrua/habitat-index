@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 import { type HousingCostParameters, housingCostLayerExportSchema } from "@habitat/shared";
 import { cellToLatLng, gridDisk, gridRing, latLngToCell } from "h3-js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { housingCostReportText } from "../src/housing-cost-report-text.ts";
-import { CensusNotLoaded, UnusableListings } from "../src/layers/index.ts";
+import { CensusNotLoaded, housingCostReportText, InvalidLayerParameters, UnusableListings } from "../src/layers/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { usePipeline } from "./harness.ts";
 import { LIVED_IN_EVERYWHERE, livedInOnly } from "./scenario.ts";
@@ -251,8 +250,8 @@ describe("a file that is of no use", () => {
     ["does not say when it was read", () => fileOf(five(), { readOn: undefined }), /readOn: /],
     ["says it was read tomorrow", () => fileOf(five(), { readOn: "2026-12-28" }), /2026-12-28, which has not come yet/],
     ["is of another version", () => fileOf(five(), { version: 2 }), /version: /],
-    ["changed the format of a type of listing", () => fileOf([...five(), listing(DOWNTOWN, 1000, { propertyType: "Casa" })]), /1 of the 6 listings are malformed.*row 6: propertyType/],
-    ["leaves every Cell without a price", () => fileOf(five().slice(1)), /4 count, and no Cell reaches the minimum of 5/],
+    ["changed the format of a type of listing", () => fileOf([...five(), listing(DOWNTOWN, 1000, { propertyType: "Casa" })]), /1 of the 6 listings are malformed[^]*row 6: propertyType/],
+    ["leaves every Cell without a price", () => fileOf(five().slice(1)), /No Cell reaches the minimum of 5[^]*4 count, 4 houses/],
   ])("because it %s, fails saying so and leaves the Layer exported before", async (_why, content, message) => {
     await layerFrom(listings(DOWNTOWN, [2000, 2000, 2000, 2000, 2000]));
     const before = await readLayer();
@@ -270,6 +269,12 @@ describe("a file that is of no use", () => {
     await expect(exportFrom(fileOf(five()))).rejects.toThrow(CensusNotLoaded);
     expect(await readdir(target)).toEqual([]);
   });
+});
+
+it("blames the configuration, and not the file, when the limits of the price are the wrong way round", async () => {
+  parameters = { ...parameters, minUsdPerM2: 6000, maxUsdPerM2: 100 };
+
+  await expect(exportFrom(fileOf(listings(DOWNTOWN, [2000, 2000, 2000, 2000, 2000])))).rejects.toThrow(InvalidLayerParameters);
 });
 
 describe("the command", () => {

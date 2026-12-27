@@ -3,8 +3,9 @@ import { type ReactNode, type Ref, useId } from "react";
 import { type BandLook, PRICE_BANDS, SECURITY_BANDS } from "./bands.ts";
 import { Figure, WeightedSum } from "./figure.tsx";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
-import { DWELLINGS_TEXT, LISTINGS_TEXT, priceRangeText } from "./housing-cost-layer.ts";
+import { DWELLINGS_TEXT, priceRangeText } from "./housing-cost-layer.ts";
 import { MethodologyLink } from "./methodology-link.tsx";
+import { PricesSource } from "./prices-source.tsx";
 import { countCells, formatArea, sumRangeText } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 import { zoneArea, zoneRange } from "./zones.ts";
@@ -44,11 +45,7 @@ export function HousingZonePanel({ layer, type, ...panel }: PanelProps & { layer
       look={PRICE_BANDS}
       bandScale={layer.parameters.bandScale}
       opens="Ver el precio de este punto"
-      footer={
-        <>
-          Fuente: {LISTINGS_TEXT[layer.listingSource]}. <MethodologyLink part="housing" />
-        </>
-      }
+      footer={<PricesSource layer={layer} />}
     >
       <Figure
         label="US$ por m²"

@@ -39,9 +39,9 @@ Cualquier otro campo se ignora: conviene no guardar lo que no se usa, como la di
 
 ## Qué pasa si algo está mal
 
-- **Un aviso mal formado** no cuenta, y el comando dice su fila (la primera es la 1) y el motivo.
+- **Un aviso mal formado** no cuenta, y el comando dice cuántos hay y, de los primeros 20, su fila (la primera es la 1) y el motivo.
 - **Más de un 10 % mal formados** es un error: lo más probable es que haya cambiado el origen, y el precio saldría de una parte de los avisos.
-- **También son errores** un archivo que no se puede leer o no tiene este formato, y uno con el que ninguna Celda llega al mínimo de avisos.
+- **También son errores** un archivo que no se puede leer o no tiene este formato, y uno con el que ninguna Celda llega al mínimo de avisos; en este caso, el error dice por qué quedó afuera cada uno.
 
 Con cualquier error, la exportación anterior queda como estaba.
 

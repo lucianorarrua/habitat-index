@@ -5,6 +5,7 @@ import { Attribution } from "../src/attribution.tsx";
 import { HousingBlock } from "../src/housing-block.tsx";
 import { HousingCellList } from "../src/housing-cell-list.tsx";
 import { HousingCellPanel } from "../src/housing-cell-panel.tsx";
+import { HasParts } from "../src/methodology-link.tsx";
 import type { Load } from "../src/use-export.ts";
 import { HousingZonePanel } from "../src/zone-panel.tsx";
 import { housingLayerOf, priced, withoutPrice } from "./housing-fixture.ts";
@@ -92,7 +93,8 @@ describe("the block of the prices", () => {
     expect(text).toMatch(/Franja 4 de 5: [^|]*\.Sin hexágonos \|/);
     expect(text).toMatch(/Franja 1 de 5: [^|]*\.1\.720 a 2\.100 \|/);
     expect(text).toContain(`Fuente: ${SOURCE}.`);
-    expect(renderToStaticMarkup(block({ status: "ready", data: layer })).match(/href="[^"]*"/g)).toEqual(['href="/metodologia#costo-de-vivienda"']);
+    const markup = renderToStaticMarkup(<HasParts value>{block({ status: "ready", data: layer })}</HasParts>);
+    expect(markup.match(/href="[^"]*"/g)).toEqual(['href="/metodologia#costo-de-vivienda"']);
   });
 
   it("shows no colours for a type that no Cell has enough listings of", () => {
@@ -115,12 +117,20 @@ describe("the block of the prices", () => {
 
 it("lists the prices without the map, with the others counted and the source", () => {
   const layer = housingLayerOf([priced(CENTRE, 2100), priced(BESIDE, 900, { band: 5, listingCount: 6 }), withoutPrice(APART, 2)]);
-  const text = read(<HousingCellList layer={layer} type="all" onTypeChange={nothing} nameOf={(h3) => (h3 === CENTRE ? "Cerca de Roma" : null)} onSelect={nothing} />);
+  const text = read(<HousingCellList layer={layer} type="all" onTypeChange={nothing} nameOf={(h3) => (h3 === CENTRE ? "Cerca de Roma" : null)} namesStatus={undefined} onSelect={nothing} />);
 
   expect(text).toContain("Cerca de RomaUS$ 2.100 por m². 12 avisos cuentan.");
   expect(text).toContain("Sin un lugar conocidoUS$ 900 por m². 6 avisos cuentan.");
   expect(text).toContain("1 hexágono no tiene precio: 1 porque no hay suficientes avisos cerca.");
   expect(text).toContain(`Fuente: ${SOURCE}.`);
+});
+
+it("does not say that a Cell has no known place while what names it is not loaded", () => {
+  const text = read(<HousingCellList layer={housingLayerOf([priced(CENTRE, 2100)])} type="all" onTypeChange={nothing} nameOf={() => null} namesStatus="No pudimos cargar los hechos." onSelect={nothing} />);
+
+  expect(text).toContain("No pudimos cargar los hechos. Hasta que carguen, los hexágonos no dicen cerca de qué están.");
+  expect(text).toContain("HexágonoUS$ 2.100 por m²");
+  expect(text).not.toContain("Sin un lugar conocido");
 });
 
 describe("the credits", () => {

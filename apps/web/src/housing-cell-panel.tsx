@@ -5,8 +5,8 @@ import { CellCard, NON_RESIDENTIAL_TITLE, NonResidentialText } from "./cell-card
 import { findCell, neighborWeightText } from "./cells.ts";
 import { formatMonth } from "./dates.ts";
 import { Figure } from "./figure.tsx";
-import { countListings, DWELLINGS_TEXT, formatPrice, isPriced, LISTINGS_TEXT, type PricedCell } from "./housing-cost-layer.ts";
-import { MethodologyLink } from "./methodology-link.tsx";
+import { countListings, DWELLINGS_TEXT, formatPrice, isPriced, ofDwellings, type PricedCell } from "./housing-cost-layer.ts";
+import { PricesSource } from "./prices-source.tsx";
 import { formatNumber } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 
@@ -37,7 +37,7 @@ export function HousingCellPanel({ ref, cell, name, layer, type, onClose }: Prop
         <NonResidentialText {...parameters} />
       )}
       <p className="mt-5">
-        Fuente: {LISTINGS_TEXT[layer.listingSource]}. <MethodologyLink part="housing" />
+        <PricesSource layer={layer} />
       </p>
     </CellCard>
   );
@@ -52,7 +52,7 @@ function nearbyText(count: number, type: DwellingType, countsNeighbors: boolean)
 function titleOf(cell: HousingCostCell, type: DwellingType): string {
   if (isPriced(cell)) return `${formatPrice(cell.medianUsdPerM2)} por m²`;
   if (cell.status === "non_residential") return NON_RESIDENTIAL_TITLE;
-  return `No hay suficientes avisos${type === "all" ? "" : ` de ${DWELLINGS_TEXT[type]}`} cerca para dar un precio`;
+  return `No hay suficientes avisos${ofDwellings(type)} cerca para dar un precio`;
 }
 
 function Priced({ cell, layer, type }: { cell: PricedCell; layer: HousingCostLayerExport; type: DwellingType }) {

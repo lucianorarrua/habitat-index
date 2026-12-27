@@ -2,6 +2,7 @@ import type { HousingCostLayerExport } from "@habitat/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MethodologyArticle } from "../src/methodology-article.tsx";
+import { HasParts, MethodologyLink } from "../src/methodology-link.tsx";
 import type { Load } from "../src/use-export.ts";
 import { housingLayerOf, priced } from "./housing-fixture.ts";
 import { layerOf } from "./layer-fixture.ts";
@@ -57,5 +58,14 @@ describe("the methodology page with two indexes", () => {
     expect(text).toContain("No pudimos cargar los precios.");
     expect(text).toMatch(/Mínimo de avisos [^|]*\| sin dato/);
     expect(text).not.toMatch(/undefined|NaN/);
+  });
+});
+
+describe("the link to the methodology page", () => {
+  const links = (hasParts: boolean) => [...renderToStaticMarkup(<HasParts value={hasParts}><MethodologyLink /><MethodologyLink part="housing" /></HasParts>).matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+
+  it("leads to the part of the index it is in, when the page has parts", () => {
+    expect(links(true)).toEqual(["/metodologia#seguridad", "/metodologia#costo-de-vivienda"]);
+    expect(links(false)[0]).toBe("/metodologia");
   });
 });

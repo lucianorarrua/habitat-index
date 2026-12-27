@@ -6,7 +6,7 @@ import type { CrimeType, SecurityIndexParameters } from "@habitat/shared";
 import { cellToVertexes, gridDisk, gridRing, latLngToCell, vertexToLatLng } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { UsageError } from "../src/cli-errors.ts";
-import { cellAt, computeSecurityIndex, InvalidSecurityIndexParameters, spreadOver } from "../src/layers/index.ts";
+import { cellAt, computeSecurityIndex, InvalidLayerParameters, spreadOver } from "../src/layers/index.ts";
 import { securityAnalysisText } from "../src/security-analysis-text.ts";
 import { analysisRequestFrom } from "../src/settings.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
@@ -269,7 +269,7 @@ describe("analyze the security index", () => {
   it("refuses the parameters that the export refuses", async () => {
     parameters.cutoffMonths = 25;
 
-    await expect(analyze()).rejects.toThrow(InvalidSecurityIndexParameters);
+    await expect(analyze()).rejects.toThrow(InvalidLayerParameters);
   });
 
   it("reads the radius and the file from the command line", () => {

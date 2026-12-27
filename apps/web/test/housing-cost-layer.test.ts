@@ -29,6 +29,12 @@ describe("loading the prices", () => {
     await expect(loadHousingCostLayer("gran-santa-fe")).resolves.toBeNull();
   });
 
+  it("fails, and does not take it for a missing file, when the host answers an error with a page", async () => {
+    serving("<!doctype html>", { status: 503, headers: { "content-type": "text/html" } });
+
+    await expect(loadHousingCostLayer("gran-santa-fe")).rejects.toThrow("No pudimos cargar los precios.");
+  });
+
   const twice = housingLayerOf([priced(CENTRE, 1208)]);
   it.each<[string, unknown, number]>([
     ["cannot be served", {}, 500],

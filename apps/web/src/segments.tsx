@@ -21,7 +21,7 @@ type Props<T extends string | number> = {
   tone?: keyof typeof TONE;
 };
 
-/** One option out of a few, side by side: the period, or one of two views. */
+/** One option out of a few, side by side: the Layer, how it is seen, the type of dwelling or the period. */
 export function Segments<T extends string | number>({ legend, hidesLegend = false, options, value, onChange, tone = "shell" }: Props<T>) {
   const name = useId();
   return (

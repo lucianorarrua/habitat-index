@@ -11,7 +11,7 @@ const list = new Intl.ListFormat("es-AR");
 export const formatWeight = (value: number): string => twoDecimals.format(value);
 const months = (count: number): string => `${twoDecimals.format(count)} ${count === 1 ? "mes" : "meses"}`;
 
-/** What the methodology page says of the exported Layer, as the visitor reads it: nothing here is written by hand. */
+/** What the methodology page says of the exported security Layer, as the visitor reads it: nothing here is written by hand. */
 export type LayerValues = {
   generatedOn: string;
   cellArea: string;

@@ -157,7 +157,7 @@ Cubre las Publicaciones del 2024-12-01 al 2026-11-30. Se corre una sola vez, por
 
 ## C. Precios de vivienda
 
-La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **Todavía no hay forma de obtener ese archivo con avisos reales** ([#3](https://github.com/lucianorarrua/habitat-index/issues/3)): por ahora el comando sirve con avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
+La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **El repo todavía no incluye un lector que arme ese archivo** ([#3](https://github.com/lucianorarrua/habitat-index/issues/3)). Para desarrollo hay un generador de avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
 
 1. **Dejar el archivo de avisos fuera del repo,** por ejemplo en `~/habitat-listings/`. No se sube ni se publica. El formato está en [`housing-listings-file.md`](housing-listings-file.md).
 

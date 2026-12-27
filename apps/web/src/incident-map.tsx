@@ -164,7 +164,7 @@ export function IncidentMap({ incidents, showsMarks, title, layer, look, showsLa
 
   useLayerOnMap(hasStyle ? map : undefined, layer, look, showsLayer, layerView);
   useChosenOnMap(hasStyle ? map : undefined, outline);
-  useKeptInView(map, selected ? { key: selected.id, center: selected.coordinates } : cell ? chosenCell(cell, opening) : undefined, detail);
+  useKeptInView(map, selected ? { key: selected.id, center: selected.coordinates } : cell ? chosenCell(cell, opening) : undefined, opening, detail);
 
   // Puts the cross in the middle of what the open card leaves free. After every render, since cards come and go with one.
   const cross = useRef<HTMLDivElement>(null);

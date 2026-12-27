@@ -2,11 +2,11 @@ import { createContext, type CSSProperties, type ReactNode, use, useEffect, useR
 import { Swatch } from "./layer-legend.tsx";
 import type { Load } from "./use-export.ts";
 
-/** The level of the headings: one lower when the page has more than one part, whose own titles are over them. */
-const Depth = createContext(0);
+/** Whether the headings are inside a part, whose own title is over them: they are then one level lower. */
+const IsInPart = createContext(false);
 
 export const Section = ({ title, children }: { title: string; children: ReactNode }) => {
-  const Heading = use(Depth) ? "h3" : "h2";
+  const Heading = use(IsInPart) ? "h3" : "h2";
   return (
     <section className="mt-4 flex flex-col gap-4">
       <Heading className="text-title font-semibold">{title}</Heading>
@@ -17,7 +17,7 @@ export const Section = ({ title, children }: { title: string; children: ReactNod
 
 /** A heading inside a `Section`. */
 export const Subheading = ({ className = "", children }: { className?: string; children: ReactNode }) => {
-  const Heading = use(Depth) ? "h4" : "h3";
+  const Heading = use(IsInPart) ? "h4" : "h3";
   return <Heading className={`font-semibold ${className}`}>{children}</Heading>;
 };
 
@@ -31,14 +31,14 @@ export function Part({ id, title, children }: { id: string; title: string; child
     heading.current?.focus({ preventScroll: true });
   }, [id]);
   return (
-    <Depth value={1}>
+    <IsInPart value>
       <section className="mt-6 flex flex-col gap-4 border-t border-joint pt-6">
         <h2 ref={heading} id={id} tabIndex={-1} className="scroll-mt-20 text-brand font-bold outline-none">
           {title}
         </h2>
         {children}
       </section>
-    </Depth>
+    </IsInPart>
   );
 }
 
@@ -60,7 +60,6 @@ export const MissingValues = ({ message, onRetry }: { message: string | undefine
 
 /** What stands for a value that is not there: on its way, or that could not be read. */
 export const missingText = ({ status }: Load<unknown>) => (status === "loading" ? "…" : "sin dato");
-
 
 export const Limit = ({ title, children }: { title: string; children: ReactNode }) => (
   <p>
