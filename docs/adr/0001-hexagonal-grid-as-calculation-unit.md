@@ -1,6 +1,6 @@
 # Grilla hexagonal como unidad de cálculo
 
-Los índices se calculan sobre **Celdas** hexagonales de igual área (H3) y no sobre barrios ni sobre clusters de puntos. Las **Zonas** no se definen de antemano: surgen de agrupar celdas contiguas que caen en la misma **Franja**, así que cada **Capa** calculada por **Celda** tiene sus propias zonas, como pide el producto. Además, cruzar capas calculadas por **Celda** es directo porque comparten la misma celda. Los **Barrios** quedan solo como referencia visual y como nivel de **Precisión de ubicación**. La excepción es el **Índice de costo de vivienda**, que es un dato externo ya calculado y va por **Área de precio**, así que su cruce para el **Índice de habitabilidad** no es directo ([ADR 0006](0006-housing-cost-by-price-area.md)).
+Los índices se calculan sobre **Celdas** hexagonales de igual área (H3) y no sobre barrios ni sobre clusters de puntos. Las **Zonas** no se definen de antemano: surgen de agrupar celdas contiguas que caen en la misma **Franja**, así que cada **Capa** calculada por **Celda** tiene sus propias zonas, como pide el producto. Además, cruzar capas calculadas por **Celda** es directo porque comparten la misma celda. Los **Barrios** quedan solo como referencia visual y como nivel de **Precisión de ubicación**. El **Índice de costo de vivienda** también se calcula por **Celda** ([ADR 0007](0007-housing-cost-by-cell-from-roomix-listings.md)).
 
 ## Considered Options
 

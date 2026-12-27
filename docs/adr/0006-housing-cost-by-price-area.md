@@ -1,5 +1,7 @@
 # El costo de vivienda se toma de Roomix, por Área de precio
 
+> **Reemplazada el 2026-12-26** por la [ADR 0007](0007-housing-cost-by-cell-from-roomix-listings.md): Roomix autorizó usar sus avisos y el índice se calcula por **Celda**. Lo de abajo es la decisión original, sin cambios.
+
 El **Índice de costo de vivienda** no se calcula: se toma del [Índice Roomix](https://roomix.ai/roomix-index/ciudad-de-santa-fe), que publica cada mes la mediana del precio pedido de venta en USD/m² por barrio, distrito o ciudad, en CSV y con licencia CC BY 4.0. El mapa muestra un valor por **Área de precio**, no por **Celda**. Es una excepción a la [ADR 0001](0001-hexagonal-grid-as-calculation-unit.md), que sigue vigente para los índices que calcula la plataforma.
 
 El motivo es que no hay **Avisos** que se puedan usar sin un permiso previo: según la evidencia disponible, la API de MercadoLibre no los da a terceros (falta confirmarlo con un token propio), y los términos de los portales grandes prohíben extraerlos (`docs/listing-sources-survey.md`). El proyecto es abierto, y cualquiera tiene que poder volver a generar la capa sin pedirle nada a nadie.
