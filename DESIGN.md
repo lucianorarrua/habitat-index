@@ -424,7 +424,7 @@ Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mi
 
 Con Seguridad, la lista tiene dos vistas, «Hechos» e «Índice». **«Índice»** tiene un encabezado por Franja, de la 1 a la 5, con su frase, y debajo sus hexágonos por suma ponderada, de mayor a menor. Cada uno se nombra por su «Cerca de…», dice su suma y cuántos Hechos cuentan, y abre su panel. Al final, los de datos insuficientes que tienen Hechos cerca, y cuántos más no tienen Franja y por qué.
 
-**Con Costo de vivienda,** el enlace dice «Ver los precios como lista» y abre una sola vista: el selector de tipo de vivienda arriba y un encabezado por Franja, de la 1 a la 5, con su frase. Debajo, sus hexágonos del precio más alto al más bajo, cada uno con su «Cerca de…», su precio y cuántos avisos cuentan. Al final, cuántos no tienen precio y por qué, y la fuente con su enlace.
+**Con Costo de vivienda,** el enlace dice «Ver los precios como lista» y abre una sola vista: el selector de tipo de vivienda arriba y un encabezado por Franja, de la 1 a la 5, con su frase. Debajo, sus hexágonos del precio más alto al más bajo, cada uno con su «Cerca de…», su precio y cuántos avisos cuentan. Al final, cuántos no tienen precio y por qué, y la fuente, sin enlace.
 
 **Con teclado, en el mapa:** las flechas lo mueven. Mientras el foco está en el mapa y la Capa está prendida, una cruz marca el centro de su parte libre, y Enter abre la Celda o la Zona que está ahí. Al abrirse un panel, el foco va a su título; Escape lo cierra y el foco vuelve a donde estaba.
 

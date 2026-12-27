@@ -17,9 +17,9 @@ Cómo leer las marcas:
 
 **Aunque un token funcionara, los términos no permiten lo que pedía el spec original sin autorización expresa.** Exigen permiso para publicar "cualquier estadística relativa al Sitio", solo dejan guardar copias intermedias que hay que borrar, y obligan a sacar lo que deja de estar publicado.
 
-Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Sin un acuerdo no hay avisos utilizables.
+Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Con lo relevado hasta ese momento, sin un acuerdo no había avisos utilizables.
 
-**Decisión (2026-12-26)**: el índice se calcula por **Celda** con avisos publicados en un buscador inmobiliario ([ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md)), una fuente que no está relevada acá. Reemplaza a la primera decisión del mismo día, que tomaba medianas por barrio ya publicadas ([ADR 0006](adr/0006-housing-cost-by-price-area.md)). El resto de este documento, con sus recomendaciones, es anterior a esa decisión.
+**Decisión (2026-12-26)**: el índice se calcula por **Celda** con avisos publicados en un buscador inmobiliario ([ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md)). Reemplaza a la primera decisión del mismo día, que tomaba medianas por barrio ya publicadas ([ADR 0006](adr/0006-housing-cost-by-price-area.md)). El resto de este documento, con sus recomendaciones, es anterior a esa decisión.
 
 ## Resumen
 
@@ -190,6 +190,8 @@ Ninguno de los revisados da precios de venta por ubicación.
 - **INDEC**: no se encontró una estadística de precios de venta de viviendas; la búsqueda no fue exhaustiva.
 
 ## Recomendación
+
+Es anterior a la decisión de calcular el índice por **Celda** con avisos. El punto 3 quedó reemplazado por la [ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md).
 
 1. **No construir el adaptador de MercadoLibre.** Falta el acceso y, aunque apareciera, falta la autorización de la cláusula 5.4.
 2. **No scrapear Argenprop ni Zonaprop**: sus términos lo prohíben.
