@@ -35,12 +35,13 @@ services:
     image: habitat-photon:1.3.0
     profiles: [photon]
     environment:
-      PHOTON_HEAP: ${PHOTON_HEAP:-512m}
-      PHOTON_PROVINCE: ${PHOTON_PROVINCE-Santa Fe}
+      # Passed on only when set; docker/photon/photon.sh has the defaults.
+      PHOTON_PROVINCE:
+      PHOTON_DUMP_URL:
     ports: ["127.0.0.1:2322:2322"]
     volumes: [photon-data:/data]
-    # The heap plus what Java and the search index use outside it.
-    mem_limit: ${PHOTON_MEMORY:-1g}
+    # Room for the import: its heap (see photon.sh) plus what Java uses outside it. Answering takes much less.
+    mem_limit: 3g
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2322/status"]
       interval: 2s

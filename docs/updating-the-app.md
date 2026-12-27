@@ -14,6 +14,29 @@ Paso a paso para traer datos nuevos y volver a publicar el mapa en <https://luci
 
   Vacías, las variables `LLM_` toman el valor por defecto, y el del clasificador, el extractor y el juez es de pago. Por eso se vacía también la clave: así `scan` y `worker` solo guardan las Publicaciones, sin gastar. Los jobs que iban a leerlas con el modelo fallan, y es lo esperado: esas Publicaciones quedan esperando a `assess`.
 
+- **La carga histórica va con el Photon local.** `backfill` hace miles de consultas, y el Photon público bloquea a quien abusa. Para la actualización habitual no hace falta. Cómo prenderlo, [abajo](#photon-local-para-los-trabajos-grandes).
+
+### Photon local, para los trabajos grandes
+
+La primera vez, importar los datos (baja 1,1 GB, tarda cerca de media hora y necesita 5 GB de disco y 3 GB de memoria libres):
+
+```sh
+docker compose --profile photon run --rm photon import
+```
+
+Cada vez, prenderlo antes del trabajo, ponerle la dirección adelante a cada comando y apagarlo al final:
+
+```sh
+docker compose --profile photon up -d --wait photon
+PHOTON_URL=http://127.0.0.1:2322 pnpm -F @habitat/pipeline pipeline backfill
+docker compose --profile photon stop photon
+```
+
+- **`reprocess` y `calibrate-dedup`** también se pueden correr así, con la misma variable adelante (en `reprocess`, también al aplicar: `reprocess apply`). Pero el local no ubica siempre igual que el público, y `reprocess` propondría mover Hechos por eso: mientras sean unos cientos, conviene el público, que tarda unos 10 minutos la primera vez y nada las siguientes.
+- Si el Photon local está apagado, el pipeline no usa el público: los Hechos que dependen de él quedan esperando, y se ubican al volver a correr el comando.
+
+El detalle y lo medido están en «Photon local» del [README](../README.md#desarrollo).
+
 ### Backup de la base
 
 Con la base levantada (si no lo está, `docker compose --profile local start db`), y fuera del repo, porque un archivo nuevo adentro impide publicar:
@@ -131,16 +154,16 @@ Cubre las Publicaciones del 2024-12-01 al 2026-11-30. Se corre una sola vez, por
 
 6. **Frenar el `worker`** con Ctrl+C. No puede correr a la vez que `backfill`.
 
-7. **Procesar primero 100:**
+7. **Prender el [Photon local](#photon-local-para-los-trabajos-grandes) y procesar primero 100:**
 
    ```sh
-   pnpm -F @habitat/pipeline pipeline backfill max 100
+   PHOTON_URL=http://127.0.0.1:2322 pnpm -F @habitat/pipeline pipeline backfill max 100
    ```
 
    Revisar el gasto (o `/usage`) y los Hechos que salieron. Si está bien, **procesar el resto:**
 
    ```sh
-   pnpm -F @habitat/pipeline pipeline backfill
+   PHOTON_URL=http://127.0.0.1:2322 pnpm -F @habitat/pipeline pipeline backfill
    ```
 
    Va de lo más nuevo a lo más viejo y puede tardar días. Si frena por el presupuesto o por el límite de la suscripción, se vuelve a correr y sigue desde ahí. Si pide `backfill batch`, ver «Carga histórica» en el README.
