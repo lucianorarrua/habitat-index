@@ -6,7 +6,7 @@ export { analyzeSecurityIndex, type BandChanges, type SecurityIndexAnalysis } fr
 export { exportSecurityLayer } from "./application/export-security-layer.ts";
 export { exportHousingCostLayer } from "./application/export-housing-cost-layer.ts";
 export { housingCostReportText } from "./application/housing-cost-report.ts";
-export { CensusNotLoaded, InvalidLayerParameters } from "./application/layer-grid.ts";
+export { CensusNotLoaded, InvalidLayerParameters, LayerAreaNotLoaded } from "./application/layer-grid.ts";
 export { drizzleLayerAreaRepository } from "./infrastructure/drizzle-area-repository.ts";
 export { fileListingReader, LISTINGS_FILE_VERSION } from "./infrastructure/file-listing-reader.ts";
 export { fileLayerExportTarget } from "./infrastructure/file-export-target.ts";

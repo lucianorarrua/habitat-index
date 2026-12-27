@@ -17,3 +17,23 @@ export type IncidentPanelState = { kind: "incident"; id: string; from?: ListPane
 export type Panel = IncidentPanelState | ZonePanelState | ListPanel;
 
 export const BACK_LABEL: Record<ListPanel["kind"], string> = { neighborhood: "Volver al barrio", cell: "Volver al hexágono" };
+
+/** What the visitor chose: the panel that is open, if any, and the Cell that waits without one. */
+export type Choice = {
+  panel?: Panel | undefined;
+  /** The Cell that was chosen on leaving the prices for the security Layer, when that one is off: it has no colour to explain. */
+  waitingCell?: string | undefined;
+};
+
+/** Another panel, or none, in place of the open one. The Cell that waits is forgotten, unless there was nothing to close. */
+export const withPanel = (choice: Choice, panel: Panel | undefined): Choice => (panel || choice.panel ? { panel } : choice);
+
+/**
+ * On changing the Layer, what is chosen on the ground is the same place in the other one, and the rest closes. `cell` is
+ * the chosen one, and `explainsColour` tells whether the next Layer is on: if it is not, the Cell waits with no panel.
+ */
+export function onLayerChange({ panel, waitingCell }: Choice, cell: string | undefined, explainsColour: boolean): Choice {
+  const kept = panel ? cell : waitingCell;
+  if (!kept) return {};
+  return explainsColour ? { panel: { kind: "cell", h3: kept } } : { waitingCell: kept };
+}

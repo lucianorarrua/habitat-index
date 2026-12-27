@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type HousingCostParameters, housingCostLayerExportSchema } from "@habitat/shared";
 import { cellToLatLng, gridDisk, gridRing, latLngToCell } from "h3-js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CensusNotLoaded, housingCostReportText, InvalidLayerParameters, UnusableListings } from "../src/layers/index.ts";
+import { CensusNotLoaded, housingCostReportText, InvalidLayerParameters, LayerAreaNotLoaded, UnusableListings } from "../src/layers/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { usePipeline } from "./harness.ts";
 import { LIVED_IN_EVERYWHERE, livedInOnly } from "./scenario.ts";
@@ -269,6 +269,55 @@ describe("a file that is of no use", () => {
     await expect(exportFrom(fileOf(five()))).rejects.toThrow(CensusNotLoaded);
     expect(await readdir(target)).toEqual([]);
   });
+});
+
+it("says how to load the urban area when it is not there", async () => {
+  const file = join(target, "listings.json");
+  await writeFile(file, JSON.stringify(fileOf(listings(DOWNTOWN, [1000, 1000, 1000, 1000, 1000]))));
+
+  const failure = pipeline.exportHousingCostLayer("rosario", file);
+
+  await expect(failure).rejects.toThrow(LayerAreaNotLoaded);
+  await expect(failure).rejects.toThrow(/Load it with `pipeline seed`/);
+});
+
+describe("writing the file", () => {
+  const five = () => fileOf(listings(DOWNTOWN, [1000, 1000, 1000, 1000, 1000]));
+  const folder = () => join(target, "gran-santa-fe");
+
+  it("puts the whole new file in place of the old one, which is never written over", async () => {
+    await mkdir(folder());
+    await writeFile(join(folder(), "housing-cost-layer.json"), "the old one");
+    // A second name for the old file: writing over it would change what this one reads.
+    await link(join(folder(), "housing-cost-layer.json"), join(target, "old.json"));
+
+    await exportFrom(five());
+
+    expect(await readFile(join(target, "old.json"), "utf8")).toBe("the old one");
+    expect((await readLayer()).month).toBe("2026-12");
+    expect(await readdir(folder())).toEqual(["housing-cost-layer.json"]);
+  });
+
+  it("leaves no temporary file behind when it fails", async () => {
+    // A folder with that name cannot be replaced by a file.
+    await mkdir(join(folder(), "housing-cost-layer.json"), { recursive: true });
+
+    await expect(exportFrom(five())).rejects.toThrow();
+
+    expect(await readdir(folder())).toEqual(["housing-cost-layer.json"]);
+  });
+});
+
+it("reads the made-up listings of `fake-listings`, which are marked as such", async () => {
+  const script = fileURLToPath(new URL("../scripts/generate-fake-listings.ts", import.meta.url));
+  const { status } = spawnSync(process.execPath, [script, "fake.json"], { env: { ...process.env, INIT_CWD: target }, encoding: "utf8" });
+  expect(status).toBe(0);
+
+  const file = JSON.parse(await readFile(join(target, "fake.json"), "utf8"));
+  expect(file).toMatchObject({ version: 1, source: "synthetic" });
+  // Read on the day of the test's clock, which does not run.
+  await exportFrom({ ...file, readOn: "2026-12-26" });
+  expect((await readLayer()).listingSource).toBe("synthetic");
 });
 
 it("blames the configuration, and not the file, when the limits of the price are the wrong way round", async () => {

@@ -27,7 +27,7 @@ import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
-import { BACK_LABEL, type Panel } from "./panels.ts";
+import { BACK_LABEL, type Choice, onLayerChange, type Panel, withPanel } from "./panels.ts";
 import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
@@ -74,7 +74,9 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const [layerView, setLayerView] = useState<LayerView>("cells");
   const [showsMarks, setShowsMarks] = useState(true);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [panel, setPanel] = useState<Panel>();
+  const [choice, setChoice] = useState<Choice>({});
+  const { panel } = choice;
+  const setPanel = useCallback((next: Panel | undefined) => setChoice((current) => withPanel(current, next)), []);
   // Each opening mounts a new card, which takes the focus; going to the next Incident of the place does not.
   const [opening, setOpening] = useState(0);
   const [listView, setListView] = useState<ListView>("incidents");
@@ -139,13 +141,13 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const isGone = panel !== undefined && !selected && !neighborhood && !zone && !(panel.kind === "cell" && (cell ?? pricedCell ?? isWaitingForPrices));
   useEffect(() => {
     if (isGone) setPanel(undefined);
-  }, [isGone]);
+  }, [isGone, setPanel]);
 
   /** Shows a panel in the card, in place of the one that was there. */
   const open = useCallback((next: Panel) => {
     setPanel(next);
     setOpening((count) => count + 1);
-  }, []);
+  }, [setPanel]);
 
   const closePanel = useCallback(() => {
     const hadFocus = card.current?.contains(document.activeElement);
@@ -154,7 +156,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
     // What was reached from a Cell gives the focus back to what opened the Cell.
     const selectors = selectedMark && !chosenH3 ? [markOf(selectedMark)] : returnTo.current;
     requestAnimationFrame(() => focusOn(selectors));
-  }, [selectedMark, chosenH3]);
+  }, [selectedMark, chosenH3, setPanel]);
 
   const isOpen = panel !== undefined;
   useEffect(() => {
@@ -180,17 +182,17 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
     open({ kind: layerView === "zones" && tapped.band !== null ? "zone" : "cell", h3: tapped.h3 });
   };
   /**
-   * Changes the panel because of a control and not through `open`: the visitor asked for another view and not for a
+   * Changes what is chosen because of a control and not through `open`: the visitor asked for another view and not for a
    * panel, so neither the map nor the focus moves.
    */
-  const replacePanel = (next: Panel | undefined) => {
+  const replaceChoice = (next: Choice) => {
     const control = document.activeElement as HTMLElement | null;
-    setPanel(next);
+    setChoice(next);
     if (!card.current?.contains(control)) requestAnimationFrame(() => control?.focus({ preventScroll: true }));
   };
   /** A chosen Zone, which only its own Layer, type of dwelling and view draw, becomes the Cell that was tapped. A Cell stays. */
   const leaveZone = () => {
-    if (panel?.kind === "zone") replacePanel({ kind: "cell", h3: panel.h3 });
+    if (panel?.kind === "zone") replaceChoice(withPanel(choice, { kind: "cell", h3: panel.h3 }));
   };
   const changeView = (view: LayerView) => {
     setLayerView(view);
@@ -203,9 +205,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   /** What is chosen on the ground is the same place in the other Layer. The Incidents and the neighborhoods are only of the security one. */
   const changeLayer = (next: LayerName) => {
     setChosenLayer(next);
-    if (!panel) return;
-    const explainsColour = next === "housing" || showsLayer;
-    replacePanel(chosenH3 && explainsColour ? { kind: "cell", h3: chosenH3 } : undefined);
+    replaceChoice(onLayerChange(choice, chosenH3, next === "housing" || showsLayer));
   };
   /** Without the Layer there is no colour to explain: its Cell goes away with it, and an Incident reached from it stays on its own. */
   const toggleLayer = (isOn: boolean) => {

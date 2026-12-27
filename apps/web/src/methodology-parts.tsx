@@ -33,7 +33,7 @@ export function Part({ id, title, children }: { id: string; title: string; child
   return (
     <IsInPart value>
       <section className="mt-6 flex flex-col gap-4 border-t border-joint pt-6">
-        <h2 ref={heading} id={id} tabIndex={-1} className="scroll-mt-20 text-brand font-bold outline-none">
+        <h2 ref={heading} id={id} tabIndex={-1} className="scroll-mt-20 text-title font-semibold outline-none">
           {title}
         </h2>
         {children}

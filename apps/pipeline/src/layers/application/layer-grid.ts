@@ -36,7 +36,7 @@ export const loadLayerGrid =
     placed: Iterable<string> = [],
   ): Promise<{ grid: LayerGrid; census: LayerSource; polygon: AreaPolygon }> => {
     const polygon = await areas.polygon(urbanArea);
-    if (!polygon) throw new LayerAreaNotLoaded(`No urban area "${urbanArea}" is loaded, so its Layers cannot be computed.`);
+    if (!polygon) throw new LayerAreaNotLoaded(`No urban area "${urbanArea}" is loaded, so its Layers cannot be computed. Load it with \`pipeline seed\`.`);
     // An Incident's own Cell touches the polygon too; adding it covers what the two geometry libraries round differently.
     const cells = new Set([...cellsTouching(polygon, h3Resolution), ...placed]);
     const census = await areas.dwellingDensity(urbanArea, cells);

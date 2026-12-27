@@ -64,8 +64,8 @@ export function HousingMethodology({ layer, onRetry }: { layer: Load<HousingCost
       <Section title="Cómo se arma el precio de un hexágono">
         <p>
           Los hexágonos son los mismos que los del Índice de seguridad. En cada aviso se divide el precio por los m² cubiertos, y en cada hexágono
-          se toma la <strong>mediana</strong>: la mitad de los avisos pide menos y la otra mitad, más. Por ejemplo, si cinco avisos piden 800, 900,
-          1.000, 1.200 y 3.000 dólares por m², la mediana es 1.000. Uno muy alto o muy bajo casi no la mueve.
+          se toma la <strong>mediana ponderada</strong>: el precio que deja a cada lado la mitad del peso de los avisos. Por ejemplo, si cinco avisos
+          que pesan lo mismo piden 800, 900, 1.000, 1.200 y 3.000 dólares por m², la mediana es 1.000. Uno muy alto o muy bajo casi no la mueve.
         </p>
         <p>
           Un aviso pesa 1 en su hexágono.{" "}
@@ -73,6 +73,11 @@ export function HousingMethodology({ layer, onRetry }: { layer: Load<HousingCost
             ? `En los de alrededor pesa menos (${values?.neighbors ?? missing}), porque la ubicación es aproximada y los precios no cambian de golpe al cruzar una línea.`
             : "En los de alrededor no cuenta."}{" "}
           Para dar un precio, los pesos tienen que sumar {values?.minListings ?? missing} o más.
+        </p>
+        <p>
+          Para hacer la cuenta, los avisos se ordenan del precio más bajo al más alto y se van sumando sus pesos: la mediana es el primer precio con el
+          que la suma pasa la mitad del total. Si la suma da justo la mitad, es el punto medio entre ese precio y el siguiente. El resultado se redondea
+          a dólares enteros.
         </p>
       </Section>
 
