@@ -37,7 +37,7 @@ import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
  *
  * `--places` caches what the geocoders answered to each query, so a later run only asks what is missing. An
  * answer given while a geocoder was failing is not cached, since that geocoder may have placed it better.
- * Use a new file after changing a geocoder. The database already keeps each service's answers; the file is for repeating
+ * Use a new file after changing a geocoder or `PHOTON_URL`: the file does not tell which server answered. The database already keeps each service's answers; the file is for repeating
  * a measurement over the very same places.
  *
  * `--judge` also asks that model about every pair that only the comparisons with no useful distance ask about, and tells

@@ -5,8 +5,6 @@ import type { Geocoder } from "../../domain/ports.ts";
 import { certainCityOf, type City, localityNames, samePlaceName } from "../../domain/locality.ts";
 import { addressTexts, firstStreet, sameStreet, streetAndNumber } from "./place-text.ts";
 
-const API = "https://photon.komoot.io";
-
 type Feature = {
   geometry: { coordinates: [number, number] };
   properties: { type?: string; name?: string; street?: string; city?: string; state?: string; countrycode?: string };
@@ -33,7 +31,8 @@ export type PhotonOptions = {
   cities?: City[];
   /** Whether it looks only for streets or only for areas (the neighborhood, then the locality); both by default. */
   only?: "streets" | "areas";
-  baseUrl?: string;
+  /** The server to ask, always given, so that none reaches the public one by omission (see `photonServerFrom`). */
+  baseUrl: string;
 };
 
 /** What each kind of OpenStreetMap result says about the place's precision. */
@@ -86,7 +85,7 @@ export function photonFound(url: string, body: Buffer): boolean {
  * area. A result in another province or town, or on another street, is no answer (see `placeIn`). A query it
  * rejects is no answer either: the next, coarser one tries.
  */
-export function photonGeocoder({ http, state, defaultLocality, cities = [], only, baseUrl = API }: PhotonOptions): Geocoder {
+export function photonGeocoder({ http, state, defaultLocality, cities = [], only, baseUrl }: PhotonOptions): Geocoder {
   async function search(fields: Record<string, string>, locality: string, neighborhood: string | null) {
     const params = new URLSearchParams({ ...fields, city: locality, state, countrycode: "AR", limit: "1" });
     const response = await getUnlessRejected(http, `${baseUrl}/structured?${params}`);

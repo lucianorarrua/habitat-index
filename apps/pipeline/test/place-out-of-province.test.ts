@@ -16,7 +16,7 @@ const pipeline = usePipeline({
   llm: llm.stages,
   geocoders: [
     georefGeocoder({ http: http.client, province, defaultLocality: mainLocality }),
-    photonGeocoder({ http: http.client, state: province, defaultLocality: mainLocality }),
+    photonGeocoder({ http: http.client, state: province, defaultLocality: mainLocality, baseUrl: "https://photon.test" }),
   ],
 });
 const { publish, settle } = scenario(pipeline);

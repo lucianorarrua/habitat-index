@@ -1,4 +1,4 @@
-import { connect, sql } from "@habitat/db";
+import { connect, schema, sql } from "@habitat/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { geocodersFor, geocodingServices } from "../src/geocoders.ts";
 import { locateWith, type LocationPrecision, rememberingAnswers } from "../src/incidents/index.ts";
@@ -41,16 +41,29 @@ function serveStreetOnlyPhotonKnows(base = PUBLIC) {
 }
 
 describe("the answers of the geocoding services", () => {
-  it("are kept: locating a place again asks nothing, however it is capitalized or spaced", async () => {
+  it("are kept: locating a place again asks nothing, however it is spaced", async () => {
     serveStreetOnlyPhotonKnows();
     const first = await locate("Bulevar Gálvez");
     expect(first).toMatchObject({ geocoder: "photon", place: { precision: "street" } });
     expect(http.requests).toHaveLength(2);
 
     expect(await locate("Bulevar Gálvez")).toEqual(first);
-    expect(await locate("BULEVAR  gálvez")).toEqual(first);
+    expect(await locate(" Bulevar   Gálvez ")).toEqual(first);
 
     expect(http.requests).toHaveLength(2);
+  });
+
+  it("are kept apart by capitals, which tell initials from a word", async () => {
+    const answer = JSON.parse(recorded("georef-address.json").toString("utf8"));
+    const [found] = answer.direcciones;
+    const direcciones = [{ ...found, calle: { ...found.calle, nombre: "AV JUAN JOSE PASO" } }];
+    // Georef repeats the street as it was asked, and "JJ" is only read as initials beside a word in lower case.
+    for (const street of ["JJ PASO", "JJ Paso"]) {
+      http.serve(georefUrl(`${street} 3200`), JSON.stringify({ ...answer, direcciones, parametros: { direccion: { calles: [street] } } }));
+    }
+    expect((await locate("JJ PASO 3200", { precision: "address" })).place).toBeNull();
+
+    expect(await locate("JJ Paso 3200", { precision: "address" })).toMatchObject({ geocoder: "georef", place: { precision: "address" } });
   });
 
   it("are asked again once they expire, those that found nothing sooner", async () => {
@@ -155,6 +168,26 @@ describe("the answers of the geocoding services", () => {
     http.serve(photonUrl({ street: "Bulevar Gálvez" }), recorded("photon-street.json"));
 
     expect(await locate("Bulevar Gálvez")).toMatchObject({ geocoder: "photon", afterFailure: false });
+  });
+});
+
+describe("the pace against Photon", () => {
+  const pacedHosts = async () => (await db.select({ host: schema.requestSlots.host }).from(schema.requestSlots)).map(({ host }) => host);
+
+  it("is shared through the database when it is the public one", async () => {
+    serveStreetOnlyPhotonKnows();
+
+    await locate("Bulevar Gálvez");
+
+    expect(await pacedHosts()).toEqual(["photon.komoot.io"]);
+  });
+
+  it("is not kept when it is local", async () => {
+    serveStreetOnlyPhotonKnows(LOCAL);
+
+    expect(await locate("Bulevar Gálvez", { photon: LOCAL })).toMatchObject({ geocoder: "photon" });
+
+    expect(await pacedHosts()).toEqual([]);
   });
 });
 

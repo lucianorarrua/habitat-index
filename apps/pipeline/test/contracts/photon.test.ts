@@ -3,9 +3,9 @@ import { photonGeocoder } from "../../src/incidents/index.ts";
 import { fakeHttp } from "../fake-http.ts";
 import { recorded } from "./fixtures.ts";
 
-const API = "https://photon.komoot.io/structured";
+const API = "https://photon.komoot.io";
 const query = (fields: Record<string, string>, city = "Santa Fe") =>
-  `${API}?${new URLSearchParams({ ...fields, city, state: "Santa Fe", countrycode: "AR", limit: "1" })}`;
+  `${API}/structured?${new URLSearchParams({ ...fields, city, state: "Santa Fe", countrycode: "AR", limit: "1" })}`;
 
 // Recorded from photon.komoot.io's structured endpoint on 2026-12-07.
 describe("Photon contract (recorded responses)", () => {
@@ -16,7 +16,7 @@ describe("Photon contract (recorded responses)", () => {
   http.serve(query({}, "Recreo"), recorded("photon-locality.json"));
   // A street Photon does not know in Santa Fe: it answers its namesake in another town of the province.
   http.serve(query({ street: "Pasaje Inexistente", housenumber: "99999" }), recorded("photon-other-city.json"));
-  const photon = photonGeocoder({ http: http.client, state: "Santa Fe", defaultLocality: "Santa Fe" });
+  const photon = photonGeocoder({ http: http.client, state: "Santa Fe", defaultLocality: "Santa Fe", baseUrl: API });
 
   it("places an address with a structured query, never free text", async () => {
     const place = await photon.locate({ locationText: "Javier de la Rosa al 400", neighborhood: null, locality: "Santa Fe", precision: "address" });

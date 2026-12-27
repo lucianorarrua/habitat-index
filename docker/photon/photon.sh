@@ -16,7 +16,8 @@ places() {
     # The two first lines are the header and the country names; then, the places whose address lies in the province.
     # One fixed text compared as bytes keeps up with zstd: more than one takes twice as long over a dump this size.
     { zstd -dc "$1" 2> /dev/null || true; } | head -n 2
-    zstd -dc "$1" | LC_ALL=C grep -aF "\"state\":\"$province\""
+    # Finding none (1) is no error here: `import` tells it by the size of the database.
+    zstd -dc "$1" | { LC_ALL=C grep -aF "\"state\":\"$province\"" || [ $? -eq 1 ]; }
   fi
 }
 

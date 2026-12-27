@@ -16,10 +16,13 @@ export type RememberingAnswersOptions = {
   now?: () => Date;
 };
 
-/** The same request, however its words are capitalized, spaced or ordered: the services tell none of that apart. */
+/**
+ * The same request, however its words are spaced or its parameters ordered. Capitals do count: Georef repeats the street as it was
+ * asked, and "JJ Paso" is read as initials while "JJ PASO" is not (see `sameStreet`).
+ */
 function requestHash(url: string): string {
   const { origin, pathname, searchParams } = new URL(url);
-  const query = [...searchParams].map(([name, value]) => [name, value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase()]).sort();
+  const query = [...searchParams].map(([name, value]) => [name, value.normalize("NFC").trim().replace(/\s+/g, " ")]).sort();
   return createHash("sha256").update(JSON.stringify([origin, pathname, query])).digest("hex");
 }
 

@@ -33,7 +33,7 @@ docker compose --profile photon stop photon
 ```
 
 - **`reprocess` y `calibrate-dedup`** también se pueden correr así, con la misma variable adelante (en `reprocess`, también al aplicar: `reprocess apply`). Pero el local no ubica siempre igual que el público, y `reprocess` propondría mover Hechos por eso: mientras sean unos cientos, conviene el público, que tarda unos 10 minutos la primera vez y nada las siguientes.
-- Si el Photon local está apagado, el pipeline no usa el público: los Hechos que dependen de él quedan esperando, y se ubican al volver a correr el comando.
+- Si el Photon local está apagado, el pipeline no usa el público: los Hechos que ningún otro geocodificador ubica quedan esperando, y se ubican al volver a correr el comando con el local prendido. Otros pueden quedar ubicados solo por el barrio, y esos no se vuelven a buscar solos: se corrigen con `reprocess` y `reprocess apply`, con la misma `PHOTON_URL`.
 
 El detalle y lo medido están en «Photon local» del [README](../README.md#desarrollo).
 
