@@ -12,7 +12,7 @@ Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por
 
 ## Principios
 
-- **Trazabilidad**: todo indicador debe poder rastrearse hasta su fuente original.
+- **Trazabilidad**: todo indicador debe poder rastrearse hasta su fuente original. La única excepción es la fuente de los precios de vivienda: se dice de qué tipo es, avisos publicados en un buscador inmobiliario, pero no su nombre ([ADR 0007](docs/adr/0007-housing-cost-by-cell-from-listings.md)).
 - **Transparencia**: la metodología de cálculo de los índices es pública y reproducible.
 - **Cobertura honesta**: las zonas sin datos suficientes se marcan como tales, no se interpolan en silencio.
 

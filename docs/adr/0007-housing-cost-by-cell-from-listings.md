@@ -2,7 +2,7 @@
 
 El **Índice de costo de vivienda** es la mediana del precio pedido de venta en USD por m² cubierto de los **Avisos** cercanos a cada **Celda**. Se calcula tres veces: con todas las viviendas, que es lo que se ve por defecto, solo con casas y solo con departamentos. Los Avisos son los publicados en un buscador inmobiliario. Reemplaza a la [ADR 0006](0006-housing-cost-by-price-area.md), que tomaba una mediana ya calculada por barrio.
 
-De cada Aviso se usa lo que la web del buscador ya muestra, con su ubicación aproximada. Así la capa usa la misma unidad que la de seguridad ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)), y el **Índice de habitabilidad** se puede cruzar Celda por Celda.
+El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, según informó: usar lo que su web ya muestra de cada Aviso, con su ubicación aproximada, leyéndolo de la web. Con eso la capa usa la misma unidad que la de seguridad ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)), y el **Índice de habitabilidad** se puede cruzar Celda por Celda.
 
 ## Considered Options
 
@@ -38,10 +38,10 @@ El mínimo y los topes son **provisorios**. Se eligieron con una muestra del 202
 
 ## Consequences
 
-- **La capa no se puede regenerar solo con el repo.** El código y las reglas son públicos, pero los avisos no se publican, y quien quiera leerlos por su cuenta tiene que ajustarse a los términos de donde los tome. Es una excepción a la reproducibilidad que busca el proyecto, y la metodología lo dice. Si la fuente deja de estar disponible, la capa se saca.
+- **La capa depende de un permiso y no se puede regenerar solo con el repo.** El código y las reglas son públicos, pero los avisos no se publican, y quien quiera leerlos por su cuenta necesita su propia autorización. Es una excepción a la reproducibilidad que busca el proyecto, y la metodología lo dice. Si el permiso se retira o la fuente deja de estar disponible, la capa se saca.
 - **No se publican Avisos**: el archivo exportado lleva solo, por Celda, y para todas, casas y departamentos, la mediana, la cantidad de avisos que cuentan y la Franja. Tampoco se suben al repo los avisos ni las muestras.
-- **La fuente se describe sin nombrarla**: «avisos publicados en un buscador inmobiliario», donde se muestren los valores. No se le atribuyen los datos a otra fuente ni se dice que tengan una licencia abierta.
+- **La fuente se describe sin nombrarla ni enlazarla**: «avisos publicados en un buscador inmobiliario», donde se muestren los valores. Es una decisión del mantenedor, que confirmó que el permiso no exige acreditarla. Es una excepción a la trazabilidad del proyecto y vale solo para esta fuente. No se le atribuyen los datos a otra fuente ni se dice que tengan una licencia abierta.
 - La lectura va de a un pedido, con pausas, un User-Agent genérico y respetando `robots.txt`. Si la web del buscador responde con un error o un límite, la corrida termina y queda la exportación anterior.
 - La ubicación es aproximada: un aviso puede caer en la Celda de al lado. El anillo de vecinas lo suaviza, no lo corrige.
 - Son precios pedidos, no de cierre, y la superficie es la que informa el aviso.
-- **Riesgo aceptado**: el buscador reúne avisos de otros portales, y los derechos son de quien los publicó. Se publica solo el agregado; si hay un reclamo, la capa se retira.
+- **Riesgo aceptado**: el buscador reúne avisos de otros portales, y los derechos son de quien los publicó. La autorización puede no alcanzar frente a ellos. Se publica solo el agregado; si hay un reclamo, la capa se retira.

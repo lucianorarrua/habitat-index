@@ -21,6 +21,12 @@ Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tamp
 
 **Decisión (2026-12-26)**: el índice se calcula por **Celda** con avisos publicados en un buscador inmobiliario ([ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md)). Reemplaza a la primera decisión del mismo día, que tomaba medianas por barrio ya publicadas ([ADR 0006](adr/0006-housing-cost-by-price-area.md)). El resto de este documento, con sus recomendaciones, es anterior a esa decisión.
 
+Lo que cambió es que el buscador autorizó el uso de sus avisos, según informó el mantenedor. Sin nombrarlo, sus condiciones eran estas:
+
+- Extraer avisos en cantidad necesita autorización. Por eso, antes de tenerla, solo se pensaba usar sus medianas por área.
+- Esas medianas se podían reutilizar con atribución, pero esa licencia no cubre los avisos.
+- Reúne avisos de otros portales, y no está claro que su licencia o su autorización alcancen frente a ellos. Ese riesgo se acepta en la ADR 0007.
+
 ## Resumen
 
 | Fuente | ¿Avisos de terceros en el núcleo? | ¿Los términos lo permiten? | ¿Sirve para una mediana por celda? |
@@ -191,7 +197,7 @@ Ninguno de los revisados da precios de venta por ubicación.
 
 ## Recomendación
 
-Es anterior a la decisión de calcular el índice por **Celda** con avisos. El punto 3 quedó reemplazado por la [ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md).
+Es anterior a la decisión de calcular el índice por **Celda** con avisos. La condición del punto 3, tener avisos con permiso, se cumplió después con otra fuente ([ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md)), y su última frase valía para la capa por barrio.
 
 1. **No construir el adaptador de MercadoLibre.** Falta el acceso y, aunque apareciera, falta la autorización de la cláusula 5.4.
 2. **No scrapear Argenprop ni Zonaprop**: sus términos lo prohíben.
