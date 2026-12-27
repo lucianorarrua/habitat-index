@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { connect } from "@habitat/db";
+import { expectedErrorMessage } from "./cli-errors.ts";
 import { goldPairs, type GoldPair, type PlacedGold, looseQuestions, summarizeUnlocated, unlocatedMatches, within } from "./evaluation/dedup-calibration.ts";
 import { readGoldenIncidents } from "./evaluation/golden-set.ts";
 import { geocodersFor, geocodingServices } from "./geocoders.ts";
@@ -92,10 +93,10 @@ function countingErrors(geocoder: Geocoder): Geocoder {
     },
   };
 }
-const geocoders = geocodersFor(GRAN_SANTA_FE, geocodingServices(db, { http: fetchHttpClient(), photon: photonServerFrom(process.env.PHOTON_URL) })).map(countingErrors);
 const totalErrors = () => Object.values(errors).reduce((sum, count) => sum + count, 0);
 
 async function geocodeAll(): Promise<Located[]> {
+  const geocoders = geocodersFor(GRAN_SANTA_FE, geocodingServices(db, { http: fetchHttpClient(), photon: photonServerFrom(process.env.PHOTON_URL) })).map(countingErrors);
   const cache = await readPlaces(values.places);
   const answers: Located[] = [];
   for (const [i, incident] of incidents.entries()) {
@@ -121,7 +122,15 @@ async function geocodeAll(): Promise<Located[]> {
   return answers;
 }
 
-const answers = await geocodeAll().finally(close);
+const answers = await geocodeAll()
+  .finally(close)
+  .catch((error: unknown): never => {
+    // As in main.ts: an error the operator caused prints its message alone.
+    const message = expectedErrorMessage(error);
+    if (message === undefined) throw error;
+    process.stderr.write(`${message}\n`);
+    process.exit(1);
+  });
 const placed: PlacedGold[] = incidents.map((incident, i) => ({ ...incident, place: answers[i]!.place }));
 const isLocated = ({ place }: Located) => place !== null && place.precision !== "none";
 const geocoding = {
