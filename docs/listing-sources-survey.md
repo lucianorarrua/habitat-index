@@ -17,9 +17,15 @@ Cómo leer las marcas:
 
 **Aunque un token funcionara, los términos no permiten lo que pedía el spec original sin autorización expresa.** Exigen permiso para publicar "cualquier estadística relativa al Sitio", solo dejan guardar copias intermedias que hay que borrar, y obligan a sacar lo que deja de estar publicado.
 
-Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Sin un acuerdo no hay avisos utilizables.
+Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tampoco sirve como reemplazo directo, porque sus términos nombran el scraping. Con lo relevado hasta ese momento, sin un acuerdo no había avisos utilizables.
 
-**Decisión (2026-12-26)**: el índice se calcula por **Celda** con los avisos de Roomix, que autorizó su uso ([ADR 0007](adr/0007-housing-cost-by-cell-from-roomix-listings.md)). Reemplaza a la primera decisión del mismo día, que tomaba las medianas por barrio de su índice ([ADR 0006](adr/0006-housing-cost-by-price-area.md)). El resto de este documento es anterior a esa autorización.
+**Decisión (2026-12-26)**: el índice se calcula por **Celda** con avisos publicados en un buscador inmobiliario ([ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md)). Reemplaza a la primera decisión del mismo día, que tomaba medianas por barrio ya publicadas ([ADR 0006](adr/0006-housing-cost-by-price-area.md)). El resto de este documento, con sus recomendaciones, es anterior a esa decisión.
+
+Lo que cambió es que el buscador autorizó el uso de sus avisos, según informó el mantenedor. Sin nombrarlo, sus condiciones eran estas:
+
+- Extraer avisos en cantidad necesita autorización. Por eso, antes de tenerla, solo se pensaba usar sus medianas por área.
+- Esas medianas se podían reutilizar con atribución, pero esa licencia no cubre los avisos.
+- Reúne avisos de otros portales, y no está claro que su licencia o su autorización alcancen frente a ellos. Ese riesgo se acepta en la ADR 0007.
 
 ## Resumen
 
@@ -32,7 +38,6 @@ Consecuencia: conviene no construir el adaptador de MercadoLibre. Argenprop tamp
 | Properati (datos abiertos) | cobertura **sin verificar** | sí en 2023 (CC BY 3.0) | solo como histórico, si sigue vivo |
 | Mercado Único (portal de corredores, con sede en Santa Fe) | sí; volumen en el núcleo **sin verificar** | no de forma automatizada; se puede pedir acuerdo | mejor candidato si se busca un acuerdo |
 | Inmobiliarias con Tokko Broker | sí, una por una | con la clave que da cada inmobiliaria | sí, si adhieren varias |
-| Índice Roomix (CSV) | no: solo medianas por área | sí, CC BY 4.0 | no, pero sí para una capa por barrio: elegida primero, y después reemplazada por los avisos |
 | Clasificados de El Litoral | muy pocos (≈16) | no se encontraron términos | no |
 | Propia (COCIR) | no: es de la 2.ª circunscripción | no se pudieron leer | no |
 | Datos oficiales | no hay precios de venta | varía | no |
@@ -173,46 +178,6 @@ La autorización de 5.4 "podrá otorgarse por correo electrónico", así que se 
 - La [API de Tokko](https://developers.tokkobroker.com/docs/atributos.md) entrega las propiedades de una inmobiliaria con una "clave única por inmobiliaria", que [genera un administrador](https://developers.tokkobroker.com/docs/first-step.md) de esa inmobiliaria.
 - Sirve si varias inmobiliarias del núcleo aceptan compartir su clave. Los términos de Tokko para este uso y la lista de campos están **sin verificar**.
 
-### Índice Roomix
-
-- **Qué ofrece**: medianas de USD/m² de venta por ciudad y barrio, con una serie mensual en CSV: "Reutilizable citando la fuente — CC BY 4.0" ([Santa Fe](https://roomix.ai/roomix-index/ciudad-de-santa-fe), [Santo Tomé](https://roomix.ai/roomix-index/santo-tome)).
-- **Valores a diciembre de 2026**: Santa Fe, US$ 1.585/m² sobre 1.042 avisos; Santo Tomé, US$ 500/m² sobre 146. Según Roomix, el valor actual cuenta los avisos activos el día de corte (2026-12-20), y el cierre mensual, los activos en cualquier momento del mes. Por eso estas cantidades no se comparan directamente con las del cierre de noviembre, donde Santo Tomé tiene 222.
-- **Límites**: son áreas, no celdas ni avisos. Usa "superficie informada", que puede no ser la cubierta. Los barrios tienen pocos avisos: Candioti Norte, 47 en noviembre.
-- **Origen de los datos**: sus [términos](https://roomix.ai/terms) dicen que indexa ZonaProp, Argenprop y Mercado Libre, y prohíben "extraer masivamente información sin autorización". La licencia cubre su índice; si alcanza frente a los portales de origen no está claro. Ese riesgo se acepta en la [ADR 0006](adr/0006-housing-cost-by-price-area.md#consequences).
-- **Descarga**: `https://roomix.ai/datos/roomix-index/<slug>/precios.csv`, sin autenticación y sin que el [robots.txt](https://roomix.ai/robots.txt) la prohíba. Columnas: `mes`, `zona`, `slug`, `venta_usd_m2`, `avisos_venta`, `alquiler_ars`, `avisos_alquiler`. Trae los meses cerrados.
-- **Mínimo de avisos**: un valor vacío significa que no hay avisos suficientes. En los 14 CSV revisados, todo valor publicado tiene 10 avisos o más y todo valor vacío, 9 o menos. Es lo observado: no se encontró la regla documentada ni hay garantía de que se mantenga.
-- **Slugs equivocados** (2026-12-26): `slug-inexistente-x` respondió 404 con "# Zona no encontrada.", pero otros devuelven datos de otra área. `centro-santa-fe` respondió 200 con los de `centro-ciudad-de-santa-fe`, y `centro`, con los de otro lugar (4.471 avisos). Hacen falta dos controles además del código de respuesta. Validar la columna `slug` del CSV detecta los alias: al pedir `centro-santa-fe`, la columna dice `centro-ciudad-de-santa-fe`. No detecta un slug válido de otra ciudad: al pedir `centro`, dice `centro`. Ese caso lo cubre la lista fija de slugs verificados que pide la issue #3.
-- **Inconsistencia sin explicar**: los avisos de venta por tipo (742 departamentos y 466 casas) suman más que el total de 1.042. Roomix dice que los 1.042 son los avisos con precio y superficie válidos: puede explicar la diferencia, pero no la prueba.
-- **Uso**: capa por **Área de precio**, con atribución y enlace.
-
-Cierre de noviembre de 2026 en las 14 áreas del núcleo revisadas:
-
-| Área | Slug | USD/m² | Avisos |
-|---|---|---|---|
-| Santo Tomé (ciudad) | `santo-tome` | 500 | 222 |
-| Centro | `centro-ciudad-de-santa-fe` | 1.462 | 63 |
-| Distrito Centro | `distrito-centro-ciudad-de-santa-fe` | 2.083 | 47 |
-| Candioti Norte | `candioti-norte` | 1.770 | 47 |
-| Barrio Sur | `barrio-sur` | 1.492 | 41 |
-| Colastiné | `colastine` | 472 | 29 |
-| Sargento Cabral | `sargento-cabral` | 1.204 | 25 |
-| Plaza España | `plaza-espana` | 1.676 | 24 |
-| Candioti Sur | `candioti-sur` | 2.115 | 20 |
-| Guadalupe Este | `guadalupe-este` | 833 | 17 |
-| Fomento 9 de Julio | `fomento-9-de-julio` | 800 | 16 |
-| Guadalupe Oeste | `guadalupe-oeste` | 335 | 16 |
-| Distrito La Costa | `distrito-la-costa` | 358 | 12 |
-| Ángel Gallardo | `angel-gallardo` | sin valor | 4 |
-
-Los slugs `centro` y `distrito-centro` son de otras ciudades. Con tan pocos avisos los valores se mueven mucho: Guadalupe Oeste pasó de 583 a 335 entre agosto y noviembre.
-
-**Inferido**: la mediana de un distrito no parece incluir los avisos de sus barrios. Distrito Centro tiene 47 avisos y Centro, 63; Distrito La Costa tiene 12 y Colastiné, 29. Que esos barrios estén dentro de esos distritos es una deducción geográfica, no algo que Roomix diga.
-
-Dos señales útiles para el diseño:
-
-- **Volumen**: suma unos 1.190 avisos de venta con precio y superficie en las dos ciudades, activos al corte del 2026-12-20, juntando varios portales. El ADR 0001 implica algo más de 300 celdas residenciales, así que serían unos 4 por celda en promedio, y concentrados en el centro. **Inferido**: muchas celdas quedarían con datos insuficientes, aun con acceso completo.
-- **Mezcla de tipos**: en Santa Fe, los departamentos están a US$ 1.851/m² y las casas a US$ 719/m². Una mediana que los mezcla puede mostrar qué tipo predomina en la celda más que cuánto cuesta el lugar.
-
 ### Otros portales locales
 
 - **[Clasificados de El Litoral](https://clasificados.ellitoral.com/)**: la portada muestra 8 departamentos, 6 casas y 2 avisos de Santo Tomé en compra-venta. No alcanza. No se encontraron términos ni robots.txt en ese subdominio.
@@ -232,10 +197,11 @@ Ninguno de los revisados da precios de venta por ubicación.
 
 ## Recomendación
 
+Es anterior a la decisión de calcular el índice por **Celda** con avisos. La condición del punto 3, tener avisos con permiso, se cumplió después con otra fuente ([ADR 0007](adr/0007-housing-cost-by-cell-from-listings.md)), y su última frase valía para la capa por barrio.
+
 1. **No construir el adaptador de MercadoLibre.** Falta el acceso y, aunque apareciera, falta la autorización de la cláusula 5.4.
-2. **Usar el Índice Roomix por barrio**, con la fuente a la vista. Es lo único que se puede reutilizar hoy sin pedir permiso.
-3. **No scrapear Argenprop, Zonaprop ni los avisos de Roomix**: sus términos lo prohíben.
-4. **Volver al cálculo por celda solo si aparecen avisos con permiso.** Mercado Único sería el primero a quien pedirlos. La capa no depende de eso.
+2. **No scrapear Argenprop ni Zonaprop**: sus términos lo prohíben.
+3. **Volver al cálculo por celda solo si aparecen avisos con permiso.** Mercado Único sería el primero a quien pedirlos. La capa no depende de eso.
 
 ## Qué quedaba en pie del spec #3 original
 
