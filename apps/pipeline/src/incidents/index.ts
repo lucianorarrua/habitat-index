@@ -76,10 +76,13 @@ export { GEOCODER_FAILURES_LIMIT, IncidentsWaiting, type IncidentSummary, Reproc
 export { drizzleIncidentRepository } from "./infrastructure/drizzle-repository.ts";
 export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-repository.ts";
 export { rememberingJudge } from "./infrastructure/remembering-judge.ts";
-export { georefGeocoder } from "./infrastructure/geocoding/georef.ts";
+export { georefFound, georefGeocoder } from "./infrastructure/geocoding/georef.ts";
 export { georefTownGeocoder } from "./infrastructure/geocoding/georef-towns.ts";
 export { landmarkGeocoder, neighborhoodGeocoder } from "./infrastructure/geocoding/known-places.ts";
-export { photonGeocoder } from "./infrastructure/geocoding/photon.ts";
+export { photonFound, photonGeocoder } from "./infrastructure/geocoding/photon.ts";
+export { GeocodingHalt } from "./domain/ports.ts";
+export { GeocodingTablesMissing, haltingGeocoding } from "./infrastructure/geocoding/geocoding-database.ts";
+export { rememberingAnswers } from "./infrastructure/geocoding/remembering-answers.ts";
 export { fileExportTarget } from "./infrastructure/file-export-target.ts";
 export { drizzleAssessmentRepository } from "./infrastructure/drizzle-assessment-repository.ts";
 export { drizzleSpendLedger } from "./infrastructure/drizzle-spend-ledger.ts";

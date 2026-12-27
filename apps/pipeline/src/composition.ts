@@ -81,8 +81,8 @@ export type PipelineOptions = {
   jobs: PgBoss;
   /** The filter, classifier, extractor and duplicate judge adapters: switching provider is switching these. */
   llm: LlmStages;
-  /** The geocoders, tried in order until one resolves a place (see `geocodersFor`). */
-  geocoders: Geocoder[];
+  /** The geocoders, tried in order until one resolves a place (see `geocodersFor`); read when some place is to be located. */
+  geocoders: () => Geocoder[];
   /**
    * The configured urban area: what belongs to each of its cities, for the localities that Publications name, how
    * its indexes are computed, and its slug, which the worker exports.
@@ -134,7 +134,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     scanFeed: scanFeed(sources, readers, pgBossPublicationQueue(jobs)),
     storePublication: storePublication(publications, httpPageFetcher(http)),
     assessPublications: assessPublications(assessments, monthly, llm),
-    geocodeIncidents: geocodeIncidents(placements, geocoders),
+    geocodeIncidents: (limit?: number) => geocodeIncidents(placements, geocoders())(limit),
     deduplicateIncidents: deduplicateIncidents(placements, judge, monthly, cities),
   };
   const geocodeAll = () => untilDone(stages.geocodeIncidents, settledNone, ["deferred"]);
@@ -234,7 +234,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
      * Locates and compares again what was already processed, on the monthly budget. Not while a backfill runs: two
      * processes must not deduplicate at once.
      */
-    reprocessIncidents: (options?: { apply?: boolean }) => lock.run(() => reprocessIncidents(placements, geocoders, judge, monthly, cities)(options)),
+    reprocessIncidents: (options?: { apply?: boolean }) => lock.run(() => reprocessIncidents(placements, geocoders(), judge, monthly, cities)(options)),
     ...stages,
     /** Registers this process as the worker of every stage queue. */
     startWorkers: () =>

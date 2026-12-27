@@ -43,6 +43,29 @@ describe("the CLI's handling of a failed command", () => {
     expect(status).toBe(1);
   });
 
+  it.each([
+    ["does not stop a command that does not geocode", ["resolve", "abc", "dismiss"], /^"abc" is not an Incident's id[^\n]+\n$/],
+    ["stops one that does with its message alone, before anything else", ["place"], /^PHOTON_URL="nada" must be [^\n]+\n$/],
+  ])("a wrong PHOTON_URL %s", (_case, args, message) => {
+    const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+    const env = { ...process.env, DATABASE_URL: "postgres://nobody@localhost:1/none", PHOTON_URL: "nada" };
+
+    const { stderr, status } = spawnSync(process.execPath, [main, ...args], { env, encoding: "utf8" });
+
+    expect(stderr).toMatch(message);
+    expect(status).toBe(1);
+  });
+
+  it("prints a wrong PHOTON_URL's message alone in calibrate-dedup too", () => {
+    const calibrate = fileURLToPath(new URL("../src/calibrate-dedup.ts", import.meta.url));
+    const env = { ...process.env, DATABASE_URL: "postgres://nobody@localhost:1/none", PHOTON_URL: "nada" };
+
+    const { stderr, status } = spawnSync(process.execPath, [calibrate], { env, encoding: "utf8" });
+
+    expect(stderr).toMatch(/^PHOTON_URL="nada" must be [^\n]+\n$/);
+    expect(status).toBe(1);
+  });
+
   it("does not let a wrong backfill budget stop the commands that do not use it", () => {
     const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
     const env = { ...process.env, DATABASE_URL: "postgres://nobody@localhost:1/none", BACKFILL_BUDGET_USD: "10,5" };

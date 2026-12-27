@@ -3,16 +3,16 @@ import { geocodersFor } from "../src/geocoders.ts";
 import { locateWith, type LocationPrecision, sameTown } from "../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { recorded } from "./contracts/fixtures.ts";
-import { fakeHttp } from "./fake-http.ts";
+import { fakeHttp, NO_SUCH_PLACE } from "./fake-http.ts";
 
 /** Gran Santa Fe's geocoders, with Georef and Photon finding only what a test serves. */
-const http = fakeHttp();
+const http = fakeHttp({ unserved: NO_SUCH_PLACE });
 const GEOREF = "https://apis.datos.gob.ar/georef/api/direcciones";
 http.serve(
   `${GEOREF}?${new URLSearchParams({ direccion: "Las Baleares", localidad_censal: "Santo Tomé", provincia: "Santa Fe", max: "1" })}`,
   recorded("georef-street-baleares.json"),
 );
-const geocoders = geocodersFor(GRAN_SANTA_FE, http.client);
+const geocoders = geocodersFor(GRAN_SANTA_FE, { georef: http.client, photon: { http: http.client, baseUrl: "https://photon.test" } });
 const locate = (locationText: string, precision: LocationPrecision, neighborhood: string | null = null, locality: string | null = "Santa Fe") =>
   locateWith(geocoders, { locationText, neighborhood, locality, precision });
 

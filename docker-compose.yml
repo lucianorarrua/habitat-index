@@ -1,4 +1,5 @@
-# Profiles: `local` (development, port 5440, with a volume) and `test` (test harness, port 5433, in memory).
+# Profiles: `local` (development, port 5440, with a volume) and `test` (test harness, port 5433, in memory)
+# and `photon` (the local geocoder for big jobs, port 2322, see README; it needs its import first).
 # Ports bind to 127.0.0.1 only, so the database with its default credentials is not reachable from the network.
 x-healthcheck: &health
   test: ["CMD-SHELL", "pg_isready -U habitat"]
@@ -29,5 +30,26 @@ services:
     tmpfs: [/var/lib/postgresql/data]
     healthcheck: *health
 
+  photon:
+    build: docker/photon
+    image: habitat-photon:1.3.0
+    profiles: [photon]
+    environment:
+      # Passed on only when set; docker/photon/photon.sh has the defaults.
+      PHOTON_PROVINCE:
+      PHOTON_DUMP_URL:
+    ports: ["127.0.0.1:2322:2322"]
+    volumes: [photon-data:/data]
+    # Room for the import: its heap (see photon.sh) plus what Java uses outside it. Answering takes much less.
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2322/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+
 volumes:
   db-data:
+  # One name for every checkout: the data is the same, and importing it again takes a while.
+  photon-data:
+    name: habitat-photon-data

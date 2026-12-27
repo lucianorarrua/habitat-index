@@ -27,7 +27,7 @@ import {
   UNDATED_PAST_DAYS,
   UNLOCATED_CANDIDATES,
 } from "../domain/placement.ts";
-import { type DuplicateJudge, type Geocoder, isCallFailure, type PairJudge, type PlacementRepository } from "../domain/ports.ts";
+import { type DuplicateJudge, type Geocoder, GeocodingHalt, isCallFailure, type PairJudge, type PlacementRepository } from "../domain/ports.ts";
 import { isMeasuredJudge } from "../domain/measured-judges.ts";
 import { type Budget, recordingSpend } from "./budget.ts";
 
@@ -48,7 +48,7 @@ export type Located = { place: GeocodedPlace; geocoder: string; afterFailure: bo
  * errs (it is down) counts as failed, so the next one tries; `afterFailure` says one asked before the winner
  * erred, so it may have placed it elsewhere, and `deferred` says none resolved it while one
  * erred, so it may resolve later. A geocoder answers `null` for a place it cannot resolve, a request it
- * rejects for good included, so that is never deferred.
+ * rejects for good included, so that is never deferred. A `GeocodingHalt` is no geocoder's failure: it is thrown.
  */
 export async function locateWith(geocoders: Geocoder[], query: PlaceQuery): Promise<Located> {
   let erred = false;
@@ -56,7 +56,8 @@ export async function locateWith(geocoders: Geocoder[], query: PlaceQuery): Prom
     try {
       const place = await geocoder.locate(query);
       if (place) return { place, geocoder: geocoder.name, afterFailure: erred };
-    } catch {
+    } catch (error) {
+      if (error instanceof GeocodingHalt) throw error;
       erred = true;
     }
   }

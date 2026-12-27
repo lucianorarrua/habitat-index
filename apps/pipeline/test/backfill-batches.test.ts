@@ -38,7 +38,7 @@ function startProcess({ budgetUsd = 10, classifier = "claude-haiku-5-5", direct 
       judge: batched("claude-haiku-5-5").judge(),
       batches: anthropicSentBatches(options),
     },
-    geocoders: [],
+    geocoders: () => [],
     urbanArea: { ...GRAN_SANTA_FE, cities: [] },
     history,
     backfillBudgetUsd: () => budgetUsd,

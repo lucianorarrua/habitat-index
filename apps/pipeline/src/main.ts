@@ -7,12 +7,12 @@ import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
-import { geocodersFor } from "./geocoders.ts";
+import { geocodersFor, geocodingServices } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
-import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
+import { drizzleBatchJournal, type Geocoder, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { housingCostReportText } from "./layers/index.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
-import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
+import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom, photonServerFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
 import { GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "./urban-areas/index.ts";
 
@@ -47,6 +47,10 @@ const llm = llmStagesFromEnv(process.env, stageRunner(), {
 const jobs = new PgBoss(url);
 jobs.on("error", (error) => console.error(error));
 const http = fetchHttpClient();
+/** Read by the commands that geocode, so a wrong `PHOTON_URL` stops no other. The same ones each time: they remember the towns they looked up. */
+let geocoders: Geocoder[] | undefined;
+const readGeocoders = () =>
+  (geocoders ??= geocodersFor(GRAN_SANTA_FE, geocodingServices(db, { http, photon: photonServerFrom(process.env.PHOTON_URL) })));
 const pipeline = createPipeline(db, {
   exportDirectory: () => EXPORT_DIRECTORY,
   http,
@@ -55,7 +59,7 @@ const pipeline = createPipeline(db, {
   history: GRAN_SANTA_FE_HISTORY,
   backfillBudgetUsd,
   lock,
-  geocoders: geocodersFor(GRAN_SANTA_FE, http),
+  geocoders: readGeocoders,
   urbanArea: GRAN_SANTA_FE,
 });
 
@@ -301,8 +305,8 @@ function resolutionOf(action: string, args: string[]): Resolution {
   throw new UsageError("Usage: resolve <id> confirm | dismiss | merge <into-id> | locate <longitude> <latitude> [precision]");
 }
 
-/** Whether this command compares Incidents. */
-const deduplicates =
+/** Whether this command geocodes and compares Incidents. */
+const places =
   ["worker", "scan", "assess", "place", "reprocess"].includes(name) ||
   (name === "backfill" && !BACKFILL_ACTIONS.has(args[0] ?? "")) ||
   (name === "resolve" && args[1] === "locate");
@@ -310,7 +314,9 @@ const deduplicates =
 const command = commands[name];
 try {
   if (!command) throw new UsageError(`Unknown command "${name}". Options: ${Object.keys(commands).join(", ")}`);
-  const warning = deduplicates ? unmeasuredJudgeWarning(llm.judge) : undefined;
+  // Before the command starts, so that a wrong setting costs nothing.
+  if (places) readGeocoders();
+  const warning = places ? unmeasuredJudgeWarning(llm.judge) : undefined;
   if (warning) console.warn(warning);
   await command(...args);
 } catch (error) {

@@ -1,15 +1,18 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { connect } from "@habitat/db";
+import { expectedErrorMessage } from "./cli-errors.ts";
 import { goldPairs, type GoldPair, type PlacedGold, looseQuestions, summarizeUnlocated, unlocatedMatches, within } from "./evaluation/dedup-calibration.ts";
 import { readGoldenIncidents } from "./evaluation/golden-set.ts";
-import { geocodersFor } from "./geocoders.ts";
+import { geocodersFor, geocodingServices } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import {
   DEDUP_RADIUS_METERS,
   DEDUP_WINDOW_DAYS,
   type Geocoder,
   type GeocodedPlace,
+  GeocodingHalt,
   isCallFailure,
   isSureDuplicate,
   judgeFrom,
@@ -18,12 +21,14 @@ import {
   SURE_DUPLICATE_METERS,
   UNLOCATED_CANDIDATES,
 } from "./incidents/index.ts";
+import { photonServerFrom } from "./settings.ts";
 import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
 
 /**
  * Calibrates deduplication's thresholds against the golden set's duplicate groups, outside the test
  * suite because it geocodes every labeled Incident through the real geocoders (see `geocodersFor`), at
- * one request per second per host. For a grid of radii and windows it reports how many true duplicate
+ * one request per second per host, or at full speed with a local Photon (`PHOTON_URL`). It needs the pipeline's database,
+ * which keeps what they answer and the pace they are asked at. For a grid of radii and windows it reports how many true duplicate
  * pairs become candidates (recall) and how many distinct pairs do too (each one a model call, or a
  * wrong merge when it also meets the "sure" rule). It also measures the matching of an
  * Incident with no place against the located ones, and the most model calls it costs, without
@@ -34,7 +39,8 @@ import { GRAN_SANTA_FE } from "./urban-areas/index.ts";
  *
  * `--places` caches what the geocoders answered to each query, so a later run only asks what is missing. An
  * answer given while a geocoder was failing is not cached, since that geocoder may have placed it better.
- * Use a new file after changing a geocoder.
+ * Use a new file after changing a geocoder or `PHOTON_URL`: the file does not tell which server answered. The database already keeps each service's answers; the file is for repeating
+ * a measurement over the very same places.
  *
  * `--judge` also asks that model about every pair that only the comparisons with no useful distance ask about, and tells
  * how many distinct Incidents it would have merged: any at all means those comparisons must not be used as they are.
@@ -64,7 +70,9 @@ async function readPlaces(file: string | undefined): Promise<PlacesCache> {
   return cache;
 }
 
-const http = fetchHttpClient();
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is missing (see .env in the repo root).");
+const { db, close } = connect(url);
 /** How many Incidents each geocoder failed on, even when the next one placed them. */
 const errors: Record<string, number> = {};
 
@@ -77,6 +85,7 @@ function countingErrors(geocoder: Geocoder): Geocoder {
       try {
         return await geocoder.locate(query);
       } catch (error) {
+        if (error instanceof GeocodingHalt) throw error;
         errors[geocoder.name]!++;
         process.stderr.write(`\n${geocoder.name} failed: ${error}\n`);
         throw error;
@@ -84,10 +93,10 @@ function countingErrors(geocoder: Geocoder): Geocoder {
     },
   };
 }
-const geocoders = geocodersFor(GRAN_SANTA_FE, http).map(countingErrors);
 const totalErrors = () => Object.values(errors).reduce((sum, count) => sum + count, 0);
 
 async function geocodeAll(): Promise<Located[]> {
+  const geocoders = geocodersFor(GRAN_SANTA_FE, geocodingServices(db, { http: fetchHttpClient(), photon: photonServerFrom(process.env.PHOTON_URL) })).map(countingErrors);
   const cache = await readPlaces(values.places);
   const answers: Located[] = [];
   for (const [i, incident] of incidents.entries()) {
@@ -113,7 +122,15 @@ async function geocodeAll(): Promise<Located[]> {
   return answers;
 }
 
-const answers = await geocodeAll();
+const answers = await geocodeAll()
+  .finally(close)
+  .catch((error: unknown): never => {
+    // As in main.ts: an error the operator caused prints its message alone.
+    const message = expectedErrorMessage(error);
+    if (message === undefined) throw error;
+    process.stderr.write(`${message}\n`);
+    process.exit(1);
+  });
 const placed: PlacedGold[] = incidents.map((incident, i) => ({ ...incident, place: answers[i]!.place }));
 const isLocated = ({ place }: Located) => place !== null && place.precision !== "none";
 const geocoding = {
