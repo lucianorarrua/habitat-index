@@ -359,7 +359,7 @@ No hay casilla para apagarla: sin colores no queda nada para ver.
 - «Precio pedido de venta de casas y departamentos, en dólares por m² cubierto (mediana). Avisos activos en diciembre de 2026.» Con un tipo elegido, nombra solo ese.
 - Las Franjas en una fila, de la 5 a la 1. Cada una lleva su precio más bajo y el más alto («256 a 486»), en dos líneas si no entran. En los extremos, «Precio más bajo» y «Más alto».
 - «Datos insuficientes», con su rayado, y «Sin marca: casi no hay viviendas».
-- «Compara partes de Gran Santa Fe entre sí. Fuente: avisos de Roomix.», con su enlace, y «Cómo se calcula», que abre la metodología en la parte de costo.
+- «Compara partes de Gran Santa Fe entre sí. Fuente: avisos publicados en un buscador inmobiliario.» y «Cómo se calcula», que abre la metodología en la parte de costo.
 
 **Leyenda compacta,** solo en el celular y la tableta: «Venta, US$ por m²», o «Casas» o «Departamentos» en lugar de «Venta» si se eligió un tipo; las Franjas sin números, y «Más bajo» y «Más alto» en los extremos. Es un botón que abre la hoja «Leyenda». No aparece con una hoja abierta.
 
@@ -370,7 +370,7 @@ No hay casilla para apagarla: sin colores no queda nada para ver.
 - **«Qué es»:** «Mediana del precio pedido de venta: la mitad de los avisos pide menos y la otra mitad, más».
 - **«Avisos que cuentan»,** con la cantidad y «De este hexágono y de los que lo rodean, que valen la mitad». El peso sale de la Capa exportada.
 - **«Mes»,** el de los datos.
-- **Al final,** «Fuente: avisos de Roomix, usados con su autorización», con su enlace, y «Cómo se calcula». No se listan ni se enlazan los avisos.
+- **Al final,** «Fuente: avisos publicados en un buscador inmobiliario» y «Cómo se calcula». No se listan ni se enlazan los avisos.
 - **Datos insuficientes:** encabezado Junta con texto Tinta y «No hay suficientes avisos cerca para dar un precio», o «avisos de casas» si se eligió ese tipo. Debajo, cuántos hay y «No quiere decir que el precio sea bajo ni alto».
 - **No residencial:** como en la de seguridad, sin la parte de los Hechos.
 
@@ -382,7 +382,7 @@ En `/metodologia`, para leer y no para operar. Explica los dos índices, cada un
 - **Cuerpo:** una sola columna de hasta 68 caracteres sobre Cemento claro, con texto Body, subtítulos Title y sin tarjetas. Las tablas (Gravedades, parámetros, fuentes) usan líneas Junta.
 - Las escalas de Franjas y de Gravedad se ven igual que en el panel.
 - Los límites tienen su propia sección en cada índice, con el mismo peso que la fórmula, y no van en letra chica.
-- **La parte del costo de vivienda dice:** de dónde salen los avisos, que Roomix autorizó su uso y que por eso no cualquiera puede repetir la cuenta desde el origen; qué avisos cuentan y cuáles no; que «Todas» mezcla casas y departamentos, y que donde predominan los departamentos el precio sube también por eso; cómo se arma la mediana y el mínimo de avisos; que son precios pedidos y no de cierre; que la superficie es la que informa el aviso y la ubicación es aproximada; y que con pocos avisos el valor puede cambiar mucho de un mes a otro.
+- **La parte del costo de vivienda dice:** de dónde salen los avisos, y que la cuenta es pública pero los avisos no se publican, así que no se puede repetir desde el origen solo con lo que hay en el repo; qué avisos cuentan y cuáles no; que «Todas» mezcla casas y departamentos, y que donde predominan los departamentos el precio sube también por eso; cómo se arma la mediana y el mínimo de avisos; que son precios pedidos y no de cierre; que la superficie es la que informa el aviso y la ubicación es aproximada; y que con pocos avisos el valor puede cambiar mucho de un mes a otro.
 - Si una Capa no carga, el texto se lee igual, cada valor de su parte dice «sin dato» y un aviso al principio de esa parte explica por qué.
 
 ### Filtros
@@ -405,7 +405,7 @@ Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios
 Siempre a la vista, nunca plegada detrás de un ícono.
 - **Siempre:** OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre, la fuente del polígono del núcleo y las que liste la Capa exportada, como la del censo.
 - **Con Seguridad,** además, Georef (CC-BY 4.0).
-- **Con Costo de vivienda,** primero, «Precios: avisos de Roomix, diciembre de 2026», con su enlace. No se cita CC BY 4.0: esa licencia es de su índice, no de los avisos.
+- **Con Costo de vivienda,** primero, «Precios: avisos publicados en un buscador inmobiliario, diciembre de 2026». No lleva enlace.
 
 ### Estados
 Foco visible de 3px en todo control. Con el teclado se recorren solo las marcas a la vista: las que quedan fuera del mapa o tapadas por el detalle, los créditos, un aviso o los botones de zoom vuelven al recorrido cuando se las ve. Si la marca con el foco deja de verse, el foco pasa al mapa. Si un botón desaparece al usarlo, el foco pasa a la cantidad de Hechos o, en la lista, al primer Hecho agregado. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo, y el aviso lo dice solo si se cargaron. Si el navegador no puede mostrar mapas, se ofrece la lista.
@@ -433,7 +433,7 @@ Con Seguridad, la lista tiene dos vistas, «Hechos» e «Índice». **«Índice�
 ### Do:
 - **Do** usar la misma baldosa en el mapa, en los filtros y en el detalle.
 - **Do** decir qué falta: hechos sin ubicación precisa, fechas aproximadas, lugares sin publicaciones, Celdas con datos insuficientes.
-- **Do** acreditar a Roomix, con su enlace, en los créditos, en la leyenda, en los paneles, en la lista y en la metodología.
+- **Do** decir que los precios salen de «avisos publicados en un buscador inmobiliario», sin nombrarlo, en los créditos, en la leyenda, en los paneles, en la lista y en la metodología.
 - **Do** usar los términos de `GLOSSARY.md`.
 
 ### Don't:

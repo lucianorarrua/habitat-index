@@ -7,7 +7,7 @@ Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por
 1. **Recopilación**: obtener información sobre inseguridad urbana desde múltiples fuentes (datos abiertos oficiales, estadísticas policiales, medios, reportes ciudadanos).
 2. **Normalización**: consolidar los datos en una base de datos respaldada por evidencia, donde cada dato queda vinculado a su fuente.
 3. **Visualización**: dibujar en un mapa las zonas/barrios coloreadas según su nivel de seguridad.
-4. **Vivienda**: calcular el precio pedido de venta por m² con avisos de un buscador que autorizó su uso.
+4. **Vivienda**: calcular el precio pedido de venta por m² con avisos publicados en un buscador inmobiliario.
 5. **Cruce**: combinar ambas capas y calcular un índice costo/seguridad para recomendar zonas.
 
 ## Principios

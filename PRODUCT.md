@@ -24,7 +24,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 - Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador. El que se conoce por la calle cuenta para el Índice de seguridad; el que se conoce solo por el Barrio, no.
 - La mayor parte del mapa queda sin **Franja**: son **Celdas** con datos insuficientes o no residenciales.
 - Los Hechos pendientes de revisión no se exportan.
-- Los precios salen de los avisos activos de Roomix, leídos una vez por mes con su autorización (ADR 0007). No se publica ningún aviso, solo la mediana y la cantidad por Celda.
+- Los precios salen de los avisos publicados en un buscador inmobiliario, activos el día de la corrida, una vez por mes (ADR 0007). No se publica ningún aviso, solo la mediana y la cantidad por Celda.
 
 ## Capabilities and Constraints
 
@@ -35,7 +35,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 - Vocabulario de `GLOSSARY.md`: Hecho, Publicación, Tipo de delito, Gravedad, Núcleo urbano, Capa, Franja, Zona, Barrio, Aviso. En la interfaz, una Celda se llama «hexágono». Interfaz en español rioplatense.
 - Nunca se muestran nombres, apodos ni edades, ni el título original del medio.
 - La Gravedad es un número público de la taxonomía v1 (1 a 10); el tipo `otro` no tiene.
-- Atribución siempre visible: OpenStreetMap (ODbL), la fuente del polígono del núcleo, la del censo y las de la Capa elegida: Georef (CC-BY 4.0) en la de seguridad, Roomix en la de costo.
+- Atribución siempre visible: OpenStreetMap (ODbL), la fuente del polígono del núcleo, la del censo y las de la Capa elegida: Georef (CC-BY 4.0) en la de seguridad, y en la de costo, «avisos publicados en un buscador inmobiliario», sin nombrarlo.
 - Fuera de alcance: Índice de habitabilidad, alquileres, avisos individuales y evolución mensual de los precios.
 
 ## Brand Commitments
@@ -52,6 +52,6 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 ## Product Principles
 
 1. **Trazabilidad:** todo dato llega hasta su fuente original. La excepción es el precio: se dice de dónde sale y cuántos avisos lo respaldan, pero no se enlaza cada uno.
-2. **Transparencia:** la metodología es pública y reproducible; la de los precios se puede revisar, pero repetirla pide el permiso de Roomix.
+2. **Transparencia:** la metodología es pública y reproducible; la de los precios se puede revisar, pero los avisos con los que se calcula no se publican.
 3. **Cobertura honesta:** lo que falta se dice, no se interpola en silencio.
 4. **Mostrar, no aconsejar:** la conclusión sobre un barrio la saca quien mira.
