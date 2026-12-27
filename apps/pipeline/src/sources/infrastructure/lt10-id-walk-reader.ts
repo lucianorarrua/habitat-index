@@ -1,7 +1,6 @@
 import type { HttpClient } from "../../http/http-client.ts";
 import type { FeedReader } from "../domain/ports.ts";
-import type { DiscoveredPublication, Lt10IdWalkFeed } from "../domain/source.ts";
-import { keepsSection } from "../domain/source-check.ts";
+import { type DiscoveredPublication, keepsSection, type Lt10IdWalkFeed } from "../domain/source.ts";
 import { fetchLt10Note, publishedAt, sectionInPage, titleOf } from "./lt10-page.ts";
 
 /** How far past a run of missing IDs the walk looks for a note, to tell a gap from the head. */

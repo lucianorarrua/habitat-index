@@ -26,7 +26,10 @@ export interface PublicationQueue {
 
 /** Lists what a feed's site publishes in some periods, also what the feed's reader discards. */
 export interface FeedSurveyor<F extends Feed = Feed> {
-  /** `notesPerPeriod` is how many to sample in a site that cannot list them all. Throws `FeedUnreadable` when it does not understand the site. */
+  /**
+   * `notesPerPeriod` is how many to sample in a site that cannot list them all; `isKept` tells whose page, when the
+   * survey fetches it, is worth holding on to. Throws `FeedUnreadable` when it does not understand the site.
+   */
   survey(feed: F, periods: Period[], options: { notesPerPeriod: number; isKept: (note: SurveyedNote) => boolean }): Promise<FeedSurvey>;
 }
 

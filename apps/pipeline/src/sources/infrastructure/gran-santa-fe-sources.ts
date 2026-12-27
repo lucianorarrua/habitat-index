@@ -1,5 +1,4 @@
-import type { Source } from "../domain/source.ts";
-import { NO_SECTION } from "../domain/source-check.ts";
+import { NO_SECTION, type Source } from "../domain/source.ts";
 
 /**
  * The historical load: the 24 months from 2024-12-01 up to 2026-12-01, at midnight in Santa Fe (UTC-3). Its

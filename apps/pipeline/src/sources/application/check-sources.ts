@@ -1,9 +1,8 @@
 import type { CrimeSpotter, FeedSurveyors, NoteReader } from "../domain/ports.ts";
-import type { Feed, Source } from "../domain/source.ts";
+import { type Feed, keepsSection, type Source } from "../domain/source.ts";
 import {
   type CheckName,
   type CheckScope,
-  type CheckStatus,
   type FeedCheckSettings,
   type FeedReport,
   type FeedSurvey,
@@ -12,13 +11,13 @@ import {
   judgeContent,
   judgeSections,
   judgeVolume,
-  keepsSection,
   lastWeeks,
   monthsBetween,
   type Period,
   type ReadNote,
   type SourceCheckSettings,
   type SurveyedNote,
+  type Verdict,
   worst,
 } from "../domain/source-check.ts";
 
@@ -78,13 +77,12 @@ export const checkSources =
   async (sources: Source[], { historySince, onReport }: SourceCheckRequest = {}): Promise<FeedReport[]> => {
     const today = now();
 
-    async function checkScope(feed: Feed, scope: CheckScope, periods: Period[], own: FeedCheckSettings, add: (check: CheckName, verdicts: { status: CheckStatus; message: string }[]) => void) {
+    async function checkScope(feed: Feed, scope: CheckScope, periods: Period[], own: FeedCheckSettings, add: (check: CheckName, verdicts: Verdict[]) => void) {
       const sections = feed.kind === "rss" ? undefined : feed.sections;
       const isKept = ({ section }: SurveyedNote) => !sections || keepsSection(sections, section);
       const found = await survey(surveyors, feed, periods, { notesPerPeriod: scope === "recent" ? own.notesPerWeek : own.notesPerMonth, isKept });
       if (scope === "recent") {
-        const answer = judgeAnswer(found, today, own);
-        add("answers", [answer]);
+        add("answers", judgeAnswer(found, today, own));
         if (!found.newest) return;
       }
       add("volume", judgeVolume(feed, found, scope, isKept, own));

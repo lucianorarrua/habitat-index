@@ -11,6 +11,9 @@ type Landmark = { id: number; date: string };
 const GAP_PROBES = [0, 1, 2, 5, 10, 25, 50, 100];
 /** The first step of the search for the newest note, doubled each time: about ten days of notes. */
 const FIRST_STEP = 1024;
+/** A page may fail for good, but from this share of those asked on, and at least this many, the site is what fails. */
+const MAX_FAILED_SHARE = 0.2;
+const MIN_FAILED = 5;
 /** How close, in IDs, the search for a date gets: about a quarter of a day. */
 const CLOSE_ENOUGH = 25;
 
@@ -20,8 +23,22 @@ const CLOSE_ENOUGH = 25;
  */
 export function lt10IdWalkSurveyor(http: HttpClient): FeedSurveyor<Lt10IdWalkFeed> {
   const landmarksOf = new Map<string, Landmark[]>();
+  let asked = 0;
+  let failed = 0;
 
+  /** The note, or `undefined` when LT10 has none or its page fails; it throws once too many do. */
   async function noteAt(feed: Lt10IdWalkFeed, id: number): Promise<(SurveyedNote & Landmark) | undefined> {
+    asked++;
+    try {
+      return await readNote(feed, id);
+    } catch (error) {
+      failed++;
+      if (failed >= MIN_FAILED && failed / asked >= MAX_FAILED_SHARE) throw error;
+      return undefined;
+    }
+  }
+
+  async function readNote(feed: Lt10IdWalkFeed, id: number): Promise<(SurveyedNote & Landmark) | undefined> {
     const page = await fetchLt10Note(http, feed, id);
     if (!page) return undefined;
     const date = publishedAt(page.html);
@@ -106,7 +123,7 @@ export function lt10IdWalkSurveyor(http: HttpClient): FeedSurveyor<Lt10IdWalkFee
         // Some IDs were never published or are gone: the sample says how many.
         surveyed.push({ period, notes, total: asked === 0 ? 0 : Math.round((ids * notes.length) / asked) });
       }
-      return { isSample: true, oldest: known[0]!.date, newest: known.at(-1)!.date, periods: surveyed };
+      return { isSample: true, listed: surveyed.reduce((total, { notes }) => total + notes.length, 0), undated: 0, oldest: known[0]!.date, newest: known.at(-1)!.date, periods: surveyed };
     },
   };
 }

@@ -33,8 +33,9 @@ function rssSurveyor(http: HttpClient): FeedSurveyor<RssFeed> {
 const OLDER_SITEMAPS = 3;
 
 /**
- * Reads a sitemap whole. A site may touch every sitemap of its index at once, back to 2008 in Uno's case, so their
- * `<lastmod>` does not always say which to skip: once past the ones of the periods asked, it stops.
+ * Lists every note of the periods asked, of any section. A site may touch every sitemap of its index at once, back to 2008 in Uno's case, so their
+ * `<lastmod>` does not always say which to skip: once it has read the ones of the periods asked and the next ones are
+ * older, it stops. The middle note dates a sitemap, since an old note may have been edited yesterday.
  */
 function sitemapSurveyor(http: HttpClient): FeedSurveyor<SitemapFeed> {
   const document = remembering(async (url) => {
@@ -49,14 +50,17 @@ function sitemapSurveyor(http: HttpClient): FeedSurveyor<SitemapFeed> {
       const from = periods[0]!.from;
       const all = [...notes];
       let older = 0;
+      let reached = false;
       for (const { url, modified } of children) {
         if (modified && modified < from) continue;
         const listed = (await document(url)).notes;
         all.push(...listed);
-        const dates = listed.flatMap(({ date }) => date ?? []);
-        if (dates.some((date) => date >= from)) older = 0;
-        else if (dates.length > 0) older++;
-        if (older >= OLDER_SITEMAPS && all.some(({ date }) => date !== undefined && date >= from)) break;
+        const dates = listed.flatMap(({ date }) => date ?? []).sort();
+        const middle = dates[Math.floor(dates.length / 2)];
+        if (!middle) continue;
+        if (middle >= from) [reached, older] = [true, 0];
+        else older++;
+        if (reached && older >= OLDER_SITEMAPS) break;
       }
       return surveyOf(all, periods);
     },

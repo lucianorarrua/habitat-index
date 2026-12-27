@@ -3,9 +3,10 @@ import { UsageError } from "../src/cli-errors.ts";
 import { createSourceCheck } from "../src/composition.ts";
 import type { HttpClient } from "../src/http/http-client.ts";
 import { retrying } from "../src/http/retrying.ts";
+import { keywordFilter } from "../src/incidents/index.ts";
 import { checkRequestFrom } from "../src/settings.ts";
 import { checkSummaryText, feedReportText } from "../src/source-check-text.ts";
-import { type Feed, type FeedReport, GRAN_SANTA_FE_CHECK_SETTINGS, GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES, type Source, type SourceCheckSettings } from "../src/sources/index.ts";
+import { type Feed, type FeedReport, GRAN_SANTA_FE_CHECK_SETTINGS, GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES, NO_SECTION, type Source, type SourceCheckSettings } from "../src/sources/index.ts";
 import { recorded } from "./contracts/fixtures.ts";
 import { fakeHttp, rss } from "./fake-http.ts";
 
@@ -28,7 +29,7 @@ const sitemapFeed = (sections: string[]): Feed => ({ kind: "sitemap", url: `${SI
 const settings: SourceCheckSettings = { ...GRAN_SANTA_FE_CHECK_SETTINGS, feeds: {} };
 const http = fakeHttp();
 const check = (sources: Source[], { historySince, client = http.client, now = NOW, own = settings }: { historySince?: string; client?: HttpClient; now?: Date; own?: SourceCheckSettings } = {}) =>
-  createSourceCheck({ http: client, settings: own, now: () => now })(sources, { historySince });
+  createSourceCheck({ http: client, filter: keywordFilter(), settings: own, now: () => now })(sources, { historySince });
 
 /** What a report tells a person to look at. */
 const alerts = ({ findings }: FeedReport) => findings.filter(({ status }) => status !== "ok").map(({ status, check, message }) => `${status} ${check}: ${message}`);
@@ -105,6 +106,29 @@ describe("checking that the Sources still give their notes", () => {
     expect(alerts(none!)).toContain("warning volume: week of 2026-12-13: no notes kept, when 21 are usual");
   });
 
+  it("still warns of a drop weeks after it happened, and of any week with no notes", async () => {
+    const fallen = [...serveNotes({ perDay: 10, days: 7, skip: 28 }), ...serveNotes({ perDay: 1, days: 28, slug: "hurto-en-barrio-norte" })];
+    http.serve(`${SITE}/sitemap.xml`, sitemap(fallen));
+    const [dropped] = await check([source("news", sitemapFeed(["policiales"]))]);
+
+    http.serve(`${SITE}/sitemap.xml`, sitemap(serveNotes({ perDay: 3, days: 35 }).filter(({ date }) => date >= daysAgo(14) || date < daysAgo(21))));
+    const [gap] = await check([source("news", sitemapFeed(["policiales"]))]);
+
+    expect(alerts(dropped!)).toEqual(["warning volume: week of 2026-12-13: only 7 notes kept, when 23 are usual"]);
+    expect(alerts(gap!)).toEqual([expect.stringContaining("week of 2026-11-29: no notes kept")]);
+  });
+
+  it("a feed that stopped dating most of its notes is a warning", async () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({ url: `${SITE}/n${i}`, title: "Asaltaron a un hombre en barrio Sur", publishedAt: daysAgo(i / 5) }));
+    for (const { url } of items) http.serve(url, notePage());
+    let left = 8;
+    http.serve(`${SITE}/rss`, rss(items).replace(/<pubDate>.*?<\/pubDate>/g, (date) => (left-- > 0 ? "" : date)));
+
+    const [report] = await check([source("news", rssFeed(`${SITE}/rss`))]);
+
+    expect(alerts(report!)).toEqual(["warning answers: 8 of its 10 notes have no date that can be read"]);
+  });
+
   it("notes with no date, an empty body or a title cut short are a warning, each named", async () => {
     const items = Array.from({ length: 10 }, (_, i) => ({ url: `${SITE}/policiales/robo-n${i}`, date: daysAgo(i / 5) }));
     http.serve(`${SITE}/sitemap.xml`, sitemap(items));
@@ -160,7 +184,7 @@ describe("checking the sections of a Source", () => {
     http.serve(`${SITE}/sitemap.xml`, sitemap([...kept, ...loose]));
 
     const [missed] = await check([source("news", sitemapFeed(["policiales"]))]);
-    const [covered] = await check([source("news", sitemapFeed(["policiales", ""]))]);
+    const [covered] = await check([source("news", sitemapFeed(["policiales", NO_SECTION]))]);
 
     expect(alerts(missed!)).toEqual([expect.stringContaining("the section (no section), which we do not keep, looks like it holds crimes: 6 of 36")]);
     expect(covered!.status).toBe("ok");
@@ -178,7 +202,7 @@ describe("checking the sections of a Source", () => {
 describe("checking the history", () => {
   const historySince = "2024-12-01T03:00:00.000Z";
   const monthly = (section: string, months: string[], slug = "robo") =>
-    months.flatMap((month) => Array.from({ length: 20 }, (_, i) => ({ url: `${SITE}/${section}/${slug}-${month}-n${i}`, date: `${month}-${String(i + 1).padStart(2, "0")}T12:00:00.000Z` })));
+    months.flatMap((month) => Array.from({ length: 20 }, (_, i) => ({ url: `${SITE}/${section}/${slug}-${month}-n${i}`, date: `${month}-${String(Math.floor(i * 1.4) + 1).padStart(2, "0")}T12:00:00.000Z` })));
   const MONTHS = ["2024-12", ...Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, "0")}`), ...Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`)];
   const feed: Feed = { ...sitemapFeed(["policiales", "sucesos"]), since: historySince } as Feed;
   const anyPage: HttpClient = { get: async (url) => (url.endsWith(".xml") ? http.client.get(url) : (http.requests.push(url), { status: 200, url, body: Buffer.from(notePage()) })) };
@@ -215,6 +239,14 @@ describe("checking the history", () => {
     expect(report!.status).toBe("ok");
   });
 
+  it("does not warn of a month that has just begun", async () => {
+    http.serve(`${SITE}/sitemap.xml`, sitemap([...monthly("policiales", MONTHS), ...monthly("sucesos", MONTHS)]));
+
+    const [report] = await check([source("news", feed)], { historySince, client: anyPage, now: new Date("2027-01-01T04:00:00.000Z") });
+
+    expect(alerts(report!).filter((alert) => alert.includes("2027-01:"))).toEqual([]);
+  });
+
   it("only looks at the history of the feeds that reach it, and only when asked", async () => {
     http.serve(`${SITE}/sitemap.xml`, sitemap(monthly("policiales", MONTHS)));
     http.serve(`${SITE}/rss`, rss([{ url: `${SITE}/n1`, title: "Robo", publishedAt: daysAgo(0.1) }]));
@@ -239,6 +271,20 @@ describe("checking the history", () => {
     expect(report!.status).toBe("ok");
     const read = http.requests.filter((url) => url.endsWith(".xml"));
     expect(read).toEqual([`${SITE}/sitemap.xml`, ...[...months, "2024-11", "2024-10", "2024-09"].map(child)]);
+  });
+});
+
+describe("an index of sitemaps sorted from the oldest", () => {
+  it("is read up to the newest one, even when an old note was just edited", async () => {
+    const child = (name: string) => `${SITE}/${name}.xml`;
+    const old = ["2010-08", "2010-09", "2010-10", "2010-11"];
+    http.serve(`${SITE}/sitemap.xml`, `<sitemapindex>${[...old, "now"].map((name) => `<sitemap><loc>${child(name)}</loc><lastmod>${daysAgo(1)}</lastmod></sitemap>`).join("")}</sitemapindex>`);
+    for (const name of old) http.serve(child(name), sitemap([1, 2, 3].map((day) => ({ url: `${SITE}/policiales/viejo-${name}-${day}`, date: name === "2010-08" && day === 1 ? daysAgo(1) : `${name}-0${day}T12:00:00.000Z` }))));
+    http.serve(child("now"), sitemap(serveNotes({ perDay: 3, days: 35 })));
+
+    const [report] = await check([source("news", sitemapFeed(["policiales"]))]);
+
+    expect(report!.findings.find(({ check }) => check === "volume")!.message).toMatch(/2026-11-15 21, .*2026-12-13 22$/);
   });
 });
 
@@ -270,6 +316,19 @@ describe("LT10's change of sections (recorded pages of 2025)", () => {
     const [report] = await checkLt10(configured.sections);
 
     expect(alerts(report!).filter((alert) => alert.includes("which we do not keep"))).toEqual([]);
+  });
+
+  it("goes on when a few pages fail, and is a failure when most do", async () => {
+    const failing = (every: number): HttpClient => {
+      let asked = 0;
+      return { get: async (url) => (++asked % every === 0 ? { status: 500, url, body: Buffer.from("") } : lt10.get(url)) };
+    };
+
+    const [some] = await check([source("lt10", configured)], { client: failing(15), now });
+    const [most] = await check([source("lt10", configured)], { client: failing(2), now });
+
+    expect(some!.status).not.toBe("failure");
+    expect(alerts(most!)).toContainEqual(expect.stringMatching(/^failure answers: .*answered 500/));
   });
 
   it("is a failure when the section of its pages cannot be read any more", async () => {

@@ -14,7 +14,7 @@ export const GRAN_SANTA_FE_CHECK_SETTINGS: SourceCheckSettings = {
   minExpectedNotes: 3,
   recentPages: 5,
   pagesPerMonth: 3,
-  notesPerWeek: 25,
+  notesPerWeek: 40,
   notesPerMonth: 40,
   bodyChars: { min: 200, max: 40_000 },
   maxDefectShare: 0.4,

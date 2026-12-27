@@ -26,7 +26,7 @@ import {
   type HistoryWindow,
   listExtractedIncidents,
   judgeReserve,
-  keywordFilter,
+  type PublicationFilter,
   type LlmStages,
   monthlyBudget,
   pendingIncidents,
@@ -125,9 +125,8 @@ function readPage(html: string): NotePage {
   return { headline: text.slice(0, text.length - body.length).trim(), body, publishedAt: publishedAtIn(html) };
 }
 
-/** The check of the Sources, apart from the pipeline: it takes no database and no models, so it can neither write nor spend. */
-export function createSourceCheck({ http, settings, now }: { http: HttpClient; settings: SourceCheckSettings; now?: () => Date }) {
-  const filter = keywordFilter();
+/** The check of the Sources, apart from the pipeline: it takes no database, so it cannot write, and only a filter, which the entry point chooses. */
+export function createSourceCheck({ http, filter, settings, now }: { http: HttpClient; filter: PublicationFilter; settings: SourceCheckSettings; now?: () => Date }) {
   const pages = httpPageFetcher(http);
   return checkSources({
     surveyors: feedSurveyors(http),
@@ -141,7 +140,7 @@ export function createSourceCheck({ http, settings, now }: { http: HttpClient; s
   });
 }
 
-/** The only place where adapters are injected into the use cases. */
+/** The pipeline, with its adapters injected into the use cases: this file is the only place that does it. */
 export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, urbanArea, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {
   const { cities } = urbanArea;
   const urbanAreas = drizzleUrbanAreaRepository(db);

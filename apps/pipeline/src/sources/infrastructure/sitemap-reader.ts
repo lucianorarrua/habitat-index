@@ -1,8 +1,7 @@
 import { gunzipSync } from "node:zlib";
 import { getOk, type HttpClient } from "../../http/http-client.ts";
 import type { FeedReader } from "../domain/ports.ts";
-import type { SitemapFeed } from "../domain/source.ts";
-import { keepsSection, NO_SECTION } from "../domain/source-check.ts";
+import { keepsSection, NO_SECTION, type SitemapFeed } from "../domain/source.ts";
 import { isoDate, parseXml, scanStart, sinceMark, textOf, type XmlNode } from "./xml.ts";
 
 type SitemapEntry = { url: string; date?: string; title?: string; publishedAt?: string };

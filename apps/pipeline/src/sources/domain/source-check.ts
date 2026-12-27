@@ -1,4 +1,4 @@
-import type { Feed } from "./source.ts";
+import { type Feed, NO_SECTION } from "./source.ts";
 
 /** A stretch of time a check looks at, a week or a month: from `from` up to, not including, `to` (ISO 8601). */
 export type Period = { label: string; from: string; to: string };
@@ -28,6 +28,9 @@ export type PeriodSurvey = {
 export type FeedSurvey = {
   /** Whether `notes` is a sample of each period, rather than all it published. */
   isSample: boolean;
+  /** How many notes it lists, and how many of them have no date that can be read, so are in no period. */
+  listed: number;
+  undated: number;
   /** The dates of the oldest and newest notes seen, in or out of the periods; `undefined` when it lists none. */
   oldest?: string;
   newest?: string;
@@ -107,13 +110,16 @@ export function monthsBetween(since: string, now: Date): Period[] {
   return months;
 }
 
-/** Splits the notes a feed lists whole into the periods asked. */
-export function surveyOf(notes: SurveyedNote[], periods: Period[]): FeedSurvey {
+/** Splits the notes a feed lists whole into the periods asked; one it lists twice, as Aire's sitemaps do, counts once. */
+export function surveyOf(listed: SurveyedNote[], periods: Period[]): FeedSurvey {
+  const notes = [...new Map(listed.map((note) => [note.url, note])).values()];
   const dated = notes.filter((note) => note.date !== undefined);
   if (notes.length > 0 && dated.length === 0) throw new FeedUnreadable(`none of its ${notes.length} notes has a date that can be read`);
   const dates = dated.map(({ date }) => date!).sort();
   return {
     isSample: false,
+    listed: notes.length,
+    undated: notes.length - dated.length,
     oldest: dates[0],
     newest: dates.at(-1),
     periods: periods.map((period) => {
@@ -132,7 +138,8 @@ function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
-type Verdict = { status: CheckStatus; message: string };
+/** What a check says of one thing it looked at. */
+export type Verdict = { status: CheckStatus; message: string };
 const ok = (message: string): Verdict => ({ status: "ok", message });
 const warning = (message: string): Verdict => ({ status: "warning", message });
 const failure = (message: string): Verdict => ({ status: "failure", message });
@@ -146,19 +153,21 @@ function median(values: number[]): number {
   return sorted.length % 2 === 1 ? sorted[middle]! : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-/** The feed gives notes, and recent ones. */
-export function judgeAnswer(survey: FeedSurvey, now: Date, { maxAgeDays }: FeedCheckSettings): Verdict {
-  if (!survey.newest) return failure("it answers, but lists no notes");
+/** The feed gives notes, dated and recent ones. */
+export function judgeAnswer(survey: FeedSurvey, now: Date, { maxAgeDays, maxDefectShare }: FeedCheckSettings): Verdict[] {
+  if (!survey.newest) return [failure("it answers, but lists no notes")];
+  const undated = survey.undated / survey.listed >= maxDefectShare ? [warning(`${survey.undated} of its ${survey.listed} notes have no date that can be read`)] : [];
   const days = (now.getTime() - Date.parse(survey.newest)) / DAY_MS;
   const message = `newest note of ${survey.newest.slice(0, 16)}Z`;
-  return days > maxAgeDays ? failure(`${message}, over ${maxAgeDays} days old`) : ok(message);
+  return [...undated, days > maxAgeDays ? failure(`${message}, over ${maxAgeDays} days old`) : ok(message)];
 }
 
 const keptIn = ({ notes }: PeriodSurvey, isKept: (note: SurveyedNote) => boolean) => notes.filter(isKept).length;
 
 /**
  * Compares how many notes each period gave with the usual one: the last week with the weeks before it, or every month
- * with the median month. Counts are of the notes kept or, in a sampled feed, of all the site published, since the few
+ * with the median month. A week with none is reported wherever it falls. The usual week is the mean or the median,
+ * whichever is higher, so that a fall already a few weeks old still shows. Counts are of the notes kept or, in a sampled feed, of all the site published, since the few
  * notes kept in a sample vary too much by chance. A feed that only lists its latest notes has no weeks to compare.
  */
 export function judgeVolume(feed: Feed, survey: FeedSurvey, scope: CheckScope, isKept: (note: SurveyedNote) => boolean, settings: FeedCheckSettings): Verdict[] {
@@ -171,20 +180,27 @@ export function judgeVolume(feed: Feed, survey: FeedSurvey, scope: CheckScope, i
   }
   const counts = covered.map((p) => ({ label: p.period.label, days: daysIn(p.period), count: survey.isSample ? p.total : keptIn(p, isKept) }));
   const rate = ({ count, days }: (typeof counts)[number]) => count / days;
-  const judged = scope === "recent" ? counts.slice(-1) : counts;
+  const last = counts.at(-1)!;
   const reference = scope === "recent" ? counts.slice(0, -1) : counts;
-  const usualRate = median(reference.map(rate));
+  const rates = reference.map(rate);
+  const usualRate = scope === "recent" ? Math.max(median(rates), sum(rates) / Math.max(1, rates.length)) : median(rates);
   const what = survey.isSample ? "published (about)" : "kept";
-  const verdicts = judged.flatMap((period) => {
+  if (counts.every(({ count }) => count === 0)) return [warning(`no notes ${what} since ${covered[0]!.period.from.slice(0, 10)}`)];
+  const verdicts = counts.flatMap((period) => {
     const usual = Math.round(usualRate * period.days);
     const against = reference.length > 0 ? `, when ${usual} are usual` : "";
+    // A month that has just begun has none to be expected yet.
+    if (period.count === 0 && usual === 0) return [];
     if (period.count === 0) return [warning(`${period.label}: no notes ${what}${against}`)];
+    if (scope === "recent" && period !== last) return [];
     const isDrop = usual >= settings.minUsualToCompare && rate(period) < settings.minShareOfUsual * usualRate;
     return isDrop ? [warning(`${period.label}: only ${period.count} notes ${what}${against}`)] : [];
   });
   if (survey.isSample) {
+    const asked = scope === "recent" ? settings.notesPerWeek : settings.notesPerMonth;
     for (const p of covered) {
-      if (p.notes.length >= settings.notesPerWeek && keptIn(p, isKept) === 0) verdicts.push(warning(`${p.period.label}: none of the ${p.notes.length} notes sampled is of a section we keep`));
+      // A short sample, of a period that is just starting, may well have none.
+      if (p.notes.length >= asked / 2 && keptIn(p, isKept) === 0) verdicts.push(warning(`${p.period.label}: none of the ${p.notes.length} notes sampled is of a section we keep`));
     }
   }
   return [...verdicts, ok(`notes ${what}: ${counts.map(({ label, count }) => `${label.replace("week of ", "")} ${count}`).join(", ")}`)];
@@ -194,12 +210,6 @@ export function judgeVolume(feed: Feed, survey: FeedSurvey, scope: CheckScope, i
 type SectionTally = { section: string; kept: boolean; notes: number; crimes: number; examples: string[] };
 
 const nameOf = (section: string) => (section === NO_SECTION ? "(no section)" : `"${section}"`);
-
-/** The section of the notes that a site publishes right under its root, such as `/a-headline-n123.html`. */
-export const NO_SECTION = "";
-
-/** Whether a feed that only keeps `sections` keeps a note of this one; without `sections`, it keeps all it can place. */
-export const keepsSection = (sections: string[] | undefined, section: string | undefined) => section !== undefined && (!sections || sections.includes(section));
 
 /** Whether some part of the period falls within the section's life. */
 const isAliveIn = ({ since, until }: SectionLife, { from, to }: Period) => (!since || to > since) && (!until || from < until);
@@ -224,7 +234,8 @@ function missingRuns(section: string, periods: PeriodSurvey[], minExpectedNotes:
 
 /**
  * Compares the sections the site publishes with the ones the feed keeps. It reports a kept section that is not there
- * (any more), and one not kept whose headlines look like crimes: together, how a site renaming its sections looks.
+ * (any more), and one not kept whose headlines look like crimes: together, how a site renaming its sections looks. When
+ * no note's section can be read the site changed its pages, which is a failure.
  */
 export function judgeSections(sections: string[], survey: FeedSurvey, scope: CheckScope, isCrime: (note: SurveyedNote) => boolean, settings: FeedCheckSettings): Verdict[] {
   const notes = survey.periods.flatMap((p) => p.notes);
