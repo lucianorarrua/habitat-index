@@ -4,6 +4,7 @@ import { type BackfillLock, backfillLock } from "./backfill-lock.ts";
 import { UsageError } from "./cli-errors.ts";
 import type { HttpClient } from "./http/http-client.ts";
 import {
+  articleText,
   assessHistory,
   assessPending,
   assessPublications,
@@ -25,6 +26,7 @@ import {
   type HistoryWindow,
   listExtractedIncidents,
   judgeReserve,
+  keywordFilter,
   type LlmStages,
   monthlyBudget,
   pendingIncidents,
@@ -49,17 +51,23 @@ import {
   drizzlePublicationRepository,
   httpPageFetcher,
   listPublications,
+  publishedAtIn,
   storePublication,
 } from "./publications/index.ts";
 import {
+  checkSources,
   drizzleSourceRepository,
   type FeedReaders,
+  feedSurveyors,
   listFeeds,
   loadSources,
   lt10IdWalkReader,
+  type NotePage,
+  noteReader,
   rssReader,
   scanFeed,
   sitemapReader,
+  type SourceCheckSettings,
 } from "./sources/index.ts";
 import {
   drizzleCensusRepository,
@@ -109,6 +117,29 @@ export type BackfillRun = {
   /** Hears what this run's calls used, also when something stops it. */
   onUsed?: (stages: StageSpend[]) => void;
 };
+
+/** What the pipeline reads in a page: `articleText` puts the headline first, unless it is given another. */
+function readPage(html: string): NotePage {
+  const body = articleText(html, "");
+  const text = articleText(html, null);
+  return { headline: text.slice(0, text.length - body.length).trim(), body, publishedAt: publishedAtIn(html) };
+}
+
+/** The check of the Sources, apart from the pipeline: it takes no database and no models, so it can neither write nor spend. */
+export function createSourceCheck({ http, settings, now }: { http: HttpClient; settings: SourceCheckSettings; now?: () => Date }) {
+  const filter = keywordFilter();
+  const pages = httpPageFetcher(http);
+  return checkSources({
+    surveyors: feedSurveyors(http),
+    notes: noteReader(async (url) => (await pages.fetch(url)).content, readPage),
+    async looksLikeCrime(headlines) {
+      const { answers } = await filter.filter(headlines.map((title) => ({ url: "", title, text: "", publishedOn: "" })));
+      return answers.map((answer) => "passes" in answer && answer.passes);
+    },
+    settings,
+    now,
+  });
+}
 
 /** The only place where adapters are injected into the use cases. */
 export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geocoders, urbanArea, assessment, history, backfillBudgetUsd = () => BACKFILL_BUDGET_USD, lock = backfillLock(db) }: PipelineOptions) {

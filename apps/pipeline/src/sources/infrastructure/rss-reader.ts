@@ -5,7 +5,7 @@ import { isoDate, parseXml, sinceMark, textOf, type XmlNode } from "./xml.ts";
 
 type RssEntry = { url: string; title?: string; date?: string };
 
-function rssEntries(channel: XmlNode): RssEntry[] {
+export function rssEntries(channel: XmlNode): RssEntry[] {
   return ((channel.item as XmlNode[] | undefined) ?? []).flatMap((item) => {
     const url = textOf(item.link);
     return url ? [{ url, title: textOf(item.title), date: isoDate(textOf(item.pubDate)) }] : [];

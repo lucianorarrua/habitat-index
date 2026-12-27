@@ -6,3 +6,8 @@ export { rssReader } from "./infrastructure/rss-reader.ts";
 export { sitemapReader } from "./infrastructure/sitemap-reader.ts";
 export { lt10IdWalkReader } from "./infrastructure/lt10-id-walk-reader.ts";
 export { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./infrastructure/gran-santa-fe-sources.ts";
+export { checkSources, type SourceCheckRequest } from "./application/check-sources.ts";
+export { type FeedReport, NO_SECTION, type NotePage, type SourceCheckSettings } from "./domain/source-check.ts";
+export { feedSurveyors } from "./infrastructure/feed-surveyors.ts";
+export { GRAN_SANTA_FE_CHECK_SETTINGS } from "./infrastructure/gran-santa-fe-check-settings.ts";
+export { noteReader } from "./infrastructure/note-reader.ts";

@@ -1,4 +1,5 @@
 import type { DiscoveredPublication, Feed, FeedScan, FeedState, Source } from "./source.ts";
+import type { FeedSurvey, NotePage, Period, SurveyedNote } from "./source-check.ts";
 
 export interface SourceRepository {
   /**
@@ -22,3 +23,19 @@ export type FeedReaders = { [K in Feed["kind"]]: FeedReader<Extract<Feed, { kind
 export interface PublicationQueue {
   enqueue(publications: (DiscoveredPublication & { sourceSlug: string; historical?: boolean })[]): Promise<void>;
 }
+
+/** Lists what a feed's site publishes in some periods, also what the feed's reader discards. */
+export interface FeedSurveyor<F extends Feed = Feed> {
+  /** `notesPerPeriod` is how many to sample in a site that cannot list them all. Throws `FeedUnreadable` when it does not understand the site. */
+  survey(feed: F, periods: Period[], options: { notesPerPeriod: number; isKept: (note: SurveyedNote) => boolean }): Promise<FeedSurvey>;
+}
+
+export type FeedSurveyors = { [K in Feed["kind"]]: FeedSurveyor<Extract<Feed, { kind: K }>> };
+
+/** Reads a note's page as the pipeline does, fetching it unless the survey already did. */
+export interface NoteReader {
+  read(note: SurveyedNote): Promise<NotePage>;
+}
+
+/** Tells, for each headline, whether it looks like one of a crime. */
+export type CrimeSpotter = (headlines: string[]) => Promise<boolean[]>;

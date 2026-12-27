@@ -1,4 +1,5 @@
 import type { Source } from "../domain/source.ts";
+import { NO_SECTION } from "../domain/source-check.ts";
 
 /**
  * The historical load: the 24 months from 2024-12-01 up to 2026-12-01, at midnight in Santa Fe (UTC-3). Its
@@ -27,7 +28,8 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
         url: "https://www.airedesantafe.com.ar/sitemap/news-full/sitemap-index.xml",
         historical: true,
         schedule: "30 5 * * *",
-        sections: ["policiales", "santa-fe"],
+        // Some notes come out under no section, robberies in the city among them (seen 2026-12-27 by `check-sources`).
+        sections: ["policiales", "santa-fe", "judiciales", NO_SECTION],
         since: HISTORY_SINCE,
       },
     ],
@@ -89,7 +91,7 @@ export const GRAN_SANTA_FE_SOURCES: Source[] = [
         url: "https://www.unosantafe.com.ar/sitemap/news-full/sitemap-index.xml",
         historical: true,
         schedule: "15 5 * * *",
-        sections: ["policiales", "santa-fe"],
+        sections: ["policiales", "santa-fe", "judiciales", NO_SECTION],
         since: HISTORY_SINCE,
       },
     ],

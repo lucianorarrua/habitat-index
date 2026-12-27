@@ -1,38 +1,8 @@
-import { type HttpClient, HttpError } from "../../http/http-client.ts";
+import type { HttpClient } from "../../http/http-client.ts";
 import type { FeedReader } from "../domain/ports.ts";
 import type { DiscoveredPublication, Lt10IdWalkFeed } from "../domain/source.ts";
-
-const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-
-const decode = (text: string) =>
-  text
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .trim();
-
-/** "Martes 01 de Diciembre de 2026 - 20:39 hs", in Argentina's time (UTC-3, no daylight saving). */
-function publishedAt(html: string): string | undefined {
-  const match = /class=['"]date-post['"][^>]*>[^<]*?(\d{1,2}) de (\p{L}+) de (\d{4}) - (\d{1,2}):(\d{2})/iu.exec(html);
-  if (!match) return undefined;
-  const [, day, monthName, year, hour, minute] = match;
-  const month = MONTHS.indexOf(monthName!.toLowerCase());
-  if (month < 0) return undefined;
-  return new Date(Date.UTC(Number(year), month, Number(day), Number(hour) + 3, Number(minute))).toISOString();
-}
-
-const sectionInPage = (html: string) => /class=['"]categorie-post['"][^>]*>\s*<a[^>]*href=['"]\/seccion\/([^'"/?#]+)/i.exec(html)?.[1];
-
-/** The title may hold the other kind of quote: content='Un "abuelo" entró a robar'. */
-const titleOf = (html: string) => {
-  const title = /<meta[^>]*property=['"]og:title['"][^>]*content=(['"])(.*?)\1/i.exec(html)?.[2];
-  return title ? decode(title) : undefined;
-};
-
-/** LT10 answers 200 with a "Página no encontrada" page for an ID it does not have. */
-const isMissing = (status: number, html: string) => status === 404 || /<title>\s*Página no encontrada/i.test(html);
+import { keepsSection } from "../domain/source-check.ts";
+import { fetchLt10Note, publishedAt, sectionInPage, titleOf } from "./lt10-page.ts";
 
 /** How far past a run of missing IDs the walk looks for a note, to tell a gap from the head. */
 const PROBE_DISTANCES = [100, 1000];
@@ -44,14 +14,7 @@ const PROBE_DISTANCES = [100, 1000];
  * they are the head, and the mark stays at the last note found so they are asked again next scan.
  */
 export function lt10IdWalkReader(http: HttpClient): FeedReader<Lt10IdWalkFeed> {
-  async function page(feed: Lt10IdWalkFeed, id: number) {
-    const url = feed.url.replace("{id}", String(id));
-    const response = await http.get(url);
-    const html = response.body.toString("utf8");
-    if (isMissing(response.status, html)) return undefined;
-    if (response.status >= 400) throw new HttpError(url, response.status);
-    return { url, html };
-  }
+  const page = (feed: Lt10IdWalkFeed, id: number) => fetchLt10Note(http, feed, id);
 
   async function existsBeyond(feed: Lt10IdWalkFeed, id: number) {
     for (const distance of PROBE_DISTANCES) {
@@ -77,8 +40,7 @@ export function lt10IdWalkReader(http: HttpClient): FeedReader<Lt10IdWalkFeed> {
         const { url, html } = note;
         misses = 0;
         lastFound = id;
-        const section = sectionInPage(html);
-        if (section && feed.sections.includes(section)) {
+        if (keepsSection(feed.sections, sectionInPage(html))) {
           discovered.push({ url, title: titleOf(html), publishedAt: publishedAt(html), content: html });
         }
       }

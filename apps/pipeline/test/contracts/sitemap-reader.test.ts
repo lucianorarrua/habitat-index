@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type SitemapFeed, sitemapReader } from "../../src/sources/index.ts";
+import { GRAN_SANTA_FE_SOURCES, type SitemapFeed, sitemapReader } from "../../src/sources/index.ts";
 import { fakeHttp } from "../fake-http.ts";
 import { recorded } from "./fixtures.ts";
 
@@ -87,6 +87,17 @@ describe("sitemap reader contract (recorded responses)", () => {
         publishedAt: "2026-12-03T21:24:44.000Z",
       },
     ]);
+  });
+
+  it.each(["aire", "uno"])("keeps, as configured for %s, the court notes and the ones published under no section", async (slug) => {
+    const configured = GRAN_SANTA_FE_SOURCES.find((source) => source.slug === slug)!.feeds.find((feed) => feed.kind === "sitemap")!;
+    const http = fakeHttp();
+    http.serve(configured.url, recorded("uno-sitemap-202612.xml"));
+
+    const { discovered } = await sitemapReader(http.client).read(configured, null);
+
+    // All but the one of `ovacion`, sports. Both sites run on the same CMS, whose URLs are alike.
+    expect(discovered.map(({ url }) => new URL(url).pathname.replace(/[^/]*$/, ""))).toEqual(["/", "/judiciales/", "/policiales/"]);
   });
 
   it("without sections, keeps every URL", async () => {
