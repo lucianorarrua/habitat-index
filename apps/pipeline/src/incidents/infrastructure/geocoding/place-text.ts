@@ -1,3 +1,5 @@
+import { normalizePlaceName } from "../../domain/locality.ts";
+
 /**
  * Words that introduce a place without being part of its name, one after another: "esquina de", "en la intersección
  * de", "inmediaciones del cruce de". Without a "de", "del" or "entre", only before two streets: "Cruce Arenales 2300"
@@ -9,11 +11,16 @@ const LEAD_IN =
 /** The article before "calle" or "avenida", at the start or in a corner's second street: "Las Heras" keeps its own. */
 const STREET_ARTICLE = /(^\s*|\s[ye]\s+)(?:la|las)\s+(?=(?:calles?|avenidas?|av(?:da)?\.?)\s)/gi;
 
+/** A date's ordinal first day: "1ro de Mayo", "1° de Mayo", "Primero de Mayo". Geocoders only know "1 de Mayo". */
+const FIRST_OF_MONTH =
+  /(?<![\p{L}\d])(?:1\s*\.?\s*(?:°|º|ro|er|ero)\.?|primero)\s+de\s+(?=(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)(?!\p{L}))/giu;
+
 /**
  * The place as the Publication words it, cleaned for a geocoder: no words that only introduce it (see `LEAD_IN`), no
  * aside in parentheses or after a comma ("Espora al 3500 (barbería)", "Urquiza al 3026, entre Crespo y Suipacha"), no
  * leading "calle", "calles" or "avenidas" before a name, and "al" dropped before a door number ("Córdoba al 2200" is
- * "Córdoba 2200"), with no dot for the thousands ("al 2.100").
+ * "Córdoba 2200"), with no dot for the thousands ("al 2.100"), and a date's first day as a number ("1ro de Mayo" is
+ * "1 de Mayo").
  */
 export function addressText(locationText: string): string {
   return locationText
@@ -25,6 +32,7 @@ export function addressText(locationText: string): string {
     // "calle 18" is a numbered street's name: only "calle" before a name is dropped.
     .replace(/^\s*calle\s+(?=\D)/i, "")
     .replace(/\s+(y|e)\s+calle\s+(?=\D)/i, " $1 ")
+    .replace(FIRST_OF_MONTH, "1 de ")
     .replace(/\s+al\s+(\d+)/i, " $1")
     .replace(/\s(\d{1,2})\.(\d{3})$/, " $1$2")
     .replace(/\s{2,}/g, " ")
@@ -53,7 +61,79 @@ export function streetAndNumber(text: string): { street: string; number: string 
   return match ? { street: match[1]!.trim(), number: match[2]! } : null;
 }
 
-/** The first street of an intersection ("Bv. Gálvez y Rivadavia" gives "Bv. Gálvez"). */
+/** The first street of an intersection: "Bv. Gálvez y Rivadavia" and "Bv. Gálvez casi Rivadavia" give "Bv. Gálvez". */
 export function firstStreet(text: string): string {
-  return text.split(/\s+(?:y|e)\s+/i)[0]!.trim();
+  return text.split(/\s+(?:y|e|casi|entre(?!\s+r[ií]os))\s+/i)[0]!.trim();
+}
+
+/** Words that say what kind of way it is, or only join others: they may differ or be missing in the same street. */
+const KIND_WORDS = new Set(
+  "calle calles avenida avenidas av avda avdas bulevar boulevard bv blvd bvar pasaje pasajes pje psje publico diagonal diag peatonal paseo camino callejon cjon numero nro en de del la las lo los el".split(" "),
+);
+
+/** Titles before a person's name, whole or abbreviated: "Gral. Paz" is "General Paz", and "López" is "General López". */
+const TITLES = new Set(
+  "general gral grl doctor dr doctora dra monsenor mons ingeniero ing presbitero pbro padre fray intendente int gobernador gob gdor coronel cnel capitan cap teniente tte almirante alte almte presidente pte pdte sargento sgto comandante cte cmte brigadier brig profesor prof don".split(" "),
+);
+
+/** What a road is called besides its number: "Ruta 11" has no other name. */
+const ROAD_WORDS = new Set(["ruta", "nacional", "provincial", "autopista", "kilometro", "km"]);
+
+const NUMBER_WORDS = new Map(
+  "uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve treinta"
+    .split(" ")
+    .map((word, index) => [word, String(index + 1)]),
+);
+
+/** Spells alike the letters that sound alike in Spanish: "Zaspe" and "Zazpe", "Casanelo" and "Cassanello". */
+const bySound = (word: string) =>
+  word
+    .replace(/c(?=[ei])|z/g, "s")
+    .replace(/v/g, "b")
+    .replace(/y/g, "i")
+    .replace(/(.)\1+/g, "$1");
+
+/** What tells a street from another: the words of its name and its numbers. */
+function streetName(text: string): { words: string[]; numbers: string[] } {
+  const plain = normalizePlaceName(text.replace(/\([^)]*\)/g, "").replace(FIRST_OF_MONTH, "1 de "));
+  // An initial says too little to compare: "J. J. Paso" is "Juan José Paso".
+  const tokens = (plain.match(/\d+|[a-z]{2,}/g) ?? []).map((token) => NUMBER_WORDS.get(token) ?? token);
+  const isNumber = (token: string) => /^\d/.test(token);
+  const words = tokens.filter((token) => !isNumber(token) && !KIND_WORDS.has(token));
+  const named = words.filter((word) => !TITLES.has(word));
+  const numbers = tokens.filter(isNumber);
+  // "La Rioja 2400" ends in a door number; "Pasaje 531" and "Ruta 168" are named by theirs.
+  if (/\s\d{3,5}$/.test(plain) && words.some((word) => !ROAD_WORDS.has(word))) numbers.pop();
+  return { words: (named.length > 0 ? named : words).map(bySound), numbers };
+}
+
+/** Whether two words differ in one letter at most: changed, missing or added. */
+function oneLetterApart(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  let start = 0;
+  while (start < short.length && short[start] === long[start]) start++;
+  return short.slice(long.length === short.length ? start + 1 : start) === long.slice(start + 1);
+}
+
+/** What a Publication says before a street's name, in lower case: "cochera en Rivadavia", "pasillo de calle Vera Mujica". */
+const BEFORE_NAME = /^[^\p{Lu}\d]+(?=\p{Lu})/u;
+
+/** The shortest word that a different letter leaves recognizable by itself: "Tomás" is not "Tobas". */
+const TYPO_LENGTH = 6;
+
+/**
+ * Whether the street a geocoder found is the one asked for. One name may be a part of the other ("Carranza" and "Adolfo
+ * S. Carranza", or "cochera en Rivadavia"), with other accents, abbreviations, title or kind of way, or a letter
+ * apart, but its numbers never change: "1 de Mayo" is not "25 de Mayo".
+ */
+export function sameStreet(asked: string, found: string): boolean {
+  const a = streetName(asked.replace(BEFORE_NAME, ""));
+  const b = streetName(found);
+  if ([...a.numbers].sort().join() !== [...b.numbers].sort().join()) return false;
+  const [part, whole] = a.words.length <= b.words.length ? [a.words, b.words] : [b.words, a.words];
+  if (part.length === 0) return whole.length === 0 && a.numbers.length > 0;
+  const sharesAWord = part.some((word) => whole.includes(word));
+  return part.every((word) =>
+    whole.some((other) => word === other || ((sharesAWord || Math.min(word.length, other.length) >= TYPO_LENGTH) && oneLetterApart(word, other))),
+  );
 }
