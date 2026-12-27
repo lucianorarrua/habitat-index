@@ -1,5 +1,6 @@
-import type { LayerSource, SecurityLayerExport } from "@habitat/shared";
+import type { HousingCostLayerExport, LayerSource, SecurityLayerExport } from "@habitat/shared";
 import type { AreaPolygon } from "./grid.ts";
+import type { ListingReading } from "./listings.ts";
 
 export interface LayerAreaRepository {
   /** The polygon of the loaded urban area, or `undefined` when none with that slug is loaded. */
@@ -12,7 +13,14 @@ export interface LayerAreaRepository {
   dwellingDensity(slug: string, cells: Iterable<string>): Promise<{ source: LayerSource; dwellingsPerKm2: Map<string, number> } | undefined>;
 }
 
+/** Where the listings come from. Another source is another adapter. */
+export interface ListingReader {
+  /** Every listing active on a day, for sale; `UnusableListings` when it cannot tell them. */
+  read(): Promise<ListingReading>;
+}
+
 /** Where each urban area's static Layers end up. */
 export interface LayerExportTarget {
   writeSecurityLayer(slug: string, content: SecurityLayerExport): Promise<void>;
+  writeHousingCostLayer(slug: string, content: HousingCostLayerExport): Promise<void>;
 }

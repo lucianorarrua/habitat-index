@@ -44,7 +44,7 @@ import {
   startWorkers,
   unscheduleScans,
 } from "./jobs.ts";
-import { analyzeSecurityIndex, drizzleLayerAreaRepository, exportSecurityLayer, fileLayerExportTarget } from "./layers/index.ts";
+import { analyzeSecurityIndex, drizzleLayerAreaRepository, exportHousingCostLayer, exportSecurityLayer, fileLayerExportTarget, fileListingReader } from "./layers/index.ts";
 import {
   drizzlePublicationRepository,
   httpPageFetcher,
@@ -85,9 +85,9 @@ export type PipelineOptions = {
   geocoders: Geocoder[];
   /**
    * The configured urban area: what belongs to each of its cities, for the localities that Publications name, how
-   * its security index is computed, and its slug, which the worker exports.
+   * its indexes are computed, and its slug, which the worker exports.
    */
-  urbanArea: Pick<UrbanArea, "slug" | "cities" | "securityIndex">;
+  urbanArea: Pick<UrbanArea, "slug" | "cities" | "securityIndex" | "housingCost">;
   /** Monthly model budget, and the clock that every budget and the export read, overridable for tests. */
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
@@ -155,6 +155,10 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     return { ...exported, securityLayer };
   };
 
+  /** Exports the housing cost Layer from a file of listings. It does not read the Incidents nor touch their files. */
+  const exportHousingCost = (slug: string, listingsFile: string) =>
+    exportHousingCostLayer(layerAreas, layerTarget, urbanArea.housingCost, assessment?.now)(slug, fileListingReader(listingsFile));
+
   /** Measures the index over the Incidents an export would write now. It writes nothing, in the database or in files. */
   const analyzeIndex = async (slug: string, options?: { radiusMeters?: number }) => {
     const collected = await collectIncidents(incidents, assessment?.now)(slug);
@@ -172,6 +176,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     loadCensus: loadCensus(census),
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
     exportIncidentsAndLayer,
+    exportHousingCostLayer: exportHousingCost,
     analyzeSecurityIndex: analyzeIndex,
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),

@@ -1,4 +1,4 @@
-import { bandCount, type SecurityLayerExport, type SecurityZone } from "@habitat/shared";
+import { bandCount, type SecurityLayerExport, type LayerZone } from "@habitat/shared";
 import { type Ref, useId } from "react";
 import { bandPhrase, bandTone } from "./bands.ts";
 import { WeightedSum } from "./figure.tsx";
@@ -10,7 +10,7 @@ import { zoneSummary } from "./zones.ts";
 
 type Props = {
   ref: Ref<HTMLElement>;
-  zone: SecurityZone;
+  zone: LayerZone;
   layer: SecurityLayerExport;
   /** Opens the panel of the Cell that was tapped, which names its Incidents. */
   onOpenCell: () => void;

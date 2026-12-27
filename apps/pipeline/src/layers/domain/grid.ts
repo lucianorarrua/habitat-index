@@ -16,6 +16,18 @@ export const cellsTouching = (polygon: AreaPolygon, resolution: number): Set<str
 
 export const cellAt = ({ longitude, latitude }: Point, resolution: number): string => latLngToCell(latitude, longitude, resolution);
 
+/** Whether a point is inside the polygon, and not in one of its holes: a line from it to the east crosses its rings an odd number of times. */
+export function isInside(polygon: AreaPolygon, { longitude, latitude }: Point): boolean {
+  let inside = false;
+  for (const ring of polygon.flat()) {
+    ring.forEach(([x, y], i) => {
+      const [previousX, previousY] = ring.at(i - 1)!;
+      if (y > latitude !== previousY > latitude && longitude < x + ((latitude - y) * (previousX - x)) / (previousY - y)) inside = !inside;
+    });
+  }
+  return inside;
+}
+
 /**
  * An Incident known only by its neighborhood, placed in equal parts in the Cells of `grid` with their center less than
  * `radiusMeters` from its point, or whole in the point's own Cell when there is none. An approximation, since the

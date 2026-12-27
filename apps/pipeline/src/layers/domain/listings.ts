@@ -1,0 +1,35 @@
+import type { ListingSource, Point } from "@habitat/shared";
+
+/**
+ * What a listing (Aviso) sells. The index counts a `ph` (a home that shares its lot) as an apartment, and nothing that is
+ * not a dwelling, as a lot or a garage.
+ */
+export const PROPERTY_TYPES = ["house", "apartment", "ph", "other"] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+/** A property for sale, with only what the index needs of it. */
+export type Listing = {
+  propertyType: PropertyType;
+  /** The asking price, in `currency`, an ISO 4217 code. */
+  price: number;
+  currency: string;
+  /** `null` when the listing does not tell it. */
+  coveredM2: number | null;
+  /** Where it is, as close as its source tells. */
+  location: Point;
+};
+
+/** A row of a reading that is not a listing: its number, from 1, and what is wrong with it. */
+export type MalformedListing = { row: number; reason: string };
+
+/** The listings that were active on a day. */
+export type ListingReading = {
+  source: ListingSource;
+  /** The day they were read, in Santa Fe. */
+  readOn: string;
+  listings: Listing[];
+  malformed: MalformedListing[];
+};
+
+/** The reading cannot be used, whole: the Layer exported before stays as it was. */
+export class UnusableListings extends Error {}

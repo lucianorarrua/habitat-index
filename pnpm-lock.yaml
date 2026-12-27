@@ -44,6 +44,9 @@ importers:
       pg-boss:
         specifier: ^12.40.1
         version: 12.40.1(@opentelemetry/api@1.10.0)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       hyparquet:
         specifier: ^1.35.3

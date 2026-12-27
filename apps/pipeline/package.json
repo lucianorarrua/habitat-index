@@ -10,6 +10,7 @@
     "evaluate": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/evaluate.ts",
     "trace-gran-santa-fe": "node scripts/trace-gran-santa-fe.ts",
     "extract-census-tracts": "node scripts/extract-census-tracts.ts",
+    "fake-listings": "node scripts/generate-fake-listings.ts",
     "calibrate-dedup": "node --env-file=../../.env.example --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/calibrate-dedup.ts"
   },
   "dependencies": {
@@ -17,7 +18,8 @@
     "@habitat/shared": "workspace:*",
     "fast-xml-parser": "^5.12.1",
     "h3-js": "^4.5.0",
-    "pg-boss": "^12.40.1"
+    "pg-boss": "^12.40.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "hyparquet": "^1.35.3",
