@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { INK, SURFACE } from "./ground.ts";
 import { FIRST_NAME_LAYER } from "./map-style.ts";
 import type { Chosen } from "./free-area.ts";
-import { ringOf } from "./security-layer.ts";
+import { ringOf } from "./ground-layer.ts";
 
 type Position = [number, number];
 /** The shape of what is chosen: a Cell's, or that of a group of them, which may have holes. */

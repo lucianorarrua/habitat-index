@@ -7,27 +7,17 @@
  *   pnpm publish:pages
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { dayOf, incidentExportSchema, urbanAreaExportSchema } from "@habitat/shared";
 import { build } from "vite";
-import { parseSecurityLayer } from "../src/security-layer.ts";
-import { DATA, isExpected, NO_JEKYLL, PAGES } from "./site-files.ts";
+import { checkData } from "./exported-data.ts";
+import { isExpected, NO_JEKYLL, PAGES } from "./site-files.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const BASE = "/habitat-index/";
 const SITE_URL = `https://lucianorarrua.github.io${BASE}`;
 const BRANCH = "refs/heads/gh-pages";
-/** A stale export fails once per Incident: the start of the error is enough. */
-const MAX_DETAIL = 500;
-
-/** How the web reads each exported file. */
-const PARSERS: Record<(typeof DATA)[number], (content: unknown) => { generatedAt: string }> = {
-  "data/gran-santa-fe/incidents.json": (content) => incidentExportSchema.parse(content),
-  "data/gran-santa-fe/security-layer.json": parseSecurityLayer,
-  "data/gran-santa-fe/urban-area.json": (content) => urbanAreaExportSchema.parse(content),
-};
 
 const runGit = (args: string[], env = process.env) =>
   execFileSync("git", args, { cwd: WEB, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], env }).trimEnd();
@@ -39,25 +29,6 @@ function sourceCommit(): string {
   return runGit(["rev-parse", "--short", "HEAD"]);
 }
 
-/** Fails unless the web can read every exported file, and prints the date of each. */
-function checkData() {
-  const missing = DATA.filter((file) => !existsSync(join(WEB, "public", file)));
-  if (missing.length > 0) {
-    throw new Error(
-      `The exported data is missing, so nothing was published:\n${missing.map((file) => `  apps/web/public/${file}`).join("\n")}\nExport it with \`pnpm -F @habitat/pipeline pipeline export\`.`,
-    );
-  }
-  for (const file of DATA) {
-    try {
-      const { generatedAt } = PARSERS[file](JSON.parse(readFileSync(join(WEB, "public", file), "utf8")));
-      console.log(`${file}: exported on ${dayOf(generatedAt)}`);
-    } catch (cause) {
-      const detail = (cause instanceof Error ? cause.message : String(cause)).slice(0, MAX_DETAIL);
-      throw new Error(`apps/web/public/${file} is not valid, so nothing was published: ${detail}`, { cause });
-    }
-  }
-}
-
 function publish(work: string, source: string) {
   const site = join(work, "site");
   const git = (...args: string[]) => runGit(args, { ...process.env, GIT_INDEX_FILE: join(work, "index") });
@@ -66,7 +37,9 @@ function publish(work: string, source: string) {
   const files = readdirSync(site, { recursive: true, withFileTypes: true })
     .filter((entry) => !entry.isDirectory())
     .map((entry) => relative(site, join(entry.parentPath, entry.name)).replaceAll(sep, "/"));
-  const absent = [...PAGES, ...DATA].filter((file) => !files.includes(file));
+  // Again, over what is about to be pushed: an export may have run while the web was being built.
+  const data = checkData(site).map(({ file }) => file);
+  const absent = [...PAGES, ...data].filter((file) => !files.includes(file));
   if (absent.length > 0) throw new Error(`The build left out ${absent.join(", ")}.`);
   const unexpected = files.filter((file) => !isExpected(file));
   if (unexpected.length > 0) throw new Error(`The build has files that are not part of the web, so nothing was published: ${unexpected.join(", ")}`);
@@ -93,7 +66,7 @@ function publish(work: string, source: string) {
 const work = mkdtempSync(join(tmpdir(), "habitat-pages-"));
 try {
   const source = sourceCommit();
-  checkData();
+  for (const { file, exportedOn } of checkData(join(WEB, "public"))) console.log(`${file}: exported on ${exportedOn}`);
   await build({ root: WEB, base: BASE, build: { outDir: join(work, "site"), emptyOutDir: true } });
   publish(work, source);
 } catch (error) {

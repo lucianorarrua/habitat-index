@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cellFeatures, layerMismatchMessage, loadSecurityLayer, separatorZoom, zoneFeatures } from "../src/security-layer.ts";
+import { SECURITY_BANDS } from "../src/bands.ts";
+import { cellFeatures, separatorZoom, zoneFeatures } from "../src/ground-layer.ts";
+import { layerMismatchMessage, loadSecurityLayer } from "../src/security-layer.ts";
 import { banded, layerOf, withoutBand, zonesOf } from "./layer-fixture.ts";
 
 /** The Cell that holds the centre of Santa Fe (-31.6333, -60.7) at each resolution, and its average area by H3's published table. */
@@ -19,7 +21,7 @@ function areaOf(ring: number[][]): number {
 
 describe("the shapes of the Layer", () => {
   it.each(RESOLUTIONS)("draws a closed hexagon for a Cell of resolution $resolution", ({ h3, km2 }) => {
-    const { features } = cellFeatures(layerOf([banded(h3)]));
+    const { features } = cellFeatures(layerOf([banded(h3)]), SECURITY_BANDS);
     const [ring] = features[0]!.geometry.coordinates;
 
     expect(ring).toHaveLength(7);
@@ -31,7 +33,7 @@ describe("the shapes of the Layer", () => {
 
   it("colours a Cell by its Band, marks the one with insufficient data and draws nothing for a non-residential one", () => {
     const [first, second, third] = RESOLUTIONS.map(({ h3 }) => h3) as [string, string, string];
-    const { features } = cellFeatures(layerOf([banded(first, { band: 5 }), withoutBand(second, "insufficient_data"), withoutBand(third, "non_residential")]));
+    const { features } = cellFeatures(layerOf([banded(first, { band: 5 }), withoutBand(second, "insufficient_data"), withoutBand(third, "non_residential")]), SECURITY_BANDS);
 
     expect(features.map(({ properties }) => properties)).toEqual([{ status: "banded", color: "#cacfe0" }, { status: "insufficient_data" }]);
   });
@@ -54,7 +56,7 @@ describe("the shapes of the Layer", () => {
 
   it("draws a Layer with no Cells", () => {
     expect(zoneFeatures(layerOf([])).features).toEqual([]);
-    expect(cellFeatures(layerOf([])).features).toEqual([]);
+    expect(cellFeatures(layerOf([]), SECURITY_BANDS).features).toEqual([]);
     expect(separatorZoom(layerOf([]))).toBe(0);
   });
 });

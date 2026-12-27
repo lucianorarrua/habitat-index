@@ -14,7 +14,8 @@ type Props<T extends string | number> = {
   legend: string;
   /** Whether the legend is only for a screen reader. */
   hidesLegend?: boolean;
-  options: readonly { value: T; label: string }[];
+  /** `spoken` is what a screen reader says when the label is an abbreviation. */
+  options: readonly { value: T; label: string; spoken?: string }[];
   value: T;
   onChange: (value: T) => void;
   tone?: keyof typeof TONE;
@@ -32,7 +33,7 @@ export function Segments<T extends string | number>({ legend, hidesLegend = fals
             key={option.value}
             className={`grid h-11 flex-1 place-items-center rounded-[4px] has-checked:font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 ${TONE[tone].option}`}
           >
-            <input type="radio" className="sr-only" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
+            <input type="radio" className="sr-only" name={name} aria-label={option.spoken} checked={value === option.value} onChange={() => onChange(option.value)} />
             {option.label}
           </label>
         ))}

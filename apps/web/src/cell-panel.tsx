@@ -1,11 +1,9 @@
 import { bandCount, type ExportedIncident, type SecurityCell, type SecurityIndexParameters, type SecurityLayerExport } from "@habitat/shared";
 import type { ReactNode, Ref } from "react";
-import { useId } from "react";
-import { bandPhrase, bandTone } from "./bands.ts";
-import { CellSample } from "./cell-sample.tsx";
+import { SECURITY_BANDS } from "./bands.ts";
+import { CellCard, NON_RESIDENTIAL_TITLE, NonResidentialText } from "./cell-card.tsx";
 import { type BandedCell, isBanded, neighborWeightText, topIncidentsOf } from "./cells.ts";
 import { Figure, WeightedSum } from "./figure.tsx";
-import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
 import { countIncidents, dateText, formatNumber, formatSum, missingIncidentsText, placeText } from "./text.ts";
@@ -31,11 +29,9 @@ const countsNeighbors = ({ neighborRingWeights }: SecurityIndexParameters): bool
 
 /** Why a Cell has its colour, or why it has none. */
 export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, returningTo, onSelect, onClose }: Props) {
-  const titleId = useId();
   const { title, list } = usePanelFocus(returningTo);
   const { parameters } = layer;
   const bands = bandCount(parameters.bandScale);
-  const { band } = cell;
 
   const found = incidents && topIncidentsOf(cell, incidents);
   const missing = found ? cell.topIncidents.length - found.length : 0;
@@ -59,25 +55,7 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
   );
 
   return (
-    <FloatingCard
-      ref={ref}
-      titleId={titleId}
-      {...(band === null ? { tone: "bg-joint text-ink" } : bandTone(band, bands))}
-      closeLabel="Cerrar el panel"
-      onClose={onClose}
-      header={
-        <>
-          <CellSample cell={cell} bands={bands} />
-          <p className="flex-1">
-            <span className="block font-semibold">{band === null ? "Sin franja" : `Franja ${band} de ${bands}`}</span>
-            {name}
-          </p>
-        </>
-      }
-    >
-      <CardTitle ref={title} id={titleId} className="mb-4">
-        {titleOf(cell, bands)}
-      </CardTitle>
+    <CellCard ref={ref} cell={cell} name={name} look={SECURITY_BANDS} bandScale={parameters.bandScale} title={titleOf(cell, bands)} titleRef={title} onClose={onClose}>
       {isBanded(cell) ? (
         <Banded cell={cell} layer={layer}>
           {rows}
@@ -88,10 +66,7 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
         </Insufficient>
       ) : (
         <>
-          <p>
-            Hay menos de {formatNumber(parameters.minDwellingsPerKm2)} viviendas por km² en la parte que está dentro de Gran Santa Fe, según el
-            censo. Por eso este hexágono no entra en la comparación, que es entre lugares donde vive gente.
-          </p>
+          <NonResidentialText {...parameters} />
           {countsNeighbors(parameters) && cell.incidentCount > 0 && (
             <p className="mt-3">Los hechos publicados acá o cerca cuentan igual para los hexágonos vecinos.</p>
           )}
@@ -100,13 +75,13 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
       <p className="mt-5">
         <MethodologyLink>Cómo se calcula el índice</MethodologyLink>
       </p>
-    </FloatingCard>
+    </CellCard>
   );
 }
 
 function titleOf(cell: SecurityCell, bands: number): string {
-  if (isBanded(cell)) return bandPhrase(cell.band, bands);
-  return cell.status === "insufficient_data" ? "No hay suficientes hechos publicados cerca para comparar" : "Acá casi no hay viviendas";
+  if (isBanded(cell)) return SECURITY_BANDS.phrase(cell.band, bands);
+  return cell.status === "insufficient_data" ? "No hay suficientes hechos publicados cerca para comparar" : NON_RESIDENTIAL_TITLE;
 }
 
 function Banded({ cell, layer, children }: { cell: BandedCell; layer: SecurityLayerExport; children: ReactNode }) {

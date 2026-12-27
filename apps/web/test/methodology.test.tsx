@@ -24,7 +24,7 @@ const ready = <T,>(data: T): Load<T> => ({ status: "ready", data });
 const FAILED = { status: "failed" } as const;
 
 const read = (layerLoad: Load<SecurityLayerExport>, areaLoad: Load<UrbanAreaExport> = ready(area)) =>
-  readMarkup(<MethodologyArticle layer={layerLoad} area={areaLoad} onRetry={() => {}} />);
+  readMarkup(<MethodologyArticle layer={layerLoad} area={areaLoad} onRetry={() => {}} housing={undefined} onRetryHousing={() => {}} />);
 
 describe("the values of the methodology page", () => {
   it("come from the exported Layer", () => {

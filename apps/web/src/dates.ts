@@ -3,3 +3,8 @@ export function formatDay(day: string): string {
   const [year, month, date] = day.split("-").map(Number);
   return `${date}/${month}/${year}`;
 }
+
+const monthOfYear = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "2026-12" as "diciembre de 2026". */
+export const formatMonth = (month: string): string => monthOfYear.format(new Date(`${month}-01T00:00:00Z`));

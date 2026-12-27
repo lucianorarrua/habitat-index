@@ -18,14 +18,14 @@ afterEach(() => {
 it.each([
   ["the map", "/", App],
   ["the methodology page", "/metodologia", MethodologyPage],
-])("gives %s the only load of the Layer, and the way to try again", (_, pathname, page) => {
+])("gives %s the only load of each Layer, and the way to try again", (_, pathname, page) => {
   const [layer, reload] = [{ status: "failed" } as const, () => {}];
   vi.mocked(useExport).mockReturnValue([layer, reload]);
   vi.stubGlobal("location", { pathname });
 
   renderToStaticMarkup(<Site urbanArea="gran-santa-fe" />);
 
-  expect(vi.mocked(page).mock.lastCall![0]).toEqual({ urbanArea: "gran-santa-fe", layer, onReloadLayer: reload });
+  expect(vi.mocked(page).mock.lastCall![0]).toEqual({ urbanArea: "gran-santa-fe", layer, onReloadLayer: reload, housing: layer, onReloadHousing: reload });
 });
 
 it.each([
@@ -41,4 +41,16 @@ it.each([
   renderToStaticMarkup(<Site urbanArea="gran-santa-fe" />);
 
   expect(page).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["is on its way", { status: "loading" } as const],
+  ["was never exported", { status: "ready", data: null } as const],
+])("offers no prices while their file %s", (_, load) => {
+  vi.mocked(useExport).mockReturnValue([load, () => {}]);
+  vi.stubGlobal("location", { pathname: "/" });
+
+  renderToStaticMarkup(<Site urbanArea="gran-santa-fe" />);
+
+  expect(vi.mocked(App).mock.lastCall![0].housing).toBeUndefined();
 });
