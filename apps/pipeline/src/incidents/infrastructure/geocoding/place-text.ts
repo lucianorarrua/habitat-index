@@ -1,4 +1,4 @@
-import { normalizePlaceName } from "../../domain/locality.ts";
+import { normalizePlaceName, samePlaceName } from "../../domain/locality.ts";
 
 /**
  * Words that introduce a place without being part of its name, one after another: "esquina de", "en la intersección
@@ -17,7 +17,7 @@ const FIRST_OF_MONTH =
 
 /**
  * The place as the Publication words it, cleaned for a geocoder: no words that only introduce it (see `LEAD_IN`), no
- * aside in parentheses or after a comma ("Espora al 3500 (barbería)", "Urquiza al 3026, entre Crespo y Suipacha"), no
+ * aside in parentheses or after a comma or a semicolon ("Espora al 3500 (barbería)", "Urquiza al 3026, entre Crespo y Suipacha"), no
  * leading "calle", "calles" or "avenidas" before a name, and "al" dropped before a door number ("Córdoba al 2200" is
  * "Córdoba 2200"), with no dot for the thousands ("al 2.100"), and a date's first day as a number ("1ro de Mayo" is
  * "1 de Mayo").
@@ -25,7 +25,7 @@ const FIRST_OF_MONTH =
 export function addressText(locationText: string): string {
   return locationText
     .replace(/\([^)]*\)/g, "")
-    .split(",")[0]!
+    .split(/[,;]/)[0]!
     .replace(LEAD_IN, "")
     .replace(STREET_ARTICLE, "$1")
     .replace(FIRST_OF_MONTH, "1 de ")
@@ -73,15 +73,21 @@ const IGNORED_WORDS = new Set(
 
 /** Titles before a person's name, whole or abbreviated: "Gral. Paz" is "General Paz", and "López" is "General López". */
 const TITLES = new Set(
-  "general gral grl doctor dr doctora dra monsenor mons ingeniero ing presbitero pbro padre fray intendente int gobernador gob gdor coronel cnel capitan cap teniente tte almirante alte almte presidente pte pdte sargento sgto comandante cte cmte brigadier brig profesor prof don".split(" "),
+  "general gral grl doctor dr doctora dra monsenor mons ingeniero ing presbitero pbro padre fray intendente int gobernador gob gdor coronel cnel capitan cap teniente tte almirante alte almte presidente pte pdte sargento sgto comandante cte cmte brigadier brig profesor prof don obispo ob arzobispo arz cardenal card comisario crio".split(" "),
 );
 
 const ABBREVIATIONS = new Map([
   ["sta", "santa"],
   ["sto", "santo"],
+  ["ntra", "nuestra"],
+  ["sra", "senora"],
   ["fco", "francisco"],
+  ["vte", "vicente"],
+  ["sgo", "santiago"],
+  ["hnos", "hermanos"],
   ["nac", "nacional"],
   ["prov", "provincial"],
+  ["rca", "republica"],
   ["rn", "ruta nacional"],
   ["rp", "ruta provincial"],
 ]);
@@ -106,12 +112,15 @@ const bySound = (word: string) =>
     .replace(/y/g, "i")
     .replace(/(.)\1+/g, "$1");
 
+/** Initials written as one word, "JJ Paso", unlike a road's "RN 11", a numeral as in "Paulo VI", or a text all in capitals. */
+const JOINED_INITIALS = /(?<!\p{L})(?!R[NP]|[IVX]{2})\p{Lu}{2}(?!\p{L})(?=.*\p{Ll})/gu;
+
 /** What tells a street from another: the words of its name and its numbers. */
 function streetName(text: string): { words: string[]; numbers: string[] } {
-  const plain = normalizePlaceName(text.replace(/\([^)]*\)/g, "").replace(FIRST_OF_MONTH, "1 de ")).replace(
-    /[a-z]+/g,
-    (word) => ABBREVIATIONS.get(word) ?? word,
-  );
+  const plain = normalizePlaceName(text.replace(/\([^)]*\)/g, "").replace(FIRST_OF_MONTH, "1 de ").replace(JOINED_INITIALS, ""))
+    // "R.N. 11" and "R. P. N° 1" are roads; "R. P. López" is a person.
+    .replace(/\br\.\s*([np])\.?\s*(?=(?:n\W*)?\d)/g, "r$1 ")
+    .replace(/[a-z]+/g, (word) => ABBREVIATIONS.get(word) ?? word);
   // An initial says too little to compare: "J. J. Paso" is "Juan José Paso".
   const tokens = (plain.match(/\d+|[a-z]{2,}/g) ?? []).map((token) => NUMBER_WORDS.get(token) ?? token);
   const isNumber = (token: string) => /^\d/.test(token);
@@ -123,34 +132,53 @@ function streetName(text: string): { words: string[]; numbers: string[] } {
   return { words: (named.length > 0 ? named : words).map(bySound), numbers };
 }
 
-/** Whether two words differ in one letter at most, changed, missing or added, which is not the first. */
-function oneLetterApart(a: string, b: string): boolean {
+/** Whether one word is the other with a letter more, which is not the first. A changed letter is another surname: "Alberti", "Alberdi". */
+function oneLetterMore(a: string, b: string): boolean {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (short[0] !== long[0]) return false;
+  if (long.length !== short.length + 1 || short[0] !== long[0]) return false;
   let start = 0;
   while (start < short.length && short[start] === long[start]) start++;
-  return short.slice(long.length === short.length ? start + 1 : start) === long.slice(start + 1);
+  return short.slice(start) === long.slice(start + 1);
 }
 
-/** What a Publication says before a street's name: "Vivienda en Rivadavia", or in lower case "pasillo de calle Vera Mujica". */
-const BEFORE_NAME = /^(?:.*\s(?:en|sobre)\s+|[^\p{Lu}\d]+)(?=\p{Lu})/u;
+const WAY = "calles?|avenidas?|av|avda|bulevar|boulevard|bv|pasaje|pje|diagonal|callej[oó]n|camino|ruta|autopista|r\\.?\\s?[np]";
+const AREA = "barrio|b[°º]|ciudad|localidad|distrito|paraje|zona";
 
-/** The shortest word that a different letter leaves recognizable by itself: "Tomás" is not "Tobas". */
+/** Where a text goes on with a place it lies in or on: "Vivienda en Rivadavia", "Rivadavia 2400 en barrio Sur". */
+const WITHIN = new RegExp(`\\s+(?:en|sobre)\\s+(?=(?-i:\\p{Lu})|\\d|(?:(?:el|la)\\s+)?(?:${WAY}|${AREA})(?!\\p{L}))`, "iu");
+const IS_AREA = new RegExp(`^(?:(?:el|la)\\s+)?(?:${AREA})(?!\\p{L})`, "iu");
+/** A kind of way, or a name with a number: "calle Vera", "Rivadavia 2400", "1 de Mayo". */
+const IS_STREET = new RegExp(`(?<!\\p{L})(?:${WAY})(?!\\p{L})|^(?-i:\\p{Lu}).*\\d|^\\d`, "iu");
+
+/** How a name may start in lower case: "san Martín", "nueve de Julio". */
+const NAME_START = `(?:san|santa|santo|(?:${[...NUMBER_WORDS.keys()].join("|")})(?:\\s+de)?(?=\\s+\\p{Lu}))(?=\\s)`;
+/** The words in lower case before a name: "pasillo de calle Vera Mujica". */
+const BEFORE_NAME = new RegExp(`^(?:(?!${NAME_START})[^\\p{Lu}\\d\\s]+\\s+)+(?=\\p{Lu}|${NAME_START})`, "u");
+
+/** The street within what a Publication says of the place; `areas` are the neighborhood and the locality it names apart. */
+function streetWithin(text: string, areas: string[]): string {
+  const parts = text.split(WITHIN);
+  const places = parts.filter((part) => !IS_AREA.test(part) && !areas.some((area) => samePlaceName(area, part)));
+  const named = places.filter((part) => /[\p{Lu}\d]/u.test(part));
+  return (places.find((part) => IS_STREET.test(part)) ?? named.at(-1) ?? parts.at(-1)!).replace(BEFORE_NAME, "");
+}
+
+/** The shortest word that a letter more or less leaves recognizable by itself: "Tomás" is not "Tobas". */
 const TYPO_LENGTH = 6;
 
 /**
  * Whether the street a geocoder found is the one asked for. One name may be a part of the other ("Carranza" and "Adolfo
  * S. Carranza", or "cochera en Rivadavia"), with other accents, abbreviations, title or kind of way, or a letter
- * apart, but its numbers never change: "1 de Mayo" is not "25 de Mayo".
+ * more or less, but its numbers never change: "1 de Mayo" is not "25 de Mayo".
  */
-export function sameStreet(asked: string, found: string): boolean {
-  const wanted = streetName(asked.replace(BEFORE_NAME, ""));
+export function sameStreet(asked: string, found: string, areas: string[] = []): boolean {
+  const wanted = streetName(streetWithin(asked, areas));
   const given = streetName(found);
   if ([...wanted.numbers].sort().join() !== [...given.numbers].sort().join()) return false;
   const [part, whole] = wanted.words.length <= given.words.length ? [wanted.words, given.words] : [given.words, wanted.words];
   if (part.length === 0) return whole.length === 0 && wanted.numbers.length > 0;
   const sharesAWord = part.some((word) => !SAINT_WORDS.has(word) && whole.includes(word));
   const sameWord = (a: string, b: string) =>
-    a === b || ((sharesAWord || Math.min(a.length, b.length) >= TYPO_LENGTH) && oneLetterApart(a, b));
+    a === b || ((sharesAWord || Math.min(a.length, b.length) >= TYPO_LENGTH) && oneLetterMore(a, b));
   return part.every((word) => whole.some((other) => sameWord(word, other)));
 }

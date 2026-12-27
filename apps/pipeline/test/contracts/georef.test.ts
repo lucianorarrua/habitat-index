@@ -69,6 +69,34 @@ describe("Georef contract (recorded responses)", () => {
     expect(place?.precision).toBe("intersection");
   });
 
+  // Recorded on 2026-12-26: Georef forgives typos, up to answering with another street.
+  it("answers null for another street than the one asked, so the fallback tries", async () => {
+    http.serve(query("Tomás"), recorded("georef-other-street.json"));
+
+    expect(await georef.locate({ locationText: "calle Tomás", neighborhood: null, locality: null, precision: "street" })).toBeNull();
+  });
+
+  it("asks for the next street the text names when the first answer is another street", async () => {
+    http.serve(query("Tomás"), recorded("georef-other-street.json"));
+    http.serve(query("Javier de la Rosa 400"), recorded("georef-address.json"));
+
+    const place = await georef.locate({ locationText: "Tomás, calle Javier de la Rosa al 400", neighborhood: null, locality: null, precision: "address" });
+
+    expect(place?.precision).toBe("address");
+  });
+
+  it.each(["calle", "calle_cruce_1"])("answers null for a corner whose %s is another street", async (street) => {
+    // Written by hand from the recorded corner: no recorded one has come so.
+    const answer = JSON.parse(recorded("georef-intersection.json").toString("utf8"));
+    answer.direcciones[0][street].nombre = "PJE ALBERDI";
+    const corner = fakeHttp();
+    corner.serve(query("Bv. Gálvez y Rivadavia"), JSON.stringify(answer));
+
+    expect(
+      await georefWith(corner.client).locate({ locationText: "Bv. Gálvez y Rivadavia", neighborhood: null, locality: "Santa Fe", precision: "intersection" }),
+    ).toBeNull();
+  });
+
   it("places a street in the town of the urban area's province, not in its namesake elsewhere", async () => {
     const place = await georef.locate({ locationText: "calle Sarmiento", neighborhood: null, locality: "Santo Tomé", precision: "street" });
 

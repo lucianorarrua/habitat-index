@@ -28,6 +28,7 @@ describe("the address a geocoder is asked for", () => {
     ["General López y 1ro de Mayo", "General López y 1 de Mayo"],
     ["General López y calle 1° de Mayo", "General López y 1 de Mayo"],
     ["Primera Junta y Tucumán", "Primera Junta y Tucumán"],
+    ["Ayacucho al 200 (lugar del hecho); auto hallado en Colastiné Norte", "Ayacucho 200"],
   ])("%j is asked as %j", (locationText, asked) => {
     expect(addressText(locationText)).toBe(asked);
   });
@@ -93,6 +94,31 @@ describe("whether a street found is the one asked for", () => {
     ["Ruta Prov. 1", "Ruta Provincial 1"],
     ["Sta. Rosa", "Santa Rosa"],
     ["Vivienda en Rivadavia", "Bernardino Rivadavia"],
+    ["Vivienda en Rivadavia en barrio Sur", "Bernardino Rivadavia"],
+    ["Rivadavia 2400 en barrio Sur", "Avenida Rivadavia"],
+    ["Rivadavia en el barrio Sur", "Avenida Rivadavia"],
+    ["1 de Mayo en Barrio Sur", "1 de Mayo"],
+    ["Rivadavia en Barrio 12 de Octubre", "Avenida Rivadavia"],
+    ["República de Siria", "RCA DE SIRIA"],
+    ["Ruta 11 en Recreo", "Ruta Nacional 11"],
+    ["san Martín", "Avenida San Martín"],
+    ["pasillo de calle santa Rosa", "Santa Rosa"],
+    ["nueve de Julio", "9 de Julio"],
+    ["siete Jefes", "Avenida 7 Jefes"],
+    ["a dos cuadras de Rivadavia", "Bernardino Rivadavia"],
+    ["Ob. Gelabert", "Obispo Gelabert"],
+    ["Card. Fasolino", "Cardenal Fasolino"],
+    ["Arz. Fasolino", "Arzobispo Fasolino"],
+    ["Crio. Pérez", "Comisario Pérez"],
+    ["Vte. López", "Vicente López"],
+    ["Hnos. Madeo", "Pasaje Hermanos Madeo"],
+    ["Ntra. Sra. de Guadalupe", "Nuestra Señora de Guadalupe"],
+    ["Sgo. del Estero", "Santiago del Estero"],
+    ["JJ Paso", "Avenida Juan José Paso"],
+    ["JB Alberdi", "Juan Bautista Alberdi"],
+    ["R.N. 11", "Ruta Nacional 11"],
+    ["R. P. N° 1", "Ruta Provincial 1"],
+    ["Paulo VI", "PAULO VI"],
   ])("%j is %j", (asked, found) => {
     expect(sameStreet(asked, found)).toBe(true);
   });
@@ -117,7 +143,24 @@ describe("whether a street found is the one asked for", () => {
     ["Ruta Provincial 1", "Ruta Nacional 1"],
     ["Pasaje 78 bis", "Pasaje 78"],
     ["Calle 1", "Ruta 1"],
+    ["Alberti", "Pasaje Alberdi bis"],
+    ["Castelli", "Castello"],
+    ["Pedro de Vega", "Pedro de Vera"],
+    ["Rivadavia 2400 en barrio Sur", "Sur"],
+    ["Ruta 11 en Recreo", "Recreo"],
+    ["san Martín", "Martín Zapata"],
+    ["santa Rosa", "Rosa Luxemburgo"],
+    ["nueve de Julio", "Julio Roca"],
+    ["R.N. 11", "Ruta Provincial 11"],
+    ["Pío IX", "Pío XII"],
   ])("%j is not %j", (asked, found) => {
     expect(sameStreet(asked, found)).toBe(false);
+  });
+
+  it("leaves out the neighborhood or the locality the Publication names apart", () => {
+    expect(sameStreet("Rivadavia en Recreo", "Rivadavia", ["Recreo"])).toBe(true);
+    expect(sameStreet("Rivadavia en Recreo", "Recreo", ["Recreo"])).toBe(false);
+    // Unless nothing else is a name: the city of Santa Fe has a street of its own name.
+    expect(sameStreet("cochera en Santa Fe", "Santa Fe", ["Santa Fe"])).toBe(true);
   });
 });
