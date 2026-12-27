@@ -2,7 +2,7 @@ import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts
 import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { type City, cityOf, samePlaceName } from "../../domain/locality.ts";
-import { addressTexts } from "./place-text.ts";
+import { addressTexts, sameStreet } from "./place-text.ts";
 
 export const GEOREF_API = "https://apis.datos.gob.ar/georef/api";
 
@@ -11,6 +11,7 @@ type GeorefAddress = {
   altura: { valor: number | null } | null;
   calle: Street | null;
   calle_cruce_1: Street | null;
+  calle_cruce_2: Street | null;
   localidad_censal: { nombre: string | null } | null;
   /** Its schema allows a known address with no point, though no recorded answer has come so. */
   ubicacion: { lat: number | null; lon: number | null } | null;
@@ -26,6 +27,8 @@ type GeorefTown = {
 type GeorefResponse = {
   total?: number;
   direcciones?: GeorefAddress[];
+  /** The streets Georef read in an address asked, with no door number, in the order it answers them. */
+  parametros?: { direccion?: { calles?: string[] } };
   localidades_censales?: GeorefTown[];
 };
 
@@ -63,8 +66,8 @@ const isMainTown = ({ nombre, departamento, provincia }: GeorefTown) =>
  * the province, so it does not mistake a street of one town for its namesake in the next, nor the town for
  * its namesake in another province. Only when the locality looks like a town of another province alone is the
  * street looked up there (see `townElsewhere`), so that the Incident is seen to lie outside the urban area.
- * A neighborhood or a bare locality is not its job, nor a query it rejects: it answers `null`, and the
- * fallback tries.
+ * An answer on another street is no answer: Georef forgives typos, and finds "Tobas" for "Tomás". A neighborhood or a
+ * bare locality is not its job either, nor a query it rejects: it answers `null`, and the fallback tries.
  */
 export function georefGeocoder({ http, province, defaultLocality, cities = [], baseUrl = GEOREF_API }: GeorefOptions): Geocoder {
   /** Towns already looked up, by the name asked: a failed lookup is not kept, so it is asked again. */
@@ -111,7 +114,7 @@ export function georefGeocoder({ http, province, defaultLocality, cities = [], b
 
   return {
     name: "georef",
-    async locate({ locationText, locality, precision }) {
+    async locate({ locationText, neighborhood, locality, precision }) {
       if (!locationText || !STREET_PLACES.has(precision)) return null;
       for (const direccion of addressTexts(locationText)) {
         let answer = await ask("direcciones", { direccion, localidad_censal: locality ?? defaultLocality, provincia: province, max: "1" });
@@ -122,6 +125,11 @@ export function georefGeocoder({ http, province, defaultLocality, cities = [], b
         const [found] = answer?.direcciones ?? [];
         const { lat, lon } = found?.ubicacion ?? {};
         if (!found || typeof lat !== "number" || typeof lon !== "number") continue;
+        const asked = answer?.parametros?.direccion?.calles ?? [];
+        const areas = [neighborhood, locality ?? defaultLocality].filter((area) => area !== null);
+        const isAsked = (street: Street | null, index: number) =>
+          !street?.nombre || (asked[index] !== undefined && sameStreet(asked[index], street.nombre, areas));
+        if (![found.calle, found.calle_cruce_1, found.calle_cruce_2].every(isAsked)) continue;
         const reached: LocationPrecision =
           found.altura?.valor != null ? "address" : found.calle_cruce_1?.nombre ? "intersection" : "street";
         return { point: { longitude: lon, latitude: lat }, precision: reached };

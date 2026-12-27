@@ -41,7 +41,7 @@ function precisionOf(type: string | undefined): LocationPrecision {
  * closest name it knows anywhere. A query it rejects is no answer either: the next, coarser one tries.
  */
 export function photonGeocoder({ http, state, defaultLocality, cities = [], only, baseUrl = API }: PhotonOptions): Geocoder {
-  async function search(fields: Record<string, string>, locality: string) {
+  async function search(fields: Record<string, string>, locality: string, neighborhood: string | null) {
     const params = new URLSearchParams({ ...fields, city: locality, state, countrycode: "AR", limit: "1" });
     const response = await getUnlessRejected(http, `${baseUrl}/structured?${params}`);
     if (!response) return null;
@@ -53,7 +53,7 @@ export function photonGeocoder({ http, state, defaultLocality, cities = [], only
     if (type === "house" || type === "street") {
       const asked = fields.street ?? fields.district;
       const found = type === "house" ? street : name;
-      if (!asked || !found || !sameStreet(asked, found)) return null;
+      if (!asked || !found || !sameStreet(asked, found, neighborhood ? [neighborhood, locality] : [locality])) return null;
     }
     const [longitude, latitude] = feature.geometry.coordinates;
     return { point: { longitude, latitude }, precision: precisionOf(type) };
@@ -72,7 +72,7 @@ export function photonGeocoder({ http, state, defaultLocality, cities = [], only
       if (only !== "areas") {
         for (const fields of streets) {
           // In the locality as given: a street of a district may have a namesake elsewhere in its city.
-          const place = await search(fields, locality ?? defaultLocality);
+          const place = await search(fields, locality ?? defaultLocality, neighborhood);
           if (place) return place;
         }
       }
@@ -84,7 +84,7 @@ export function photonGeocoder({ http, state, defaultLocality, cities = [], only
       const district = neighborhood ?? part ?? (precision === "neighborhood" ? locationText : null);
       const areas: Record<string, string>[] = district ? [{ district }, {}] : [{}];
       for (const fields of areas) {
-        const place = await search(fields, town);
+        const place = await search(fields, town, neighborhood);
         if (place) return place;
       }
       return null;
