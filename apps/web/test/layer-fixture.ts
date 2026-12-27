@@ -1,4 +1,4 @@
-import { type SecurityCell, type SecurityIndexParameters, SECURITY_LAYER_SCHEMA_VERSION, type SecurityLayerExport, type SecurityZone } from "@habitat/shared";
+import { type SecurityCell, type SecurityIndexParameters, SECURITY_LAYER_SCHEMA_VERSION, type SecurityLayerExport, type LayerZone } from "@habitat/shared";
 
 type BandedCell = Extract<SecurityCell, { status: "banded" }>;
 
@@ -11,10 +11,10 @@ export const withoutBand = (h3: string, status: "insufficient_data" | "non_resid
 });
 
 /** Any closed outline: only a test about the drawing of a Zone needs its real one. */
-export const OUTLINE: SecurityZone["outline"] = [[[-60.71, -31.63], [-60.7, -31.63], [-60.7, -31.64], [-60.71, -31.63]]];
+export const OUTLINE: LayerZone["outline"] = [[[-60.71, -31.63], [-60.7, -31.63], [-60.7, -31.64], [-60.71, -31.63]]];
 
 /** Each Cell with a Band as a Zone of its own. */
-export const zonesOf = (cells: SecurityCell[]): SecurityZone[] => cells.flatMap(({ h3, band }) => (band === null ? [] : [{ band, cells: [h3], outline: OUTLINE }]));
+export const zonesOf = (cells: SecurityCell[]): LayerZone[] => cells.flatMap(({ h3, band }) => (band === null ? [] : [{ band, cells: [h3], outline: OUTLINE }]));
 
 type Changes = Partial<Omit<SecurityLayerExport, "cells" | "parameters">> & { parameters?: Partial<SecurityIndexParameters> };
 

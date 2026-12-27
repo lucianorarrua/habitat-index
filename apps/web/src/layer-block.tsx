@@ -2,8 +2,9 @@ import type { SecurityLayerExport } from "@habitat/shared";
 import { BlockToggle } from "./block-toggle.tsx";
 import { LayerLegend } from "./layer-legend.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
-import { LAYER_LOADING_MESSAGE, type LayerView } from "./security-layer.ts";
-import { Segments } from "./segments.tsx";
+import type { LayerView } from "./ground-layer.ts";
+import { ViewSelector } from "./layer-controls.tsx";
+import { LAYER_LOADING_MESSAGE } from "./security-layer.ts";
 import type { Load } from "./use-export.ts";
 
 type Props = {
@@ -18,11 +19,6 @@ type Props = {
   mismatch: string | undefined;
   onRetry: () => void;
 };
-
-const VIEWS: { value: LayerView; label: string }[] = [
-  { value: "cells", label: "Hexágonos" },
-  { value: "zones", label: "Zonas" },
-];
 
 /** The first block of the panel: puts the security Layer on the map and explains it. */
 export const LayerBlock = ({ layer, isOn, onToggle, view, onViewChange, failure, mismatch, onRetry }: Props) => (
@@ -47,7 +43,7 @@ export const LayerBlock = ({ layer, isOn, onToggle, view, onViewChange, failure,
         )}
         {layer.status === "ready" && (
           <div className={`flex flex-col gap-4 ${mismatch ? "mt-3" : ""}`}>
-            <Segments legend="Ver el índice en" hidesLegend options={VIEWS} value={view} onChange={onViewChange} />
+            <ViewSelector legend="Ver el índice en" value={view} onChange={onViewChange} />
             <LayerLegend parameters={layer.data.parameters} />
           </div>
         )}

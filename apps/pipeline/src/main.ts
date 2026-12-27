@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
-import { type CellStatus, EXPORT_WINDOW_MONTHS } from "@habitat/shared";
+import { type CellStatus, DWELLING_TYPES, EXPORT_WINDOW_MONTHS } from "@habitat/shared";
 import { PgBoss } from "pg-boss";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
@@ -10,6 +10,7 @@ import { createPipeline } from "./composition.ts";
 import { geocodersFor } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
+import { housingCostReportText } from "./layers/index.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
 import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
@@ -64,6 +65,9 @@ async function startJobs() {
   await pipeline.startWorkers();
 }
 
+/** A file as the operator wrote it: pnpm runs the script from the package's folder, and a relative path is the operator's. */
+const operatorPath = (file: string) => resolvePath(process.env.INIT_CWD ?? process.cwd(), file);
+
 /** Resolves on the first Ctrl+C or termination signal. */
 const untilStopped = () =>
   new Promise<void>((resolve) => {
@@ -100,10 +104,22 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     const report = await pipeline.analyzeSecurityIndex(GRAN_SANTA_FE.slug, { radiusMeters });
     console.log(securityAnalysisText(report));
     if (!out) return;
-    // pnpm runs the script from the package's folder; a relative path is the operator's.
-    const file = resolvePath(process.env.INIT_CWD ?? process.cwd(), out);
+    const file = operatorPath(out);
     await writeFile(file, `${JSON.stringify(report, null, 2)}\n`);
     console.log(`\nReport written to ${file}`);
+  },
+  /**
+   * Exports the housing cost Layer from a file with the listings active on a day (docs/housing-listings-file.md), once a
+   * month. It says what it left out and why. When the file is of no use it fails and the Layer exported before stays.
+   */
+  async "housing-cost"(...args: string[]) {
+    const [file] = args;
+    if (!file || args.length > 1) throw new UsageError("Usage: housing-cost <listings.json>");
+    const { layer, report } = await pipeline.exportHousingCostLayer(GRAN_SANTA_FE.slug, operatorPath(file));
+    console.log(housingCostReportText(report));
+    const withPrice = DWELLING_TYPES.map((type) => `${layer.byDwellingType[type].cells.filter(({ status }) => status === "banded").length} (${type})`);
+    console.log(`Exported the housing cost Layer of ${layer.month} to ${EXPORT_DIRECTORY}. Cells with a price: ${withPrice.join(", ")}.`);
+    if (layer.listingSource === "synthetic") console.warn("These listings are made up: the web says so, and publish:pages refuses this Layer.");
   },
   async setup() {
     await commands.migrate!();

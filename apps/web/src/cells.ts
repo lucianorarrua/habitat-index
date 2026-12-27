@@ -1,15 +1,16 @@
 import { bandCount, type ExportedIncident, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { latLngToCell } from "h3-js";
+import type { GroundCell, GroundLayer } from "./ground-layer.ts";
 import { type Neighborhood, neighborhoodKey } from "./neighborhoods.ts";
 
 export type BandedCell = Extract<SecurityCell, { status: "banded" }>;
 
 export const isBanded = (cell: SecurityCell): cell is BandedCell => cell.status === "banded";
 
-export const findCell = ({ cells }: SecurityLayerExport, h3: string): SecurityCell | undefined => cells.find((cell) => cell.h3 === h3);
+export const findCell = <Cell extends GroundCell>({ cells }: { cells: readonly Cell[] }, h3: string): Cell | undefined => cells.find((cell) => cell.h3 === h3);
 
 /** The Cell (Celda) at a [longitude, latitude], whatever the map draws there; none outside the urban area. */
-export const cellAt = (layer: SecurityLayerExport, [longitude, latitude]: [number, number]): SecurityCell | undefined =>
+export const cellAt = (layer: GroundLayer, [longitude, latitude]: [number, number]): GroundCell | undefined =>
   findCell(layer, latLngToCell(latitude, longitude, layer.parameters.h3Resolution));
 
 export type Contribution = { incident: ExportedIncident; contribution: number };
@@ -61,13 +62,15 @@ export function weightedSumRange({ cells }: SecurityLayerExport): [lowest: numbe
   return sums.length > 0 ? [Math.min(...sums), Math.max(...sums)] : undefined;
 }
 
-/** Where the Incidents of a Cell come from, and how much less the ones around it count. */
+/** Where the Incidents of a Cell come from, or its listings, and how much less the ones around it count. */
 export function neighborWeightText(ringWeights: number[]): string {
-  const [weight] = ringWeights;
-  if (weight === undefined) return "De este hexágono";
-  const percent = `el ${Math.round(weight * 100)} %`;
-  const worth = ringWeights.length > 1 ? "menos" : weight === 0.5 ? "la mitad" : weight === 1 ? "lo mismo" : percent;
-  return `De este hexágono y de los que lo rodean, que valen ${worth}`;
+  return ringWeights.length === 0 ? "De este hexágono" : `De este hexágono y de los que lo rodean, que valen ${worthText(ringWeights)}`;
+}
+
+/** "la mitad": what one in a neighboring Cell is worth, next to one in the Cell itself. There has to be some ring. */
+export function worthText(ringWeights: number[]): string {
+  const weight = ringWeights[0]!;
+  return ringWeights.length > 1 ? "menos" : weight === 0.5 ? "la mitad" : weight === 1 ? "lo mismo" : `el ${Math.round(weight * 100)} %`;
 }
 
 /** What the list of Cells shows. */

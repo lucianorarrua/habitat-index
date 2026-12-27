@@ -1,22 +1,28 @@
-import type { SecurityLayerExport } from "@habitat/shared";
+import type { HousingCostLayerExport, SecurityLayerExport } from "@habitat/shared";
 import { useRef } from "react";
 import { MethodologyArticle } from "./methodology-article.tsx";
+import { HOUSING_PART } from "./methodology-link.tsx";
 import { publicPath } from "./public-path.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { type Load, useExport } from "./use-export.ts";
 
-type Props = { urbanArea: string; layer: Load<SecurityLayerExport>; onReloadLayer: () => void };
+type Props = { urbanArea: string; layer: Load<SecurityLayerExport>; onReloadLayer: () => void; housing: Load<HousingCostLayerExport> | undefined; onReloadHousing: () => void };
 
-/** The public page that explains the security index, to be read rather than operated (DESIGN.md, "Página de metodología"). */
-export function MethodologyPage({ urbanArea, layer, onReloadLayer }: Props) {
+/** The public page that explains the indexes, to be read rather than operated (DESIGN.md, "Página de metodología"). */
+export function MethodologyPage({ urbanArea, layer, onReloadLayer, housing, onReloadHousing }: Props) {
   const [area, reloadArea] = useExport(loadUrbanArea, urbanArea);
   const main = useRef<HTMLElement>(null);
 
+  // The button goes away when pressed, so the focus moves to the title of what it was about, and the view stays.
+  const focusTitle = (heading: string) => main.current?.querySelector<HTMLElement>(heading)?.focus({ preventScroll: true });
   const retry = () => {
     onReloadLayer();
     if (area.status === "failed") reloadArea();
-    // The button goes away when pressed.
-    main.current?.querySelector("h1")?.focus({ preventScroll: true });
+    focusTitle("h1");
+  };
+  const retryHousing = () => {
+    onReloadHousing();
+    focusTitle(`#${HOUSING_PART}`);
   };
 
   return (
@@ -28,7 +34,7 @@ export function MethodologyPage({ urbanArea, layer, onReloadLayer }: Props) {
         </a>
       </header>
       <main ref={main} className="mx-auto max-w-[calc(68ch+2rem)] px-4 pt-6 pb-16">
-        <MethodologyArticle layer={layer} area={area} onRetry={retry} />
+        <MethodologyArticle layer={layer} area={area} onRetry={retry} housing={housing} onRetryHousing={retryHousing} />
       </main>
     </div>
   );

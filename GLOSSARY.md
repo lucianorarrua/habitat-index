@@ -55,7 +55,7 @@ _Code_: weightedSum; el aporte de un Hecho, `contribution`
 **Índice de costo de vivienda**:
 Valor por **Celda**: mediana del precio pedido de venta por m² cubierto, en USD, de los **Avisos** activos cercanos, donde los de las vecinas valen menos. Se calcula con todas las viviendas, solo con casas y solo con departamentos, y no lleva **Peso por antigüedad**.
 _Avoid_: Índice de precio
-_Code_: housing cost index (`housingCost`)
+_Code_: housing cost index (`housingCost`); el valor, `medianUsdPerM2`; con qué viviendas, DwellingType (`all`, `house`, `apartment`)
 
 **Índice de habitabilidad**:
 Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.

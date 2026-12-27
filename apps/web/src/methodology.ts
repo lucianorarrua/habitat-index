@@ -1,7 +1,7 @@
-import { type BandScale, bandCount, type CellStatus, dayOf, type SecurityIndexParameters, type SecurityLayerExport, weightAtAge } from "@habitat/shared";
+import { type BandScale, bandCount, type CellStatus, dayOf, DWELLING_TYPES, type DwellingType, type HousingCostLayerExport, type SecurityIndexParameters, type SecurityLayerExport, weightAtAge } from "@habitat/shared";
 import { cellArea, getHexagonAreaAvg } from "h3-js";
 import { weightedSumRange } from "./cells.ts";
-import { formatDay } from "./dates.ts";
+import { formatDay, formatMonth } from "./dates.ts";
 import { sumRangeText } from "./text.ts";
 
 const twoDecimals = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
@@ -11,7 +11,7 @@ const list = new Intl.ListFormat("es-AR");
 export const formatWeight = (value: number): string => twoDecimals.format(value);
 const months = (count: number): string => `${twoDecimals.format(count)} ${count === 1 ? "mes" : "meses"}`;
 
-/** What the methodology page says of the exported Layer, as the visitor reads it: nothing here is written by hand. */
+/** What the methodology page says of the exported security Layer, as the visitor reads it: nothing here is written by hand. */
 export type LayerValues = {
   generatedOn: string;
   cellArea: string;
@@ -29,23 +29,57 @@ export type LayerValues = {
 
 export function layerValues(layer: SecurityLayerExport): LayerValues {
   const { generatedAt, parameters, cells } = layer;
-  // H3's Cells are not the same size all over the world, so theirs is measured; the average of the world is for a Layer with none.
-  const km2 = cells.length > 0 ? cells.reduce((sum, { h3 }) => sum + cellArea(h3, "km2"), 0) / cells.length : getHexagonAreaAvg(parameters.h3Resolution, "km2");
   const range = weightedSumRange(layer);
   const count = (status: CellStatus) => twoDecimals.format(cells.filter((cell) => cell.status === status).length);
   return {
     generatedOn: formatDay(dayOf(generatedAt)),
-    cellArea: `${twoDigits.format(km2)}\u00a0km²`,
-    cellWidth: widthText(km2),
+    ...cellSize(cells, parameters.h3Resolution),
     neighbors: neighborsText(parameters.neighborRingWeights),
     minData: formatWeight(parameters.minWeightedData),
     halfLife: months(parameters.halfLifeMonths),
     cutoff: months(parameters.cutoffMonths),
     bands: bandsText(parameters.bandScale),
-    minDwellings: `${twoDecimals.format(parameters.minDwellingsPerKm2)} por\u00a0km²`,
+    minDwellings: densityText(parameters.minDwellingsPerKm2),
     range: range && sumRangeText(...range),
     cells: { banded: count("banded"), insufficient: count("insufficient_data"), nonResidential: count("non_residential") },
   };
+}
+
+/** What the page says of the exported housing cost Layer. */
+export type HousingValues = {
+  month: string;
+  cellArea: string;
+  neighbors: string;
+  minListings: string;
+  minPrice: string;
+  maxPrice: string;
+  bands: string;
+  minDwellings: string;
+  /** How many Cells have a price, for each type of dwelling. */
+  priced: Record<DwellingType, string>;
+};
+
+export function housingValues({ month, parameters, byDwellingType }: HousingCostLayerExport): HousingValues {
+  const priced = DWELLING_TYPES.map((type) => [type, twoDecimals.format(byDwellingType[type].cells.filter(({ status }) => status === "banded").length)]);
+  return {
+    month: formatMonth(month),
+    cellArea: cellSize(byDwellingType.all.cells, parameters.h3Resolution).cellArea,
+    neighbors: neighborsText(parameters.neighborRingWeights),
+    minListings: formatWeight(parameters.minWeightedListings),
+    minPrice: twoDecimals.format(parameters.minUsdPerM2),
+    maxPrice: twoDecimals.format(parameters.maxUsdPerM2),
+    bands: bandsText(parameters.bandScale),
+    minDwellings: densityText(parameters.minDwellingsPerKm2),
+    priced: Object.fromEntries(priced) as Record<DwellingType, string>,
+  };
+}
+
+const densityText = (dwellings: number): string => `${twoDecimals.format(dwellings)} por\u00a0km²`;
+
+/** H3's Cells are not the same size all over the world, so theirs is measured; the average of the world is for a Layer with none. */
+function cellSize(cells: readonly { h3: string }[], resolution: number): { cellArea: string; cellWidth: string } {
+  const km2 = cells.length > 0 ? cells.reduce((sum, { h3 }) => sum + cellArea(h3, "km2"), 0) / cells.length : getHexagonAreaAvg(resolution, "km2");
+  return { cellArea: `${twoDigits.format(km2)}\u00a0km²`, cellWidth: widthText(km2) };
 }
 
 /** From one side of a hexagon to the opposite one. */
@@ -63,7 +97,7 @@ function neighborsText(weights: number[]): string {
 export const cutsText = (cuts: number[]): string => list.format(cuts.map(formatWeight));
 
 const bandsText = (scale: BandScale): string =>
-  scale.kind === "quantiles" ? `${bandCount(scale)}, con la misma cantidad de hexágonos` : `${bandCount(scale)}, con cortes en ${cutsText(scale.cuts)}`;
+  scale.kind === "quantiles" ? `${bandCount(scale)}, con la misma cantidad de hexágonos, o casi` : `${bandCount(scale)}, con cortes en ${cutsText(scale.cuts)}`;
 
 type Example = { ageText: string; ageWeight: number; ringWeight: number };
 

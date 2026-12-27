@@ -1,14 +1,14 @@
-import type { SecurityLayerExport } from "@habitat/shared";
 import type * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo } from "react";
+import type { BandLook } from "./bands.ts";
 import { GROUND, HATCH, INK } from "./ground.ts";
+import { cellFeatures, type GroundLayer, type LayerView, separatorZoom, zoneFeatures } from "./ground-layer.ts";
 import { FIRST_LAYER_OVER_CELLS, FIRST_NAME_LAYER, NAME_LAYERS, NAME_PAINT, NAME_PAINT_OVER_CELLS } from "./map-style.ts";
-import { cellFeatures, type LayerView, separatorZoom, zoneFeatures } from "./security-layer.ts";
 
-const CELLS_SOURCE = "security-cells";
+const CELLS_SOURCE = "layer-cells";
 const HATCH_IMAGE = "cell-hatch";
 const SEPARATORS = "cell-separators";
-const ZONES_SOURCE = "security-zones";
+const ZONES_SOURCE = "layer-zones";
 const ZONE_OUTLINES = "zone-outlines";
 /** What draws the Layer in each view, from bottom to top: only the lines change. */
 const VIEW_LAYERS: Record<LayerView, string[]> = {
@@ -18,11 +18,11 @@ const VIEW_LAYERS: Record<LayerView, string[]> = {
 const LAYERS = new Set(Object.values(VIEW_LAYERS).flat());
 
 /**
- * Draws the security Layer (Capa) on the base map, over the parks and under the water, the streets and the names,
+ * Draws a Layer (Capa) on the base map, over the parks and under the water, the streets and the names,
  * which turn darker to be read on it. `map` is given once its style is there.
  */
-export function useLayerOnMap(map: maplibregl.Map | undefined, layer: SecurityLayerExport | undefined, isOn: boolean, view: LayerView) {
-  const shapes = useMemo(() => layer && { cells: cellFeatures(layer), zones: zoneFeatures(layer) }, [layer]);
+export function useLayerOnMap(map: maplibregl.Map | undefined, layer: GroundLayer | undefined, look: BandLook, isOn: boolean, view: LayerView) {
+  const shapes = useMemo(() => layer && { cells: cellFeatures(layer, look), zones: zoneFeatures(layer) }, [layer, look]);
 
   useEffect(() => {
     if (map) addCellLayers(map);

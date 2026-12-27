@@ -35,6 +35,16 @@ typography:
     fontSize: "1.375rem"
     fontWeight: 600
     lineHeight: 1.22
+  page-title:
+    fontFamily: "Asap Variable, system-ui, sans-serif"
+    fontSize: "1.875rem"
+    fontWeight: 600
+    lineHeight: 1.2
+  part-title:
+    fontFamily: "Asap Variable, system-ui, sans-serif"
+    fontSize: "1.625rem"
+    fontWeight: 600
+    lineHeight: 1.2
   brand:
     fontFamily: "Asap Variable, system-ui, sans-serif"
     fontSize: "1.5rem"
@@ -191,6 +201,7 @@ En las dos Capas la Franja 1 es la más oscura y la del valor más alto. Con men
 
 - **Brand** (700, 1.5rem; 1.25rem en la barra del celular): el nombre del producto.
 - **Title** (600, 1.375rem, 1.22): el título neutro del Hecho, la frase que explica una Franja, el precio de una Celda, el nombre de un Barrio y los títulos de sección de la metodología.
+- **Page title** (600, 1.875rem, 1.2) y **Part title** (600, 1.625rem, 1.2): el título de la metodología y el de cada parte, solo cuando explica los dos índices. Sin precios no hay partes, y el título de la página usa Title.
 - **Body** (400, 0.9375rem, 1.45): todo lo demás.
 - **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas. En 400, el texto de apoyo del panel.
 - **Credit** (400, 0.75rem): la atribución y, en 700, la cantidad en la esquina de una baldosa con varios Hechos.
@@ -201,7 +212,7 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 
 - **Escritorio (desde 1024px):** panel fijo a la izquierda (348px) con el selector de Capa y, debajo, los controles de la elegida, mapa en el resto, y arriba a la derecha una tarjeta flotante (372px, a 24px de los bordes) para el detalle de un Hecho o el panel de una Celda, una Zona o un Barrio. Hay una sola tarjeta a la vez, que no tapa el panel ni bloquea el mapa.
 - **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda». El selector de Capa va en la misma barra, en una segunda línea, para comparar las dos con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
-- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. El selector de Capa va en la misma línea que el nombre, para no sacarle alto al mapa. Lo demás sigue como en el celular.
+- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. El selector de Capa va en la misma línea que el nombre, para no sacarle alto al mapa; eso, ya desde 560px de ancho. Entre 560 y 640px, si hay precios, la leyenda compacta va a la derecha de los botones de zoom, para no taparlos. Lo demás sigue como en el celular.
 - **Al girar el celular o cambiar el tamaño de la ventana,** el marcador, la Celda o la Zona que se eligió sigue en la parte libre del mapa, salvo que la persona haya movido el mapa hasta dejar de verlo.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
 
@@ -260,7 +271,7 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 Arriba de todo en el panel, y en la barra del celular: «Seguridad» y «Costo de vivienda», con la misma forma que el período. Se ve una Capa por vez.
 - **Al entrar** está elegida Seguridad, con los Hechos que la explican.
 - **Con Costo de vivienda** no se ven los Hechos ni sus filtros: no explican los precios, y un filtro a la vista parecería cambiarlos.
-- **Cambiar de Capa** no mueve el mapa. Si hay una Celda elegida sigue elegida, y su panel pasa a ser el de la otra Capa: así se comparan los dos datos de un mismo lugar. Una Zona pasa a la Celda que se tocó, porque cada Capa tiene las suyas. El detalle de un Hecho y el panel de un Barrio se cierran. El foco se queda en el selector.
+- **Cambiar de Capa** no mueve el mapa. Si hay una Celda elegida sigue elegida, y su panel pasa a ser el de la otra Capa: así se comparan los dos datos de un mismo lugar. Si al pasar a Seguridad el índice está apagado, la Celda queda en espera, sin panel: aparece al prenderlo o al volver a los precios, salvo que se haya elegido otra cosa. Si el índice no cargó, también espera, y aparece al volver a los precios. En cambio, apagar el índice con una Celda abierta en Seguridad la suelta: no vuelve al prenderlo. Una Zona pasa a la Celda que se tocó, porque cada Capa tiene las suyas. El detalle de un Hecho y el panel de un Barrio se cierran. El foco se queda en el selector.
 - Cada Capa recuerda sus controles mientras la web está abierta. «Hexágonos» o «Zonas» vale para las dos.
 
 ### Panel de Seguridad: dos bloques
@@ -349,6 +360,8 @@ Los mismos hexágonos, Zonas y toques que la Capa de seguridad, con la escala az
 | 2 | «Precio más alto que en la mayor parte de Gran Santa Fe» |
 | 1 | «Entre las partes de Gran Santa Fe con el precio más alto» |
 
+**Cuándo aparece.** El selector de Capa solo está si hay una exportación de precios. Sin ella, la interfaz es la de la Capa de seguridad sola, sin selector ni aviso, y la página de metodología no tiene la parte del costo de vivienda: explica solo el Índice de seguridad. Si el archivo está pero no carga, el selector queda, y la falla se dice al elegir «Costo de vivienda». Con avisos inventados, que solo existen en desarrollo, un aviso fijo sobre el mapa dice «Estos precios son inventados, para desarrollo. No salen de avisos reales.», y la fuente dice «avisos inventados para desarrollo».
+
 **Controles,** en este orden:
 1. **«Tipo de vivienda»:** «Todas», «Casas» y «Deptos.», con la misma forma que el período; un lector de pantalla dice «Departamentos». Abre en Todas: quien busca dónde vivir puede no haber elegido un tipo, y el mapa casi no cambia. Cada opción tiene sus propias Franjas, así que el mismo azul no es el mismo precio en las tres; por eso la leyenda siempre lleva los precios. Cambiar de tipo no mueve el mapa ni suelta la Celda elegida; una Zona pasa a la Celda que se tocó.
 2. **«Hexágonos» y «Zonas».**
@@ -367,11 +380,12 @@ No hay casilla para apagarla: sin colores no queda nada para ver.
 - **Encabezado** con el color de la Franja, un hexágono, «Franja 1 de 5» y el mismo «Cerca de…» que en la de seguridad. Si no hay Hechos cerca que le den un nombre, solo la Franja.
 - **Título:** «US$ 1.208 por m²». Debajo, la frase de la Franja y, si se eligió un tipo, cuál.
 - **Con Todas,** sigue el precio de cada tipo: «Casas: US$ 980» y «Departamentos: US$ 1.720». El que no llega al mínimo dice «sin datos suficientes». Así se ve qué hay detrás del precio mezclado.
-- **«Qué es»:** «Mediana del precio pedido de venta: la mitad de los avisos pide menos y la otra mitad, más».
+- **«Qué es»:** «Mediana del precio pedido de venta: el precio que deja a cada lado la mitad del peso de los avisos».
 - **«Avisos que cuentan»,** con la cantidad y «De este hexágono y de los que lo rodean, que valen la mitad». El peso sale de la Capa exportada.
 - **«Mes»,** el de los datos.
 - **Al final,** «Fuente: avisos publicados en un buscador inmobiliario» y «Cómo se calcula». No se listan ni se enlazan los avisos.
 - **Datos insuficientes:** encabezado Junta con texto Tinta y «No hay suficientes avisos cerca para dar un precio», o «avisos de casas» si se eligió ese tipo. Debajo, cuántos hay y «No quiere decir que el precio sea bajo ni alto».
+- **Por qué no alcanzan:** después de la cantidad, «Los de alrededor valen la mitad, y entre todos tienen que sumar 5 o más», porque pueden ser más que el mínimo y pesar menos. Los dos valores salen de la Capa exportada.
 - **No residencial:** como en la de seguridad, sin la parte de los Hechos.
 
 **Panel de Zona:** el mismo que en la de seguridad, con el precio más bajo y el más alto de sus hexágonos en lugar de la suma ponderada, y «Ver el precio de este punto», que abre la Celda que se tocó.
@@ -414,7 +428,7 @@ Las dos Capas y los Hechos cargan y fallan por separado, y cada aviso se ve solo
 
 Si la Capa de seguridad y los Hechos no son de la misma exportación, la Capa se sigue viendo y su bloque dice «El índice no se actualizó junto con los hechos: usa datos al 23/12/2026.», con la fecha de la Capa. En el celular, el mismo aviso va también sobre el mapa. Con la Capa apagada no aparece.
 
-**Con Costo de vivienda:** mientras carga, el resumen y el panel dicen «Cargando los precios…». Si falla, «No pudimos cargar los precios.» con un botón para reintentar y el enlace «Cómo se calcula», sin leyenda ni controles; en el celular, el mismo aviso va sobre el mapa. Al reintentar, el foco pasa al resumen. Si ningún hexágono de un tipo llega al mínimo, la leyenda no muestra colores y un aviso dice «No hay suficientes avisos de departamentos para comparar.» Los precios no se comparan con la fecha de los Hechos: se actualizan una vez por mes, y su mes está siempre a la vista.
+**Con Costo de vivienda:** la primera carga no se anuncia, porque el selector de Capa aparece recién cuando se sabe que hay precios. Si falla, «No pudimos cargar los precios.» con un botón para reintentar y el enlace «Cómo se calcula», sin leyenda ni controles; en el celular, el mismo aviso va sobre el mapa. Al reintentar, el resumen y el panel dicen «Cargando los precios…» mientras carga, y el foco pasa al resumen. Si ningún hexágono de un tipo llega al mínimo, la leyenda no muestra colores y un aviso dice «No hay suficientes avisos de departamentos para comparar.» Los precios no se comparan con la fecha de los Hechos: se actualizan una vez por mes, y su mes está siempre a la vista.
 
 ### Movimiento
 Solo para mostrar de dónde sale algo: el detalle y los paneles entran en 180ms y la baldosa elegida crece en 120ms. La Capa se elige, se prende, se apaga y cambia de vista o de tipo sin transición. Con `prefers-reduced-motion`, sin animación.

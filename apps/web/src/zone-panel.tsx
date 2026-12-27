@@ -1,34 +1,73 @@
-import { bandCount, type SecurityLayerExport, type SecurityZone } from "@habitat/shared";
-import { type Ref, useId } from "react";
-import { bandPhrase, bandTone } from "./bands.ts";
-import { WeightedSum } from "./figure.tsx";
+import { bandCount, type BandScale, type HousingCostLayerExport, type DwellingType, type LayerZone, type SecurityLayerExport } from "@habitat/shared";
+import { type ReactNode, type Ref, useId } from "react";
+import { type BandLook, PRICE_BANDS, SECURITY_BANDS } from "./bands.ts";
+import { Figure, WeightedSum } from "./figure.tsx";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
+import { DWELLINGS_TEXT, priceRangeText } from "./housing-cost-layer.ts";
 import { MethodologyLink } from "./methodology-link.tsx";
+import { PricesSource } from "./prices-source.tsx";
 import { countCells, formatArea, sumRangeText } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
-import { zoneSummary } from "./zones.ts";
+import { zoneArea, zoneRange } from "./zones.ts";
 
-type Props = {
+type PanelProps = {
   ref: Ref<HTMLElement>;
-  zone: SecurityZone;
-  layer: SecurityLayerExport;
-  /** Opens the panel of the Cell that was tapped, which names its Incidents. */
+  zone: LayerZone;
+  /** Opens the panel of the Cell that was tapped. */
   onOpenCell: () => void;
   onClose: () => void;
 };
 
-/** What a Zone (Zona) joins, and why it has its colour. */
-export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
+/** What a Zone (Zona) joins and, by its weighted sums, why it has its colour. */
+export function ZonePanel({ layer, ...panel }: PanelProps & { layer: SecurityLayerExport }) {
+  const range = zoneRange(layer.cells, panel.zone, ({ weightedSum }) => weightedSum);
+  return (
+    <ZoneCard
+      {...panel}
+      look={SECURITY_BANDS}
+      bandScale={layer.parameters.bandScale}
+      opens="Ver los hechos de este punto"
+      footer={<MethodologyLink>Cómo se calcula el índice</MethodologyLink>}
+    >
+      <WeightedSum layer={layer} value={sumRangeText(...range)}>
+        {panel.zone.cells.length > 1 && "La zona va del hexágono con la suma más baja al de la más alta. No se suman entre sí: un mismo hecho cuenta en varios."}
+      </WeightedSum>
+    </ZoneCard>
+  );
+}
+
+/** The same with the prices of a type of dwelling. */
+export function HousingZonePanel({ layer, type, ...panel }: PanelProps & { layer: HousingCostLayerExport; type: DwellingType }) {
+  const range = zoneRange(layer.byDwellingType[type].cells, panel.zone, ({ medianUsdPerM2 }) => medianUsdPerM2);
+  return (
+    <ZoneCard
+      {...panel}
+      look={PRICE_BANDS}
+      bandScale={layer.parameters.bandScale}
+      opens="Ver el precio de este punto"
+      footer={<PricesSource layer={layer} />}
+    >
+      <Figure
+        label="US$ por m²"
+        value={priceRangeText(...range)}
+        note={`Precio pedido de venta de ${DWELLINGS_TEXT[type]}.${panel.zone.cells.length > 1 ? " La zona va del hexágono con el precio más bajo al del más alto." : ""}`}
+      />
+    </ZoneCard>
+  );
+}
+
+type CardProps = PanelProps & { look: BandLook; bandScale: BandScale; opens: string; footer: ReactNode; children: ReactNode };
+
+function ZoneCard({ ref, zone, look, bandScale, opens, footer, onOpenCell, onClose, children }: CardProps) {
   const titleId = useId();
   const { title } = usePanelFocus();
-  const bands = bandCount(layer.parameters.bandScale);
-  const { km2, lowest, highest } = zoneSummary(layer, zone);
+  const bands = bandCount(bandScale);
 
   return (
     <FloatingCard
       ref={ref}
       titleId={titleId}
-      {...bandTone(zone.band, bands)}
+      {...look.tone(zone.band, bands)}
       closeLabel="Cerrar el panel"
       onClose={onClose}
       header={
@@ -36,25 +75,19 @@ export function ZonePanel({ ref, zone, layer, onOpenCell, onClose }: Props) {
           <span className="block font-semibold">
             Zona de Franja {zone.band} de {bands}
           </span>
-          {countCells(zone.cells.length)}, {formatArea(km2)}
+          {countCells(zone.cells.length)}, {formatArea(zoneArea(zone))}
         </p>
       }
     >
       <CardTitle ref={title} id={titleId}>
-        {bandPhrase(zone.band, bands)}
+        {look.phrase(zone.band, bands)}
       </CardTitle>
       <p className="mb-4">Una zona junta hexágonos vecinos de la misma franja. No es un barrio ni un límite oficial.</p>
-      <dl>
-        <WeightedSum layer={layer} value={sumRangeText(lowest, highest)}>
-          {zone.cells.length > 1 && "La zona va del hexágono con la suma más baja al de la más alta. No se suman entre sí: un mismo hecho cuenta en varios."}
-        </WeightedSum>
-      </dl>
+      <dl>{children}</dl>
       <button type="button" className="mt-5 min-h-11 w-full rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onOpenCell}>
-        Ver los hechos de este punto
+        {opens}
       </button>
-      <p className="mt-4">
-        <MethodologyLink>Cómo se calcula el índice</MethodologyLink>
-      </p>
+      <p className="mt-4">{footer}</p>
     </FloatingCard>
   );
 }

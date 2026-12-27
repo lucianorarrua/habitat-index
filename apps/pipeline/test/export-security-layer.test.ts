@@ -5,7 +5,7 @@ import { connect, sql } from "@habitat/db";
 import { type CrimeType, incidentExportSchema, type SecurityIndexParameters, securityLayerExportSchema } from "@habitat/shared";
 import { cellToBoundary, cellToLatLng, getResolution, gridDistance, gridDisk, gridRing, latLngToCell } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { CensusNotLoaded, InvalidSecurityIndexParameters } from "../src/layers/index.ts";
+import { CensusNotLoaded, InvalidLayerParameters } from "../src/layers/index.ts";
 import { type Census, type CensusTract, GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "../src/urban-areas/index.ts";
 import { testDatabaseUrl } from "./env.ts";
 import { fakeGeocoder } from "./fake-geocoder.ts";
@@ -214,7 +214,7 @@ describe("export the security Layer", () => {
 
       const failure = pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
-      await expect(failure).rejects.toThrow(InvalidSecurityIndexParameters);
+      await expect(failure).rejects.toThrow(InvalidLayerParameters);
       await expect(failure).rejects.toThrow(/cutoffMonths: the cutoff cannot be longer than the 24 months/);
       // The Incidents are up to date all the same.
       expect(await readdir(join(target, "gran-santa-fe"))).toEqual(["incidents.json"]);
@@ -324,7 +324,7 @@ describe("export the security Layer", () => {
 
       const failure = pipeline.exportIncidentsAndLayer("gran-santa-fe");
 
-      await expect(failure).rejects.toThrow(InvalidSecurityIndexParameters);
+      await expect(failure).rejects.toThrow(InvalidLayerParameters);
       await expect(failure).rejects.toThrow(message);
       expect(await readdir(join(target, "gran-santa-fe"))).toEqual(["incidents.json"]);
     });

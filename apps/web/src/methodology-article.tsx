@@ -1,22 +1,61 @@
-import { CENSUS_SOURCE, CRIME_TYPE_CODES, CRIME_TYPES, type SecurityLayerExport, TAXONOMY_VERSION, type UrbanAreaExport } from "@habitat/shared";
-import type { CSSProperties, ReactNode } from "react";
+import { CENSUS_SOURCE, CRIME_TYPE_CODES, CRIME_TYPES, type HousingCostLayerExport, type SecurityLayerExport, TAXONOMY_VERSION, type UrbanAreaExport } from "@habitat/shared";
+import type { ReactNode } from "react";
 import { SEVERITY_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { ExternalLink } from "./external-link.tsx";
 import { HATCHED_SAMPLE } from "./ground.ts";
-import { BandScale, Swatch } from "./layer-legend.tsx";
+import { HOUSING_TITLE, HousingMethodology } from "./housing-methodology.tsx";
+import { SecurityScale } from "./layer-legend.tsx";
+import { HOUSING_PART, SECURITY_PART } from "./methodology-link.tsx";
+import { Limit, MissingValues, missingText, Parameter, Part, Section, Source, Subheading, Table, TableCell, Unbanded } from "./methodology-parts.tsx";
 import { cutsText, exampleWeights, formatWeight, layerValues } from "./methodology.ts";
 import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
 import { SeverityScale } from "./severity-scale.tsx";
 import type { Load } from "./use-export.ts";
 
-type Props = { layer: Load<SecurityLayerExport>; area: Load<UrbanAreaExport>; onRetry: () => void };
+type SecurityProps = { layer: Load<SecurityLayerExport>; area: Load<UrbanAreaExport>; onRetry: () => void };
 
-/** What stands for a value that is not there: on its way, or that could not be read. */
-const missingText = ({ status }: Load<unknown>) => (status === "loading" ? "…" : "sin dato");
+const SECURITY_TITLE = "Cómo se calcula el Índice de seguridad";
 
-/** The text of the methodology page. It reads the same without the Layer: only its values are missing. */
-export function MethodologyArticle({ layer, area, onRetry }: Props) {
+/**
+ * The text of the methodology page: that of the security index and, when there is a housing cost Layer, that of both,
+ * each in its part. It reads the same without a Layer that fails to load: only its values are missing.
+ */
+export const MethodologyArticle = ({ housing, onRetryHousing, ...security }: SecurityProps & { housing: Load<HousingCostLayerExport> | undefined; onRetryHousing: () => void }) => (
+  <article className="flex flex-col gap-4">
+    <h1 tabIndex={-1} className={`${housing ? "text-page-title" : "text-title"} font-semibold outline-none`}>
+      {housing ? "Metodología" : SECURITY_TITLE}
+    </h1>
+    {housing ? (
+      <>
+        <nav aria-label="Partes de la página">
+          <ul className="flex flex-col">
+            <PartLink id={SECURITY_PART}>{SECURITY_TITLE}</PartLink>
+            <PartLink id={HOUSING_PART}>{HOUSING_TITLE}</PartLink>
+          </ul>
+        </nav>
+        <Part id={SECURITY_PART} title={SECURITY_TITLE}>
+          <SecurityMethodology {...security} />
+        </Part>
+        <Part id={HOUSING_PART} title={HOUSING_TITLE}>
+          <HousingMethodology layer={housing} onRetry={onRetryHousing} />
+        </Part>
+      </>
+    ) : (
+      <SecurityMethodology {...security} />
+    )}
+  </article>
+);
+
+const PartLink = ({ id, children }: { id: string; children: ReactNode }) => (
+  <li>
+    <a href={`#${id}`} className="inline-block py-3 font-semibold underline hover:decoration-2">
+      {children}
+    </a>
+  </li>
+);
+
+function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
   const data = layer.status === "ready" ? layer.data : undefined;
   const values = data && layerValues(data);
   const parameters = data?.parameters;
@@ -29,23 +68,8 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
   const areaSource = area.status === "ready" ? area.data.source : undefined;
 
   return (
-    <article className="flex flex-col gap-4">
-      <h1 tabIndex={-1} className="text-title font-semibold outline-none">
-        Cómo se calcula el Índice de seguridad
-      </h1>
-      <div role="status" className="empty:-mt-4">
-        {layer.status === "failed" && (
-          <div className="flex flex-col items-start gap-3 rounded-panel border border-ink-soft p-4">
-            <p>
-              <strong>{LAYER_LOAD_ERROR_MESSAGE}</strong> La explicación está completa, pero faltan los valores: donde va cada uno dice «sin
-              dato».
-            </p>
-            <button type="button" className="h-11 rounded-control bg-shell px-4 font-semibold text-surface hover:bg-shell-deep" onClick={onRetry}>
-              Reintentar
-            </button>
-          </div>
-        )}
-      </div>
+    <>
+      <MissingValues message={layer.status === "failed" ? LAYER_LOAD_ERROR_MESSAGE : undefined} onRetry={onRetry} />
       <p>
         El <strong>Índice de seguridad</strong> compara partes de Gran Santa Fe (las ciudades de Santa Fe y Santo Tomé) entre sí, según los hechos
         delictivos que publicaron los medios: cuántos hubo cerca, qué tan graves fueron y hace cuánto pasaron. No anticipa qué va a pasar en un
@@ -140,7 +164,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
         </p>
         {parameters ? (
           <div className="text-label">
-            <BandScale parameters={parameters} />
+            <SecurityScale bandScale={parameters.bandScale} />
           </div>
         ) : (
           <p>Escala de Franjas: {missing}.</p>
@@ -265,7 +289,7 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
           </Source>
         </Table>
       </Section>
-    </article>
+    </>
   );
 }
 
@@ -273,68 +297,6 @@ export function MethodologyArticle({ layer, area, onRetry }: Props) {
 const SEVERITIES = [...new Set(CRIME_TYPE_CODES.flatMap((type) => CRIME_TYPES[type].severity ?? []))]
   .sort((a, b) => b - a)
   .map((severity) => ({ severity, types: CRIME_TYPE_CODES.filter((type) => CRIME_TYPES[type].severity === severity) }));
-
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="mt-4 flex flex-col gap-4">
-    <h2 className="text-title font-semibold">{title}</h2>
-    {children}
-  </section>
-);
-
-const Limit = ({ title, children }: { title: string; children: ReactNode }) => (
-  <p>
-    <strong>{title}</strong> {children}
-  </p>
-);
-
-/** A kind of Cell without a Band, with the sample of how the map shows it, when it marks it. */
-const Unbanded = ({ title, sample, children }: { title: string; sample?: CSSProperties; children: ReactNode }) => (
-  <div>
-    <h3 className="mb-1 flex items-center gap-3 font-semibold">
-      {title}
-      {sample && <Swatch style={sample} />}
-    </h3>
-    <p>{children}</p>
-  </div>
-);
-
-/** Two columns or more, the last one to the right. The caption is only for a screen reader: the heading above says it. */
-const Table = ({ caption, head, foot, children }: { caption: string; head: string[]; foot?: ReactNode; children: ReactNode }) => (
-  <table className="w-full tabular-nums">
-    <caption className="sr-only">{caption}</caption>
-    <thead className="text-label">
-      <tr className="border-b border-joint">
-        {head.map((title, i) => (
-          <th key={title} scope="col" className={`py-2 font-semibold ${i === head.length - 1 ? "text-right" : "pr-4 text-left"}`}>
-            {title}
-          </th>
-        ))}
-      </tr>
-    </thead>
-    <tbody className="[&>tr]:border-b [&>tr]:border-joint">{children}</tbody>
-    {foot && <tfoot>{foot}</tfoot>}
-  </table>
-);
-
-const TableCell = ({ children }: { children: ReactNode }) => <td className="py-2 pr-4 align-top">{children}</td>;
-
-const Parameter = ({ name, value, children }: { name: string; value: string; children: ReactNode }) => (
-  <tr>
-    <TableCell>
-      <span className="font-semibold">{name}</span> <span className="block text-label text-ink-soft">{children}</span>
-    </TableCell>
-    <td className="w-2/5 py-2 text-right align-top">{value}</td>
-  </tr>
-);
-
-const Source = ({ name, licence, children }: { name: string; licence: ReactNode; children: ReactNode }) => (
-  <tr>
-    <TableCell>
-      <span className="font-semibold">{name}</span> <span className="block text-label text-ink-soft">{children}</span>
-    </TableCell>
-    <td className="w-1/3 py-2 text-right align-top">{licence}</td>
-  </tr>
-);
 
 /** Three made-up Incidents, weighted with the parameters in use. The one in a neighboring Cell is left out when neighbors do not count. */
 function Example({ parameters, missing }: { parameters: SecurityLayerExport["parameters"] | undefined; missing: string }) {
@@ -355,7 +317,7 @@ function Example({ parameters, missing }: { parameters: SecurityLayerExport["par
 
   return (
     <>
-      <h3 className="font-semibold">Un ejemplo inventado</h3>
+      <Subheading>Un ejemplo inventado</Subheading>
       <Table
         caption="Lo que aporta cada Hecho del ejemplo"
         head={["Hecho", "Cuenta", "Aporte"]}

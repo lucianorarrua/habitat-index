@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { DATA, isExpected, NO_JEKYLL, PAGES } from "../scripts/site-files.ts";
+import { DATA, HOUSING_COST_DATA, isExpected, NO_JEKYLL, PAGES } from "../scripts/site-files.ts";
 
 describe("the files that can be published", () => {
-  it.each([...PAGES, ...DATA, NO_JEKYLL, "favicon.svg", "assets/main-BFWUjCdL.js", "assets/main-Dh5YW0iZ.css", "assets/asap-latin-wght-normal-C35zWjpn.woff2"])(
+  it.each([...PAGES, ...DATA, HOUSING_COST_DATA, NO_JEKYLL, "favicon.svg", "assets/main-BFWUjCdL.js", "assets/main-Dh5YW0iZ.css", "assets/asap-latin-wght-normal-C35zWjpn.woff2"])(
     "include %s",
     (file) => {
       expect(isExpected(file)).toBe(true);
@@ -21,6 +21,7 @@ describe("the files that can be published", () => {
     ["a copy of the data", "data/gran-santa-fe/incidents.json.bak"],
     ["another file next to the data", "data/gran-santa-fe/pending.json"],
     ["the data of another urban area", "data/rosario/incidents.json"],
+    ["a file of listings", "data/gran-santa-fe/listings.json"],
     ["the data outside its folder", "incidents.json"],
   ])("leave out %s, %s", (_, file) => {
     expect(isExpected(file)).toBe(false);

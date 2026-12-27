@@ -1,3 +1,6 @@
+import type { LayerName } from "./layer-controls.tsx";
+import type { Load } from "./use-export.ts";
+
 /** The neighborhood (Barrio) panel. `returningTo` is the Incident whose detail the visitor comes back from. */
 export type NeighborhoodPanelState = { kind: "neighborhood"; key: string; returningTo?: string | undefined };
 
@@ -17,3 +20,32 @@ export type IncidentPanelState = { kind: "incident"; id: string; from?: ListPane
 export type Panel = IncidentPanelState | ZonePanelState | ListPanel;
 
 export const BACK_LABEL: Record<ListPanel["kind"], string> = { neighborhood: "Volver al barrio", cell: "Volver al hexágono" };
+
+/**
+ * Whether a Layer has colours on the map, which is what a Cell's panel explains: the security one, only when it is on
+ * and loaded. That of the prices cannot be turned off, and a Cell stays the chosen one while they load.
+ */
+export const hasColours = (layer: LayerName, isSecurityOn: boolean, security: Load<unknown>["status"]): boolean => layer === "housing" || (isSecurityOn && security === "ready");
+
+/** What the visitor chose: the panel that is open, if any, and the Cell that waits without one. */
+export type Choice = {
+  panel?: Panel | undefined;
+  /** The Cell that was chosen on leaving the prices for the security Layer, when that one is off or not loaded: it has no colour to explain. */
+  waitingCell?: string | undefined;
+};
+
+/** Another panel, or none, in place of the open one. The Cell that waits is forgotten, unless there was nothing to close. */
+export const withPanel = (choice: Choice, panel: Panel | undefined): Choice => (panel || choice.panel ? { panel } : choice);
+
+/** On turning the security index on, there is a colour to explain again: the Cell that waits gets its panel. */
+export const onIndexOn = (choice: Choice): Choice => (choice.waitingCell ? { panel: { kind: "cell", h3: choice.waitingCell } } : choice);
+
+/**
+ * On changing the Layer, what is chosen on the ground is the same place in the other one, and the rest closes. `cell` is
+ * the chosen one, and `explainsColour` tells whether the next Layer has colours (`hasColours`): if it does not, the Cell waits with no panel.
+ */
+export function onLayerChange({ panel, waitingCell }: Choice, cell: string | undefined, explainsColour: boolean): Choice {
+  const kept = panel ? cell : waitingCell;
+  if (!kept) return {};
+  return explainsColour ? { panel: { kind: "cell", h3: kept } } : { waitingCell: kept };
+}

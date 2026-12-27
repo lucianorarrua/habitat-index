@@ -1,15 +1,15 @@
-import type { SecurityZone } from "@habitat/shared";
+import type { LayerZone } from "@habitat/shared";
 import { cellsToMultiPolygon, gridRing } from "h3-js";
 
 /**
  * The Zones (Zonas) of a Layer: its Cells grouped with every neighbor of their same Band, those that share a side. A
  * Cell with no Band is in none, and sets apart the ones at each side of it; one alone is a Zone too.
  */
-export function zonesOf(cells: Iterable<{ h3: string; band: number | null }>): SecurityZone[] {
+export function zonesOf(cells: Iterable<{ h3: string; band: number | null }>): LayerZone[] {
   const pending = new Map<string, number>();
   for (const { h3, band } of cells) if (band !== null) pending.set(h3, band);
 
-  const zones: SecurityZone[] = [];
+  const zones: LayerZone[] = [];
   for (const [first, band] of pending) {
     pending.delete(first);
     const group = [first];

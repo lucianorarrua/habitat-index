@@ -1,6 +1,8 @@
-import { type ExportedIncident, isPrecise, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
+import { type DwellingType, type ExportedIncident, type HousingCostLayerExport, isPrecise, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution } from "./attribution.tsx";
+import { CompactLegend } from "./band-row.tsx";
+import { PRICE_BANDS, SECURITY_BANDS } from "./bands.ts";
 import { CellList } from "./cell-list.tsx";
 import { CellPanel } from "./cell-panel.tsx";
 import { cellAt, cellNamer, findCell } from "./cells.ts";
@@ -9,25 +11,30 @@ import { groupOf } from "./crime-groups.ts";
 import { FilterPanel } from "./filter-panel.tsx";
 import { areDefault, DEFAULT_FILTERS, inPeriod, leavesTypesOut, periodText } from "./filters.ts";
 import { focusOn } from "./focus.ts";
+import type { LayerView } from "./ground-layer.ts";
+import { HousingBlock } from "./housing-block.tsx";
+import { HousingCellList } from "./housing-cell-list.tsx";
+import { HousingCellPanel } from "./housing-cell-panel.tsx";
+import { MADE_UP_PRICES_MESSAGE, noPricesMessage, PRICES_LOAD_ERROR_MESSAGE, PRICES_LOADING_MESSAGE, pricesOf, pricesTitle } from "./housing-cost-layer.ts";
 import { IncidentDetail } from "./incident-detail.tsx";
 import { IncidentList } from "./incident-list.tsx";
 import { type BaseMapState, IncidentMap } from "./incident-map.tsx";
 import { LayerBlock } from "./layer-block.tsx";
-import { CompactLegend } from "./layer-legend.tsx";
+import { type LayerName, LayerSelector } from "./layer-controls.tsx";
 import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
 import { placeKey, samePlace } from "./marks.ts";
 import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
 import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
-import { BACK_LABEL, type Panel } from "./panels.ts";
-import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage, type LayerView } from "./security-layer.ts";
+import { BACK_LABEL, type Choice, hasColours, onIndexOn, onLayerChange, type Panel, withPanel } from "./panels.ts";
+import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
 import { countIncidents } from "./text.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { type Load, useExport } from "./use-export.ts";
-import { ZonePanel } from "./zone-panel.tsx";
+import { HousingZonePanel, ZonePanel } from "./zone-panel.tsx";
 import { findZone, zoneOutline } from "./zones.ts";
 
 /** What the list without the map shows (DESIGN.md, "Acceso sin mapa"). */
@@ -45,17 +52,31 @@ const markOf = (incident: ExportedIncident) => `[data-place="${placeKey(incident
 /** The buttons that lead to the list of neighborhoods: its own on a desktop, the one of the filters on a phone. */
 const NEIGHBORHOODS_BUTTONS = ["[data-opens-neighborhoods]", "[data-opens-filters]"];
 
-type Props = { urbanArea: string; layer: Load<SecurityLayerExport>; onReloadLayer: () => void };
+/** What the compact legend calls the prices of each type of dwelling. */
+const COMPACT_PRICES_TITLE: Record<DwellingType, string> = { all: "Venta, US$ por m²", house: "Casas, US$ por m²", apartment: "Departamentos, US$ por m²" };
 
-export function App({ urbanArea, layer, onReloadLayer }: Props) {
+type Props = {
+  urbanArea: string;
+  layer: Load<SecurityLayerExport>;
+  onReloadLayer: () => void;
+  /** The housing cost Layer; `undefined` when it was never exported, and then there is no Layer to choose. */
+  housing: Load<HousingCostLayerExport> | undefined;
+  onReloadHousing: () => void;
+};
+
+export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing }: Props) {
   const [load, reload] = useExport(loadIncidents, urbanArea);
   // Without it only the polygon's credit is missing.
   const [area] = useExport(loadUrbanArea, urbanArea);
+  const [chosenLayer, setChosenLayer] = useState<LayerName>("security");
+  const [dwellingType, setDwellingType] = useState<DwellingType>("all");
   const [showsLayer, setShowsLayer] = useState(true);
   const [layerView, setLayerView] = useState<LayerView>("cells");
   const [showsMarks, setShowsMarks] = useState(true);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [panel, setPanel] = useState<Panel>();
+  const [choice, setChoice] = useState<Choice>({});
+  const { panel } = choice;
+  const setPanel = useCallback((next: Panel | undefined) => setChoice((current) => withPanel(current, next)), []);
   // Each opening mounts a new card, which takes the focus; going to the next Incident of the place does not.
   const [opening, setOpening] = useState(0);
   const [listView, setListView] = useState<ListView>("incidents");
@@ -68,6 +89,13 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
   const listDialog = useRef<HTMLDialogElement>(null);
   const neighborhoodsDialog = useRef<HTMLDialogElement>(null);
 
+  const showsPrices = housing !== undefined && chosenLayer === "housing";
+  const prices = showsPrices && housing.status === "ready" ? housing.data : undefined;
+  const priceMap = useMemo(() => prices && pricesOf(prices, dwellingType), [prices, dwellingType]);
+  /** The Layer chosen for the ground, once it is loaded, and whether it is on: that of the prices cannot be turned off. */
+  const ground = showsPrices ? priceMap : layer.status === "ready" ? layer.data : undefined;
+  const isGroundOn = showsPrices || showsLayer;
+
   const { period, types } = filters;
   const recent = useMemo(() => (load.status === "ready" ? inPeriod(load.data.incidents, load.data.generatedAt, period) : NONE), [load, period]);
   // Only an address or an intersection gets a mark: the centre of a street or a neighborhood is not the place.
@@ -78,12 +106,22 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
   const withoutPlace = filtered.length - visible.length;
   const { neighborhoods, unnamed } = useMemo(() => groupByNeighborhood(load.status === "ready" ? load.data.incidents : NONE, filtered), [load, filtered]);
 
-  const nameOfCell = useMemo(() => cellNamer(load.status === "ready" ? load.data.incidents : NONE, neighborhoods), [load, neighborhoods]);
+  const nameOfSecurityCell = useMemo(() => cellNamer(load.status === "ready" ? load.data.incidents : NONE, neighborhoods), [load, neighborhoods]);
+
+  /** The same place is the same Cell in every Layer, and only the Incidents that count in it tell where it is. */
+  const nameOfCell = useCallback(
+    (h3: string) => {
+      const known = layer.status === "ready" ? findCell(layer.data, h3) : undefined;
+      return known ? nameOfSecurityCell(known) : null;
+    },
+    [layer, nameOfSecurityCell],
+  );
 
   /** The Cell whose panel is open, the one tapped to open a Zone, or the one the open Incident was reached from. */
   const chosenH3 = panel?.kind === "cell" || panel?.kind === "zone" ? panel.h3 : panel?.kind === "incident" && panel.from?.kind === "cell" ? panel.from.h3 : undefined;
-  const cell = useMemo(() => (chosenH3 && layer.status === "ready" ? findCell(layer.data, chosenH3) : undefined), [chosenH3, layer]);
-  const zone = useMemo(() => (panel?.kind === "zone" && layer.status === "ready" ? findZone(layer.data, panel.h3) : undefined), [panel, layer]);
+  const cell = useMemo(() => (chosenH3 && !showsPrices && layer.status === "ready" ? findCell(layer.data, chosenH3) : undefined), [chosenH3, showsPrices, layer]);
+  const pricedCell = useMemo(() => (chosenH3 && priceMap ? findCell(priceMap, chosenH3) : undefined), [chosenH3, priceMap]);
+  const zone = useMemo(() => (panel?.kind === "zone" && ground ? findZone(ground, panel.h3) : undefined), [panel, ground]);
   /** What stays marked on the map. */
   const outline = useMemo(() => (zone ? zoneOutline(zone) : chosenH3 ? cellOutline(chosenH3) : undefined), [zone, chosenH3]);
 
@@ -97,17 +135,19 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
 
   const hasOther = useMemo(() => load.status === "ready" && load.data.incidents.some((incident) => groupOf(incident.crimeType) === "other"), [load]);
 
+  /** Without the prices a chosen Cell has no panel, but it is still the chosen one: for when they load, or for the other Layer. */
+  const isWaitingForPrices = showsPrices && !prices;
   // An Incident that the filters leave out loses its detail for good: it must not open again with them.
-  const isGone = panel !== undefined && !selected && !neighborhood && !zone && !(panel.kind === "cell" && cell);
+  const isGone = panel !== undefined && !selected && !neighborhood && !zone && !(panel.kind === "cell" && (cell ?? pricedCell ?? isWaitingForPrices));
   useEffect(() => {
     if (isGone) setPanel(undefined);
-  }, [isGone]);
+  }, [isGone, setPanel]);
 
   /** Shows a panel in the card, in place of the one that was there. */
   const open = useCallback((next: Panel) => {
     setPanel(next);
     setOpening((count) => count + 1);
-  }, []);
+  }, [setPanel]);
 
   const closePanel = useCallback(() => {
     const hadFocus = card.current?.contains(document.activeElement);
@@ -116,7 +156,7 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
     // What was reached from a Cell gives the focus back to what opened the Cell.
     const selectors = selectedMark && !chosenH3 ? [markOf(selectedMark)] : returnTo.current;
     requestAnimationFrame(() => focusOn(selectors));
-  }, [selectedMark, chosenH3]);
+  }, [selectedMark, chosenH3, setPanel]);
 
   const isOpen = panel !== undefined;
   useEffect(() => {
@@ -135,24 +175,43 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
    * second one on what is chosen closes it, and so does one outside the urban area.
    */
   const tapMap = (coordinates: [number, number]) => {
-    const tapped = showsLayer && layer.status === "ready" ? cellAt(layer.data, coordinates) : undefined;
+    const tapped = isGroundOn && ground ? cellAt(ground, coordinates) : undefined;
     const isChosen = tapped !== undefined && (zone ? zone.cells.includes(tapped.h3) : tapped.h3 === chosenH3);
     if (!tapped || isChosen) return closePanel();
     returnTo.current = [];
     open({ kind: layerView === "zones" && tapped.band !== null ? "zone" : "cell", h3: tapped.h3 });
   };
-  /** The map stays where it is. A chosen Cell stays chosen; a Zone, which only its own view draws, becomes the Cell that was tapped. */
+  /**
+   * Changes what is chosen because of a control and not through `open`: the visitor asked for another view and not for a
+   * panel, so neither the map nor the focus moves.
+   */
+  const replaceChoice = (next: Choice) => {
+    const control = document.activeElement as HTMLElement | null;
+    setChoice(next);
+    if (!card.current?.contains(control)) requestAnimationFrame(() => control?.focus({ preventScroll: true }));
+  };
+  /** A chosen Zone, which only its own Layer, type of dwelling and view draw, becomes the Cell that was tapped. A Cell stays. */
+  const leaveZone = () => {
+    if (panel?.kind === "zone") replaceChoice(withPanel(choice, { kind: "cell", h3: panel.h3 }));
+  };
   const changeView = (view: LayerView) => {
     setLayerView(view);
-    if (view !== "cells" || panel?.kind !== "zone") return;
-    // Not through `open`: the visitor asked for a view and not for a panel, so neither the map nor the focus moves.
-    const option = document.activeElement as HTMLElement | null;
-    setPanel({ kind: "cell", h3: panel.h3 });
-    if (!card.current?.contains(option)) requestAnimationFrame(() => option?.focus({ preventScroll: true }));
+    if (view === "cells") leaveZone();
+  };
+  const changeDwellingType = (type: DwellingType) => {
+    setDwellingType(type);
+    leaveZone();
+  };
+  /** What is chosen on the ground is the same place in the other Layer. The Incidents and the neighborhoods are only of the security one. */
+  const changeLayer = (next: LayerName) => {
+    setChosenLayer(next);
+    replaceChoice(onLayerChange(choice, chosenH3, hasColours(next, showsLayer, layer.status)));
   };
   /** Without the Layer there is no colour to explain: its Cell goes away with it, and an Incident reached from it stays on its own. */
   const toggleLayer = (isOn: boolean) => {
     setShowsLayer(isOn);
+    // While the Layer is not loaded there is no panel to show, so the Cell keeps waiting.
+    if (isOn && layer.status === "ready") return replaceChoice(onIndexOn(choice));
     if (isOn || !chosenH3) return;
     setPanel(panel?.kind === "incident" ? { ...panel, from: undefined } : undefined);
   };
@@ -179,6 +238,12 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
     const sheet = filterDialog.current;
     (sheet?.open ? sheet.querySelector<HTMLElement>("[data-layer-block] input") : count.current)?.focus();
   };
+  const retryPrices = () => {
+    onReloadHousing();
+    // The sheet of a phone covers the summary, so there the focus goes to what says how the prices are.
+    const sheet = filterDialog.current;
+    (sheet?.open ? sheet.querySelector<HTMLElement>("[data-prices-status]") : count.current)?.focus();
+  };
   const resetFilters = () => {
     setFilters(DEFAULT_FILTERS);
     count.current?.focus();
@@ -188,10 +253,10 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
   const onFiltersClosed = () => {
     if (document.activeElement === document.body) focusOn(["[data-opens-filters]"]);
   };
-  const openListedCell = ({ h3 }: SecurityCell) => {
+  const openListedCell = (h3: string) => {
     listDialog.current?.close();
     // Its panel explains a colour: the map shows it again.
-    setShowsLayer(true);
+    if (!showsPrices) setShowsLayer(true);
     returnTo.current = ["[data-opens-list]"];
     open({ kind: "cell", h3 });
   };
@@ -201,8 +266,12 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
   const incidentsStillShown = isReady && showsMarks ? " Los hechos se siguen viendo." : "";
   const layerFailure = LAYER_LOAD_ERROR_MESSAGE + incidentsStillShown;
   const layerMismatch = layer.status === "ready" ? layerMismatchMessage(layer.data, generatedAt) : undefined;
-  const sources = [...(area.status === "ready" ? [area.data.source] : []), ...(layer.status === "ready" ? layer.data.sources : [])];
-  const controls = (
+  const layerSources = showsPrices ? prices?.sources : layer.status === "ready" ? layer.data.sources : undefined;
+  const sources = [...(area.status === "ready" ? [area.data.source] : []), ...(layerSources ?? [])];
+  const attribution = <Attribution sources={sources} showsPrices={showsPrices} prices={prices} />;
+  const controls = showsPrices ? (
+    <HousingBlock layer={housing} type={dwellingType} onTypeChange={changeDwellingType} view={layerView} onViewChange={changeView} onRetry={retryPrices} />
+  ) : (
     <div className="flex min-h-full flex-col gap-4">
       <LayerBlock
         layer={layer}
@@ -227,7 +296,12 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
       />
     </div>
   );
+  const noPrices = prices && noPricesMessage(prices.byDwellingType[dwellingType], dwellingType);
+  const pricesSummary = prices ? pricesTitle(prices) : housing?.status === "failed" ? PRICES_LOAD_ERROR_MESSAGE : PRICES_LOADING_MESSAGE;
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
+  const layerStatus = layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE;
+  /** The Cells of the prices take their names from the Incidents that count in the security index. */
+  const namesStatus = layer.status !== "ready" ? layerStatus : isReady ? undefined : summary;
 
   return (
     <div className="flex h-dvh flex-col desktop:flex-row">
@@ -237,38 +311,48 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
         className="on-dark sr-only z-30 bg-shell px-4 font-semibold text-surface focus-visible:not-sr-only focus-visible:absolute focus-visible:top-2 focus-visible:left-2 focus-visible:h-11 focus-visible:rounded-control"
         onClick={openList}
       >
-        Ver los hechos como lista
+        {showsPrices ? "Ver los precios como lista" : "Ver los hechos como lista"}
       </button>
 
-      <header className="on-dark flex shrink-0 items-center justify-between gap-3 bg-shell py-2 pr-2 pl-4 text-surface desktop:scroll-slim desktop:block desktop:h-full desktop:w-[348px] desktop:overflow-y-auto desktop:p-6">
-        <div className="flex flex-col desktop:min-h-full">
-          <h1 className="text-[1.25rem] leading-tight font-bold desktop:text-brand">Habitat Index</h1>
-          <p ref={count} tabIndex={-1} className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
-            {summary}
-            {isReady && (
-              <>
-                <span className="max-desktop:sr-only">{leavesTypesOut(filters) ? " con estos filtros" : " en Gran Santa Fe"}</span>, {periodText(filters)}
-              </>
+      <header className="on-dark flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-shell py-2 pr-2 pl-4 text-surface desktop:scroll-slim desktop:block desktop:h-full desktop:w-[348px] desktop:overflow-y-auto desktop:p-6">
+        <div className="contents desktop:flex desktop:min-h-full desktop:flex-col">
+          <div className="flex min-w-0 flex-1 flex-col desktop:flex-none">
+            <h1 className="text-[1.25rem] leading-tight font-bold desktop:text-brand">Habitat Index</h1>
+            <p ref={count} tabIndex={-1} className="text-label text-shell-muted tabular-nums desktop:mt-1 desktop:text-body" role="status">
+              {showsPrices ? pricesSummary : summary}
+              {isReady && !showsPrices && (
+                <>
+                  <span className="max-desktop:sr-only">{leavesTypesOut(filters) ? " con estos filtros" : " en Gran Santa Fe"}</span>, {periodText(filters)}
+                </>
+              )}
+            </p>
+            {load.status === "failed" && !showsPrices && (
+              <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={retry}>
+                Reintentar
+              </button>
             )}
-          </p>
-          {load.status === "failed" && (
-            <button type="button" className="mt-2 mb-1 h-11 self-start rounded-control bg-surface px-4 font-semibold text-shell" onClick={retry}>
-              Reintentar
-            </button>
+          </div>
+          <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={openFilters}>
+            {showsPrices ? "Leyenda" : "Capa y filtros"}
+          </button>
+          {housing && (
+            // Under the name on an upright phone, on its same line on one lying down, whose map has no height to spare.
+            <div className="basis-full pr-2 small-lying:w-64 small-lying:basis-auto small-lying:pr-0 beside:basis-auto beside:pr-0 max-desktop:beside:w-72 desktop:mt-5">
+              <LayerSelector value={chosenLayer} onChange={changeLayer} />
+            </div>
           )}
-          <div className="mt-6 hidden flex-1 desktop:block">{controls}</div>
+          <div className={`${housing ? "mt-5" : "mt-6"} hidden flex-1 desktop:block`}>{controls}</div>
         </div>
-        <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={openFilters}>
-          Capa y filtros
-        </button>
       </header>
 
       <main className="relative min-h-0 flex-1">
         <IncidentMap
           incidents={visible}
-          showsMarks={showsMarks}
-          layer={layer.status === "ready" ? layer.data : undefined}
-          showsLayer={showsLayer}
+          showsMarks={showsMarks && !showsPrices}
+          title={showsPrices ? "Mapa de precios" : "Mapa de hechos"}
+          layer={ground}
+          look={showsPrices ? PRICE_BANDS : SECURITY_BANDS}
+          showsLayer={isGroundOn}
           layerView={layerView}
           selected={selectedMark}
           onSelect={select}
@@ -285,7 +369,7 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
           className={`pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16 ${isOpen ? "beside:pr-2 max-desktop:beside:right-[380px] desktop:right-[396px]" : ""}`}
           aria-live="polite"
         >
-          {load.status === "ready" && showsMarks && visible.length === 0 && (
+          {load.status === "ready" && showsMarks && !showsPrices && visible.length === 0 && (
             load.data.incidents.length === 0 ? (
               <Notice>Todavía no hay hechos para mostrar.</Notice>
             ) : (
@@ -296,18 +380,31 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
               </Notice>
             )
           )}
-          {baseMap === "tiles-failed" && <Notice>No pudimos cargar una parte del mapa de fondo.{incidentsStillShown}</Notice>}
+          {baseMap === "tiles-failed" && <Notice>No pudimos cargar una parte del mapa de fondo.{!showsPrices && incidentsStillShown}</Notice>}
           {/* On a desktop, the panel says it. */}
-          {layer.status === "failed" && showsLayer && (
+          {layer.status === "failed" && showsLayer && !showsPrices && (
             <div className="desktop:hidden">
               <Notice action="Reintentar" onAction={retryLayer}>
                 {layerFailure}
               </Notice>
             </div>
           )}
-          {layerMismatch && showsLayer && (
+          {layerMismatch && showsLayer && !showsPrices && (
             <div className="desktop:hidden">
               <Notice>{layerMismatch}</Notice>
+            </div>
+          )}
+          {prices?.listingSource === "synthetic" && <Notice>{MADE_UP_PRICES_MESSAGE}</Notice>}
+          {showsPrices && housing.status === "failed" && (
+            <div className="desktop:hidden">
+              <Notice action="Reintentar" onAction={retryPrices}>
+                {PRICES_LOAD_ERROR_MESSAGE}
+              </Notice>
+            </div>
+          )}
+          {noPrices && (
+            <div className="desktop:hidden">
+              <Notice>{noPrices}</Notice>
             </div>
           )}
           {baseMap === "unsupported" && (
@@ -317,11 +414,32 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
           )}
         </div>
 
-        {layer.status === "ready" && showsLayer && baseMap !== "unsupported" && (
-          <div className="absolute bottom-3 left-3 z-10 desktop:hidden">
+        {ground && isGroundOn && !noPrices && baseMap !== "unsupported" && (
+          // On a small phone lying down, beside the zoom buttons: under the Layer selector, the map is too low for one over the other.
+          <div className={`absolute bottom-3 left-3 z-10 desktop:hidden ${housing ? "small-lying:left-16" : ""}`}>
             {/* A sheet from the bottom takes its place; a card at the side does not. */}
             <div className={isOpen ? "hidden beside:block" : ""}>
-              <CompactLegend parameters={layer.data.parameters} onOpen={openFilters} />
+              {showsPrices ? (
+                <CompactLegend
+                  title={COMPACT_PRICES_TITLE[dwellingType]}
+                  bandScale={ground.parameters.bandScale}
+                  look={PRICE_BANDS}
+                  lowest="Más bajo"
+                  highest="Más alto"
+                  opens="Ver la leyenda"
+                  onOpen={openFilters}
+                />
+              ) : (
+                <CompactLegend
+                  title="Índice de seguridad"
+                  bandScale={ground.parameters.bandScale}
+                  look={SECURITY_BANDS}
+                  lowest="Menos hechos"
+                  highest="Más"
+                  opens="Ver la leyenda, la capa y los filtros"
+                  onOpen={openFilters}
+                />
+              )}
             </div>
           </div>
         )}
@@ -349,7 +467,13 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
             onClose={closePanel}
           />
         )}
-        {zone && panel?.kind === "zone" && layer.status === "ready" && (
+        {zone && panel?.kind === "zone" && prices && (
+          <HousingZonePanel key={opening} ref={card} zone={zone} layer={prices} type={dwellingType} onOpenCell={() => open({ kind: "cell", h3: panel.h3 })} onClose={closePanel} />
+        )}
+        {pricedCell && panel?.kind === "cell" && prices && (
+          <HousingCellPanel key={opening} ref={card} cell={pricedCell} name={nameOfCell(pricedCell.h3)} layer={prices} type={dwellingType} onClose={closePanel} />
+        )}
+        {zone && panel?.kind === "zone" && !showsPrices && layer.status === "ready" && (
           <ZonePanel key={opening} ref={card} zone={zone} layer={layer.data} onOpenCell={() => open({ kind: "cell", h3: panel.h3 })} onClose={closePanel} />
         )}
         {cell && panel?.kind === "cell" && layer.status === "ready" && (
@@ -357,7 +481,7 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
             key={opening}
             ref={card}
             cell={cell}
-            name={nameOfCell(cell)}
+            name={nameOfSecurityCell(cell)}
             layer={layer.data}
             incidents={isReady ? load.data.incidents : undefined}
             incidentsStatus={summary}
@@ -366,38 +490,44 @@ export function App({ urbanArea, layer, onReloadLayer }: Props) {
             onClose={closePanel}
           />
         )}
-        <div className="hidden desktop:block">
-          <Attribution sources={sources} />
-        </div>
+        <div className="hidden desktop:block">{attribution}</div>
       </main>
-      <div className="desktop:hidden">
-        <Attribution sources={sources} />
-      </div>
+      <div className="desktop:hidden">{attribution}</div>
 
-      <Sheet ref={filterDialog} title="Capa y filtros" tone="shell" onClose={onFiltersClosed} footer={isReady && showsMarks ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
+      <Sheet ref={filterDialog} title={showsPrices ? "Leyenda" : "Capa y filtros"} tone="shell" onClose={onFiltersClosed} footer={isReady && showsMarks && !showsPrices ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
         {controls}
       </Sheet>
-      <Sheet ref={listDialog} title={listView === "index" ? "Índice de seguridad" : "Hechos"} tone="surface" footer="Volver al mapa">
-        <div className="mb-4">
-          <Segments legend="Qué muestra la lista" hidesLegend options={LIST_VIEWS} value={listView} onChange={setListView} tone="surface" />
-        </div>
-        {listView === "index" ? (
-          layer.status === "ready" ? (
-            <CellList layer={layer.data} nameOf={nameOfCell} incidentsStatus={isReady ? undefined : summary} onSelect={openListedCell} />
+      <Sheet ref={listDialog} title={showsPrices ? "Costo de vivienda" : listView === "index" ? "Índice de seguridad" : "Hechos"} tone="surface" footer="Volver al mapa">
+        {showsPrices ? (
+          prices ? (
+            <HousingCellList layer={prices} type={dwellingType} onTypeChange={changeDwellingType} nameOf={nameOfCell} namesStatus={namesStatus} onSelect={openListedCell} />
           ) : (
-            <p>{layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE}</p>
+            <p>{pricesSummary}</p>
           )
-        ) : isReady ? (
-          <IncidentList
-            incidents={visible}
-            withoutPlace={withoutPlace}
-            onSelect={(incident) => {
-              listDialog.current?.close();
-              select(incident);
-            }}
-          />
         ) : (
-          <p>{summary}</p>
+          <>
+            <div className="mb-4">
+              <Segments legend="Qué muestra la lista" hidesLegend options={LIST_VIEWS} value={listView} onChange={setListView} tone="surface" />
+            </div>
+            {listView === "index" ? (
+              layer.status === "ready" ? (
+                <CellList layer={layer.data} nameOf={nameOfSecurityCell} incidentsStatus={isReady ? undefined : summary} onSelect={({ h3 }: SecurityCell) => openListedCell(h3)} />
+              ) : (
+                <p>{layerStatus}</p>
+              )
+            ) : isReady ? (
+              <IncidentList
+                incidents={visible}
+                withoutPlace={withoutPlace}
+                onSelect={(incident) => {
+                  listDialog.current?.close();
+                  select(incident);
+                }}
+              />
+            ) : (
+              <p>{summary}</p>
+            )}
+          </>
         )}
       </Sheet>
       <Sheet ref={neighborhoodsDialog} title="Hechos sin marcador" tone="surface" footer="Volver al mapa">

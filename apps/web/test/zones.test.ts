@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findZone, zoneSummary } from "../src/zones.ts";
+import { findZone, zoneArea, zoneRange } from "../src/zones.ts";
 import { banded, layerOf, OUTLINE, withoutBand } from "./layer-fixture.ts";
 
 /** Downtown Santa Fe at resolution 8, one of its neighbors, and another a few Cells away. */
@@ -16,11 +16,11 @@ describe("the Zone of a Cell", () => {
   });
 
   it("says how large it is and between which weighted sums its Cells are", () => {
-    const { km2, lowest, highest } = zoneSummary(layer, layer.zones[0]!);
+    const km2 = zoneArea(layer.zones[0]!);
 
     // A Cell of resolution 8 is about 0.74 km² on average, by H3's published table, give or take a third.
     expect(km2).toBeGreaterThan(1);
     expect(km2).toBeLessThan(2);
-    expect([lowest, highest]).toEqual([14.25, 21.5]);
+    expect(zoneRange(layer.cells, layer.zones[0]!, ({ weightedSum }) => weightedSum)).toEqual([14.25, 21.5]);
   });
 });

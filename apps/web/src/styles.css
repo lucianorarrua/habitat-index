@@ -29,6 +29,10 @@
   --text-body--line-height: 1.45;
   --text-title: 1.375rem;
   --text-title--line-height: 1.22;
+  --text-page-title: 1.875rem;
+  --text-page-title--line-height: 1.2;
+  --text-part-title: 1.625rem;
+  --text-part-title--line-height: 1.2;
   --text-brand: 1.5rem;
   --text-brand--line-height: 1.2;
 
@@ -41,6 +45,13 @@
 /* Where the detail is a card beside the map: a desktop, or a phone lying down, too low for a sheet from the bottom. */
 @custom-variant beside {
   @media (min-width: 64rem), (min-width: 40rem) and (max-height: 30rem) {
+    @slot;
+  }
+}
+
+/* A small phone lying down: too narrow for `beside`, but with room in its bar for the Layer selector next to the name. */
+@custom-variant small-lying {
+  @media (min-width: 35rem) and (width < 40rem) and (max-height: 30rem) {
     @slot;
   }
 }

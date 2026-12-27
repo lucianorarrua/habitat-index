@@ -1,6 +1,7 @@
 import type { SecurityCell, SecurityLayerExport } from "@habitat/shared";
-import { type ReactNode, useMemo } from "react";
-import { bandColor, bandPhrase } from "./bands.ts";
+import { useMemo } from "react";
+import { SECURITY_BANDS } from "./bands.ts";
+import { CellRow, Group, UNNAMED_CELL } from "./cell-rows.tsx";
 import { listCells } from "./cells.ts";
 import { weightedSumNote } from "./figure.tsx";
 import { countCells, countIncidents, formatNumber, formatSum } from "./text.ts";
@@ -17,12 +18,7 @@ type Props = {
 export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
   const { bands, insufficient, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
   const row = (cell: SecurityCell, facts: string) => (
-    <li key={cell.h3} className="border-t border-joint">
-      <button type="button" className="block min-h-11 w-full py-2 text-left hover:bg-joint/50" onClick={() => onSelect(cell)}>
-        <span className="block font-semibold">{nameOf(cell) ?? (incidentsStatus ? "Hexágono" : "Sin un lugar conocido")}</span>
-        <span className="text-ink-soft tabular-nums">{facts}</span>
-      </button>
-    </li>
+    <CellRow key={cell.h3} name={nameOf(cell) ?? (incidentsStatus ? "Hexágono" : UNNAMED_CELL)} facts={facts} onOpen={() => onSelect(cell)} />
   );
 
   return (
@@ -34,7 +30,7 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
       </p>
       {incidentsStatus && <p className="mb-6">{incidentsStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.</p>}
       {bands.map(({ band, cells }) => (
-        <Group key={band} title={`Franja ${band} de ${bands.length}`} color={bandColor(band, bands.length)} note={bandPhrase(band, bands.length)}>
+        <Group key={band} title={`Franja ${band} de ${bands.length}`} color={SECURITY_BANDS.color(band, bands.length)} note={SECURITY_BANDS.phrase(band, bands.length)}>
           {cells.length > 0 ? (
             <ul>{cells.map((cell) => row(cell, `Suma ponderada ${formatSum(cell.weightedSum)}. ${countingText(cell.incidentCount)}.`))}</ul>
           ) : (
@@ -53,17 +49,6 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
     </>
   );
 }
-
-const Group = ({ title, color, note, children }: { title: string; color?: string; note: string; children: ReactNode }) => (
-  <section className="mb-6">
-    <h3 className="flex items-center gap-2 font-semibold">
-      {color && <span className="h-4 w-6 forced-color-adjust-none" style={{ backgroundColor: color }} aria-hidden />}
-      {title}
-    </h3>
-    <p className="mb-2">{note}</p>
-    {children}
-  </section>
-);
 
 const countingText = (count: number): string => `${countIncidents(count)} ${count === 1 ? "cuenta" : "cuentan"}`;
 

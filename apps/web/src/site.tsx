@@ -1,12 +1,17 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { App } from "./app.tsx";
 import { focusOn } from "./focus.ts";
-import { methodologyPath } from "./methodology-link.tsx";
+import { HasParts, methodologyPath } from "./methodology-link.tsx";
 import { MethodologyPage } from "./methodology-page.tsx";
 import { loadSecurityLayer } from "./security-layer.ts";
 import { useExport } from "./use-export.ts";
+import { useHousingCostLayer } from "./use-housing-cost-layer.ts";
 
-const TITLES = { map: "Habitat Index: mapa de hechos de Gran Santa Fe", methodology: "Cómo se calcula el Índice de seguridad | Habitat Index" };
+const TITLES = {
+  map: "Habitat Index: mapa de hechos de Gran Santa Fe",
+  /** The page explains one index or, with the housing cost Layer, both. */
+  methodology: { one: "Cómo se calcula el Índice de seguridad | Habitat Index", both: "Metodología | Habitat Index" },
+};
 
 /** A static host may serve the page with a slash or its file's extension at the end. */
 const pageAt = (pathname: string): keyof typeof TITLES => (pathname.replace(/(\.html|\/)$/, "") === methodologyPath() ? "methodology" : "map");
@@ -16,8 +21,9 @@ const pageAt = (pathname: string): keyof typeof TITLES => (pathname.replace(/(\.
  * under the other page, so that coming back finds its position, its view, its filters and its panel as they were.
  */
 export function Site({ urbanArea }: { urbanArea: string }) {
-  // One for the two pages, so that trying again in either of them recovers both.
+  // One of each for the two pages, so that trying again in either of them recovers both.
   const [layer, reloadLayer] = useExport(loadSecurityLayer, urbanArea);
+  const [housing, reloadHousing] = useHousingCostLayer(urbanArea);
   const [page, setPage] = useState(() => pageAt(location.pathname));
   const [hasOpenedMap, setHasOpenedMap] = useState(page === "map");
   if (page === "map" && !hasOpenedMap) setHasOpenedMap(true);
@@ -31,8 +37,12 @@ export function Site({ urbanArea }: { urbanArea: string }) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  const hasHousing = housing !== undefined;
   useLayoutEffect(() => {
-    document.title = TITLES[page];
+    document.title = page === "map" ? TITLES.map : TITLES.methodology[hasHousing ? "both" : "one"];
+  }, [page, hasHousing]);
+
+  useLayoutEffect(() => {
     if (shown.current === page) return;
     shown.current = page;
     if (page === "map") {
@@ -57,14 +67,16 @@ export function Site({ urbanArea }: { urbanArea: string }) {
   };
 
   return (
-    <div onClick={onClick}>
-      {hasOpenedMap && (
-        // Out of sight and of the tab order, but with its size, so that the map does not move.
-        <div className={page === "map" ? undefined : "invisible fixed inset-0"}>
-          <App urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} />
-        </div>
-      )}
-      {page === "methodology" && <MethodologyPage urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} />}
-    </div>
+    <HasParts value={hasHousing}>
+      <div onClick={onClick}>
+        {hasOpenedMap && (
+          // Out of sight and of the tab order, but with its size, so that the map does not move.
+          <div className={page === "map" ? undefined : "invisible fixed inset-0"}>
+            <App urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} housing={housing} onReloadHousing={reloadHousing} />
+          </div>
+        )}
+        {page === "methodology" && <MethodologyPage urbanArea={urbanArea} layer={layer} onReloadLayer={reloadLayer} housing={housing} onReloadHousing={reloadHousing} />}
+      </div>
+    </HasParts>
   );
 }

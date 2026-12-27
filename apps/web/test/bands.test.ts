@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandColor, bandPhrase } from "../src/bands.ts";
+import { PRICE_BANDS, SECURITY_BANDS } from "../src/bands.ts";
 
 // The colours and phrases of DESIGN.md, "La escala de Franjas" and "Capa del Índice de seguridad".
 const NIEBLA = "#cacfe0";
@@ -18,11 +18,11 @@ const everyBand = <T>(count: number, of: (band: number, count: number) => T) => 
 
 describe("the scale of Bands", () => {
   it("goes from plum, band 1, to mist, the last one", () => {
-    expect(everyBand(5, bandColor)).toEqual([CIRUELA, MALVA, LAVANDA, LAVANDA_GRIS, NIEBLA]);
+    expect(everyBand(5, SECURITY_BANDS.color)).toEqual([CIRUELA, MALVA, LAVANDA, LAVANDA_GRIS, NIEBLA]);
   });
 
   it.each([2, 3, 4])("keeps both ends with %i Bands, and tells every one apart", (count) => {
-    const colors = everyBand(count, bandColor);
+    const colors = everyBand(count, SECURITY_BANDS.color);
     expect([colors[0], colors.at(-1)]).toEqual([CIRUELA, NIEBLA]);
     expect(new Set(colors).size).toBe(count);
   });
@@ -33,6 +33,22 @@ describe("the scale of Bands", () => {
     [4, [MOST, MORE, FEWER, FEWEST]],
     [5, [MOST, MORE, MIDDLE, FEWER, FEWEST]],
   ])("explains each of %i Bands", (count, phrases) => {
-    expect(everyBand(count, bandPhrase)).toEqual(phrases);
+    expect(everyBand(count, SECURITY_BANDS.phrase)).toEqual(phrases);
+  });
+});
+
+describe("the scale of Bands of the prices", () => {
+  it("goes from night blue, band 1, to pale blue, the last one, and shares no colour with the other", () => {
+    expect(everyBand(5, PRICE_BANDS.color)).toEqual(["#143a66", "#2f689f", "#5a92c6", "#93bbdf", "#cfe2f3"]);
+  });
+
+  it("explains each Band by its price, and calls no place cheap nor expensive", () => {
+    expect(everyBand(5, PRICE_BANDS.phrase)).toEqual([
+      "Entre las partes de Gran Santa Fe con el precio más alto",
+      "Precio más alto que en la mayor parte de Gran Santa Fe",
+      MIDDLE,
+      "Precio más bajo que en la mayor parte de Gran Santa Fe",
+      "Entre las partes de Gran Santa Fe con el precio más bajo",
+    ]);
   });
 });
