@@ -41,6 +41,20 @@ describe("a news page's readable text", () => {
     expect(text.endsWith(end)).toBe(true);
   });
 
+  it("starts with El Litoral's kicker, which may be all that names the city", () => {
+    const html = recorded("ellitoral-note-qJhWzRDpq7.html").toString("utf8");
+    const headline = "Con inteligencia artificial y el sistema Lince, la PDI esclareció un robo y detuvo al sospechoso";
+
+    expect(articleText(html, headline)).toMatch(new RegExp(`^En Rosario\\n\\n${headline}\\n\\nLa investigación .* calle Santa Fe al 2500`));
+    expect(articleText(html.replace("En Rosario", ""), headline)).toMatch(new RegExp(`^${headline}\\n\\nLa investigación`));
+  });
+
+  it("takes no kicker from a teaser", () => {
+    const html = `<article><h1>Robo</h1><p>Fue en Mitre 100.</p></article><div class="volanta-text">En Rosario</div><h2>Otra nota</h2>`;
+
+    expect(articleText(html, null)).toBe("Robo\n\nFue en Mitre 100.");
+  });
+
   it("reads the <article> that holds the paragraphs when the headline sits outside it, not a notice beside it", () => {
     const html = `<main><h1>Robo</h1><article><p>Robaron una moto en Mitre 100.</p></article><h2>Boletín</h2><p>Suscribite.</p></main>`;
 
