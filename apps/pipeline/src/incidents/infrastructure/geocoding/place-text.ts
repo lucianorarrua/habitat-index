@@ -223,3 +223,9 @@ export function namesNeighborhood(text: string, name: string): boolean {
   const key = neighborhoodKey(name);
   return key !== "" && text.split(/[,;()]/).some((part) => [part, part.replace(BEFORE_NEIGHBORHOOD, "")].some((asked) => neighborhoodKey(asked) === key));
 }
+
+/** Whether the text names the neighborhood anywhere in it, not only as a whole part (see `namesNeighborhood`). */
+export function mentionsNeighborhood(text: string, name: string): boolean {
+  const key = neighborhoodKey(name);
+  return key !== "" && ` ${neighborhoodKey(text)} `.includes(` ${key} `);
+}

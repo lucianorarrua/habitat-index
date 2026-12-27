@@ -49,6 +49,12 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["barrio Abasto de Santa Fe", "neighborhood", null, "Santa Fe", [-60.744, -31.562]],
     ["sector Favaloro de Colastiné Norte", "neighborhood", null, "Santa Fe", [-60.605, -31.623]],
     ["Turismo Oldani", "neighborhood", null, "Santa Fe", [-60.705, -31.646]],
+    ["La Guardia, cerca de la ruta", "neighborhood", null, "Santa Fe", [-60.623, -31.642]],
+    ["una vivienda, cerca de barrio Los Hornos", "neighborhood", "Barranquitas", "Santa Fe", [-60.711, -31.627]],
+    ["barrio Barranquitas, a diez cuadras del Parque del Sur", "neighborhood", "Barranquitas", "Santa Fe", [-60.711, -31.627]],
+    ["zona comercial cerca de la Comisaría 8ª", "neighborhood", "Guadalupe", "Santa Fe", [-60.675, -31.604]],
+    ["Cárcel de Las Flores", "neighborhood", "Las Flores", "Santa Fe", [-60.73, -31.58]],
+    ["Parque del Sur", "neighborhood", "Parque del Sur", "Santa Fe", [-60.709, -31.662]],
   ] as const)("%s is placed as a neighborhood", async (text, precision, neighborhood, locality, [longitude, latitude]) => {
     const { place } = await locate(text, precision, neighborhood, locality);
 
@@ -72,6 +78,11 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["the old Iturraspe hospital, elsewhere in the city,", "vereda del Viejo Hospital Iturraspe", null, "Santa Fe"],
     ["the emergency room of a hospital", "la guardia del Hospital Cullen", null, "Santa Fe"],
     ["the emergency room, set off by a comma,", "Hospital Cullen, la guardia", null, "Santa Fe"],
+    ["the emergency room, at the start of the text,", "La guardia, Hospital Cullen", null, "Santa Fe"],
+    ["a neighborhood near the one given", "barrio Candioti Norte, cerca de barrio Barranquitas", "Candioti Norte", "Santa Fe"],
+    ["a park near the neighborhood given", "barrio Candioti Norte, a diez cuadras del Parque del Sur", "Candioti Norte", "Santa Fe"],
+    ["a park near the neighborhood given, with no comma,", "vivienda de Candioti Norte a diez cuadras del Parque del Sur", "barrio Candioti Norte", "Santa Fe"],
+    ["a park near the neighborhood given, abbreviated,", "B° Gral. Alvear, cerca del Parque del Sur", "General Alvear", "Santa Fe"],
     ["the old Iturraspe hospital by its street", "Hospital Iturraspe de bulevar Pellegrini", null, "Santa Fe"],
     ["the old Iturraspe hospital's building", "antigua sede del Hospital Iturraspe", null, "Santa Fe"],
     ["a part of a neighborhood", "barrio Barranquitas Oeste", "Barranquitas Oeste", "Santa Fe"],

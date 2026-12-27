@@ -2,7 +2,7 @@ import type { Point } from "@habitat/shared";
 import type { PlaceQuery } from "../../domain/placement.ts";
 import { certainCityOf, type City, normalizePlaceName, samePlaceName } from "../../domain/locality.ts";
 import type { Geocoder } from "../../domain/ports.ts";
-import { namesNeighborhood } from "./place-text.ts";
+import { mentionsNeighborhood, namesNeighborhood } from "./place-text.ts";
 
 /** A place with a verified point (see the urban area's own list). */
 type KnownPlace = { kind: "landmark" | "neighborhood"; names: string[]; city: string; within?: string; except?: string[]; point: Point };
@@ -39,27 +39,43 @@ function knownPlaces(
 
 /**
  * The landmarks of the urban area, for a place worded by one: asked before any other geocoder, which would look for a
- * neighborhood or a street of that name. A door number or a corner says more, so it is left to them.
+ * neighborhood or a street of that name. A door number or a corner says more, so it is left to them. So is a text that
+ * also names the neighborhood given, where the landmark is a reference: "barrio Candioti Norte, a diez cuadras del
+ * Parque del Sur".
  */
 export const landmarkGeocoder = (options: KnownPlacesOptions): Geocoder => {
   const landmarks = knownPlaces("landmark", options, ({ locationText }) => [locationText], mentions);
+  const landmarkNames = options.places.filter(({ kind }) => kind === "landmark").flatMap(({ names }) => names);
+  // Without the landmarks' own names, since "Cárcel de Las Flores" does not say that it is in barrio Las Flores.
+  const besideLandmarks = (text: string) => landmarkNames.reduce((rest, name) => rest.replaceAll(words(name), " "), words(text));
+  const isInNeighborhood = ({ locationText, neighborhood }: PlaceQuery) =>
+    neighborhood !== null && mentionsNeighborhood(besideLandmarks(locationText ?? ""), neighborhood);
   return {
     ...landmarks,
-    locate: async (query) => (query.precision === "address" || query.precision === "intersection" ? null : landmarks.locate(query)),
+    locate: async (query) =>
+      query.precision === "address" || query.precision === "intersection" || isInNeighborhood(query) ? null : landmarks.locate(query),
   };
 };
 
-/** The parts of a text that hold a name, which is capitalized: "Hospital Cullen, la guardia" does not name La Guardia. */
-const namingParts = (text: string) => text.split(/[,;()]/).filter((part) => /\p{Lu}/u.test(part));
+/**
+ * The parts of a text that hold a name, which is capitalized: "Hospital Cullen, la guardia" does not name La Guardia. An
+ * article's capital only starts the text: "La guardia, Hospital Cullen" does not name it either.
+ */
+const namingParts = (text: string) => text.split(/[,;()]/).filter((part) => /\p{Lu}/u.test(part.replace(/^\s*(?:el|la|los|las)\s+/i, "")));
 
 /**
  * The neighborhoods the geocoders do not know or put elsewhere, by their whole name (see `namesNeighborhood`): asked once
- * no street was found, before looking for areas.
+ * no street was found, before looking for areas. What the text says of the place is read only when no neighborhood is
+ * given, since it may name another one nearby: "barrio Candioti Norte, cerca de barrio Barranquitas".
  */
 export const neighborhoodGeocoder = (options: KnownPlacesOptions): Geocoder =>
   knownPlaces(
     "neighborhood",
     options,
-    ({ neighborhood, locality, locationText, precision }) => [neighborhood, locality, ...(precision === "neighborhood" ? namingParts(locationText ?? "") : [])],
+    ({ neighborhood, locality, locationText, precision }) => [
+      neighborhood,
+      locality,
+      ...(neighborhood === null && precision === "neighborhood" ? namingParts(locationText ?? "") : []),
+    ],
     namesNeighborhood,
   );
