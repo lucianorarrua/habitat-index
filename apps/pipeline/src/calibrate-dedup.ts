@@ -11,6 +11,7 @@ import {
   DEDUP_WINDOW_DAYS,
   type Geocoder,
   type GeocodedPlace,
+  GeocodingHalt,
   isCallFailure,
   isSureDuplicate,
   judgeFrom,
@@ -83,6 +84,7 @@ function countingErrors(geocoder: Geocoder): Geocoder {
       try {
         return await geocoder.locate(query);
       } catch (error) {
+        if (error instanceof GeocodingHalt) throw error;
         errors[geocoder.name]!++;
         process.stderr.write(`\n${geocoder.name} failed: ${error}\n`);
         throw error;

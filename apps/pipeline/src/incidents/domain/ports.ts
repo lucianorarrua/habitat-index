@@ -24,6 +24,9 @@ export type ExtractedIncidentRecord = ExtractedIncident & {
   possibleDuplicateOf: string | null;
 };
 
+/** Something that stops every geocoder alike, such as the database they keep their answers in: the run fails, and no other geocoder is tried. */
+export class GeocodingHalt extends Error {}
+
 /** Finds where a place is. Each geocoder answers `null` for a place it cannot resolve, so the next one is tried. */
 export interface Geocoder {
   /** Recorded in the provenance of each Incident it places. */

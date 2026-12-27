@@ -24,8 +24,9 @@ const THIS_MACHINE = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Reads `PHOTON_URL`; anything unclear is refused, since the pipeline would take a wrong address for a Photon that is down. */
 export function photonServerFrom(setting: string | undefined): PhotonServer {
-  const url = URL.parse(setting || PUBLIC_PHOTON);
-  if (!url || !["http:", "https:"].includes(url.protocol) || url.search || url.hash) {
+  const address = setting || PUBLIC_PHOTON;
+  const url = URL.parse(address);
+  if (!url || !["http:", "https:"].includes(url.protocol) || /[?#]/.test(address)) {
     throw new UsageError(`PHOTON_URL="${setting}" must be the address of a Photon server, such as http://127.0.0.1:2322, or empty to use the public one.`);
   }
   return { baseUrl: url.href.replace(/\/+$/, ""), isLocal: THIS_MACHINE.has(url.hostname) };

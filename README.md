@@ -65,6 +65,7 @@ pnpm lint
     docker compose --profile photon up -d --wait photon
     PHOTON_URL=http://127.0.0.1:2322 pnpm -F @habitat/pipeline pipeline backfill
     docker compose --profile photon stop photon              # al terminar
+    docker compose --profile photon build photon             # después de actualizar el repo: `up` y `run` no rehacen una imagen que ya existe
     ```
 
     - **No ubica siempre igual que el público**, aunque tenga los mismos datos: ordena distinto los resultados parecidos. Medido el 2026-12-26, antes de que el pipeline descartara las respuestas de otra calle (#65), sobre los 131 lugares que el público había ubicado: 71 en el mismo punto, 24 en otro tramo de la misma calle, 27 en otro lugar (muchos, nombres que ninguno de los dos encuentra bien) y 9 sin más que la localidad. El público, en cambio, contestó lo mismo que antes en 24 de 25.

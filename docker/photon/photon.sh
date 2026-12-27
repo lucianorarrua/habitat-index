@@ -36,7 +36,8 @@ only_one() {
 case "${1:-serve}" in
   import)
     only_one
-    # Built apart, so that a failed import leaves the previous database as it was.
+    # Built apart, so that a failed import leaves the previous database as it was. What it did get to write is not kept.
+    trap 'rm -rf /data/new /data/dump || true' EXIT
     rm -rf /data/new /data/dump
     mkdir /data/new /data/dump
     echo "Downloading $dump_url"
@@ -49,9 +50,10 @@ case "${1:-serve}" in
     # With no places, as when the province is misspelled, Photon builds an empty database of about a megabyte.
     if [ "$(du -sm /data/new | cut -f 1)" -lt 20 ]; then
       echo "The dump has hardly any place of ${province:-the whole dump}: the previous database, if any, stays as it was." >&2
-      rm -rf /data/new
       exit 1
     fi
+    # From here on the new database may be the only one.
+    trap - EXIT
     rm -rf /data/current
     mv /data/new /data/current
     echo "Done: $(du -sh /data/current | cut -f 1)"

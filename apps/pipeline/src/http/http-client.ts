@@ -37,8 +37,19 @@ export async function getOk(http: HttpClient, url: string): Promise<HttpResponse
 /** The client errors about the query itself; the rest are of the service, such as refusing this machine (403) or not being there (404). */
 const ABOUT_THE_QUERY = new Set([400, 414, 422]);
 
-/** Whether the service rejected the query itself, so that asking it again gives the same. */
-export const isRejection = (status: number) => ABOUT_THE_QUERY.has(status);
+/**
+ * Whether the service rejected the query itself, so that asking it again gives the same. The services explain it in JSON:
+ * a page with that status is somebody else's, such as a proxy, and says nothing of the query.
+ */
+export function isRejection({ status, body }: Pick<HttpResponse, "status" | "body">): boolean {
+  if (!ABOUT_THE_QUERY.has(status)) return false;
+  try {
+    JSON.parse(body.toString("utf8"));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * GETs a URL that a service may reject for good, as a geocoder does with a query it cannot parse: such
@@ -46,7 +57,7 @@ export const isRejection = (status: number) => ABOUT_THE_QUERY.has(status);
  */
 export async function getUnlessRejected(http: HttpClient, url: string): Promise<HttpResponse | null> {
   const response = await http.get(url);
-  if (isRejection(response.status)) return null;
+  if (isRejection(response)) return null;
   if (response.status >= 400) throw new HttpError(url, response.status);
   return response;
 }

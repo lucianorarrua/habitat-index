@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type Db, schema, sql } from "@habitat/db";
 import { type HttpClient, isRejection } from "../../../http/http-client.ts";
+import { haltingGeocoding } from "./geocoding-database.ts";
 
 const { geocoderAnswers } = schema;
 
@@ -31,17 +32,16 @@ function requestHash(url: string): string {
  * answer expires. It keeps the answers and nothing of what was read in them, not even whether they had the place: a change
  * to a geocoder applies at once over what is kept, its expiry included, and one that asks something else asks it anew, so
  * there is no version to raise. As the server's address is part of the request, two servers of one service never share
- * answers. A failure is not kept; a query the service rejects for good is, as one that finds nothing.
+ * answers. A failure is not kept; a query the service rejects for good is, as one that finds nothing. When the database
+ * itself fails, the geocoding halts (see `haltingGeocoding`).
  */
 export function rememberingAnswers(db: Db, http: HttpClient, { found, now = () => new Date() }: RememberingAnswersOptions): HttpClient {
   /** How long the answer holds, or 0 when it is a failure. */
   function lifetimeOf(url: string, status: number, body: Buffer): number {
-    if (status !== 200 && !isRejection(status)) return 0;
+    if (isRejection({ status, body })) return NOT_FOUND_FOR_MS;
+    if (status !== 200) return 0;
     try {
-      if (!isRejection(status)) return found(url, body) ? FOUND_FOR_MS : NOT_FOUND_FOR_MS;
-      // The services explain a rejection in JSON too: a page is somebody else's, such as a proxy.
-      JSON.parse(body.toString("utf8"));
-      return NOT_FOUND_FOR_MS;
+      return found(url, body) ? FOUND_FOR_MS : NOT_FOUND_FOR_MS;
     } catch {
       return 0;
     }
@@ -50,7 +50,7 @@ export function rememberingAnswers(db: Db, http: HttpClient, { found, now = () =
   return {
     async get(url) {
       const hash = requestHash(url);
-      const [kept] = await db.select().from(geocoderAnswers).where(sql`${geocoderAnswers.requestHash} = ${hash}`);
+      const [kept] = await haltingGeocoding(db.select().from(geocoderAnswers).where(sql`${geocoderAnswers.requestHash} = ${hash}`));
       if (kept) {
         const answer = { status: kept.status, url: kept.url, body: Buffer.from(kept.body) };
         if (now().getTime() - Date.parse(kept.answeredAt) < lifetimeOf(url, answer.status, answer.body)) return answer;
@@ -58,7 +58,7 @@ export function rememberingAnswers(db: Db, http: HttpClient, { found, now = () =
       const response = await http.get(url);
       if (lifetimeOf(url, response.status, response.body) > 0) {
         const answer = { url, status: response.status, body: response.body.toString("utf8"), answeredAt: now().toISOString() };
-        await db.insert(geocoderAnswers).values({ requestHash: hash, ...answer }).onConflictDoUpdate({ target: geocoderAnswers.requestHash, set: answer });
+        await haltingGeocoding(db.insert(geocoderAnswers).values({ requestHash: hash, ...answer }).onConflictDoUpdate({ target: geocoderAnswers.requestHash, set: answer }));
       }
       return response;
     },

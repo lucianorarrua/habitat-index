@@ -1,7 +1,9 @@
-import { connect, schema, sql } from "@habitat/db";
+import { connect, type Db, schema, sql } from "@habitat/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { expectedErrorMessage } from "../src/cli-errors.ts";
 import { geocodersFor, geocodingServices } from "../src/geocoders.ts";
-import { locateWith, type LocationPrecision, rememberingAnswers } from "../src/incidents/index.ts";
+import { sharedPace } from "../src/http/shared-pace.ts";
+import { GeocodingHalt, locateWith, type LocationPrecision, rememberingAnswers } from "../src/incidents/index.ts";
 import { photonServerFrom } from "../src/settings.ts";
 import { GRAN_SANTA_FE } from "../src/urban-areas/index.ts";
 import { recorded } from "./contracts/fixtures.ts";
@@ -30,8 +32,8 @@ const NOTHING = JSON.stringify({ type: "FeatureCollection", features: [] });
 const GEOREF_NOTHING = JSON.stringify({ cantidad: 0, total: 0, inicio: 0, direcciones: [] });
 
 /** Locates as a run of the pipeline started now would: with nothing in memory. */
-function locate(locationText: string, { photon, precision = "street" }: { photon?: string; precision?: LocationPrecision } = {}) {
-  const services = geocodingServices(db, { http: http.client, unpacedHttp: http.client, photon: photonServerFrom(photon), photonIntervalMs: 0, now: () => now });
+function locate(locationText: string, { photon, precision = "street", database = db }: { photon?: string; precision?: LocationPrecision; database?: Db } = {}) {
+  const services = geocodingServices(database, { http: http.client, unpacedHttp: http.client, photon: photonServerFrom(photon), photonIntervalMs: 0, now: () => now });
   return locateWith(geocodersFor(GRAN_SANTA_FE, services), { locationText, neighborhood: null, locality: "Santa Fe", precision });
 }
 
@@ -163,11 +165,50 @@ describe("the answers of the geocoding services", () => {
     http.serve(georefUrl("Bulevar Gálvez"), GEOREF_NOTHING);
     http.serve(photonUrl({ street: "Bulevar Gálvez" }), body, status);
     http.serve(photonUrl({}), NOTHING);
-    expect((await locate("Bulevar Gálvez")).place).toBeNull();
+    expect(await locate("Bulevar Gálvez")).toEqual({ place: null, deferred: true });
 
     http.serve(photonUrl({ street: "Bulevar Gálvez" }), recorded("photon-street.json"));
 
     expect(await locate("Bulevar Gálvez")).toMatchObject({ geocoder: "photon", afterFailure: false });
+  });
+});
+
+describe("a database that fails while locating", () => {
+  /** The test database, with a Postgres setting that makes it fail. */
+  function failingDatabase(setting: string, value: string) {
+    const url = new URL(testDatabaseUrl());
+    url.searchParams.set(setting, value);
+    return connect(url.href);
+  }
+
+  it("stops it, rather than passing for a geocoder that is down, and says to run setup when the tables are missing", async () => {
+    serveStreetOnlyPhotonKnows();
+    const unmigrated = failingDatabase("search_path", "nowhere");
+
+    const error = await locate("Bulevar Gálvez", { database: unmigrated.db }).catch((error: unknown) => error).finally(unmigrated.close);
+
+    expect(expectedErrorMessage(error)).toMatch(/setup/);
+    expect(http.requests).toEqual([]);
+  });
+
+  it("stops it too when an answer cannot be stored", async () => {
+    serveStreetOnlyPhotonKnows();
+    const readOnly = failingDatabase("default_transaction_read_only", "on");
+
+    const error = await locate("Bulevar Gálvez", { database: readOnly.db }).catch((error: unknown) => error).finally(readOnly.close);
+
+    expect(error).toBeInstanceOf(GeocodingHalt);
+    expect(expectedErrorMessage(error)).toBeUndefined();
+  });
+
+  it("stops it too when no turn can be reserved", async () => {
+    const unmigrated = failingDatabase("search_path", "nowhere");
+
+    const error = await sharedPace(unmigrated.db, http.client).get(photonUrl({})).catch((error: unknown) => error).finally(unmigrated.close);
+
+    expect(error).toBeInstanceOf(GeocodingHalt);
+    expect(expectedErrorMessage(error)).toMatch(/setup/);
+    expect(http.requests).toEqual([]);
   });
 });
 
@@ -222,7 +263,7 @@ describe("PHOTON_URL", () => {
     expect(photonServerFrom(setting)).toEqual(server);
   });
 
-  it.each(["localhost:2322", "ftp://localhost", "photon", "http://localhost:2322/?a=1"])("%s is refused", (setting) => {
+  it.each(["localhost:2322", "ftp://localhost", "photon", "http://localhost:2322/?a=1", "http://localhost:2322/?", "http://localhost:2322#"])("%s is refused", (setting) => {
     expect(() => photonServerFrom(setting)).toThrow(/PHOTON_URL/);
   });
 });

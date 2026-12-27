@@ -18,6 +18,12 @@ Paso a paso para traer datos nuevos y volver a publicar el mapa en <https://luci
 
 ### Photon local, para los trabajos grandes
 
+Después de actualizar el repo, si ya se lo había usado antes, rehacer la imagen: los comandos de abajo usan la que ya existe, aunque `docker/photon/` haya cambiado. Los datos importados no se pierden.
+
+```sh
+docker compose --profile photon build photon
+```
+
 La primera vez, importar los datos (baja 1,1 GB, tarda cerca de media hora y necesita 5 GB de disco y 3 GB de memoria libres):
 
 ```sh
