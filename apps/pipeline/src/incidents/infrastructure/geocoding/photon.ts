@@ -3,7 +3,7 @@ import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { GeocodedPlace } from "../../domain/placement.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { certainCityOf, type City, localityNames, samePlaceName } from "../../domain/locality.ts";
-import { addressTexts, firstStreet, sameStreet, streetAndNumber } from "./place-text.ts";
+import { addressTexts, firstStreet, namesNeighborhood, sameStreet, streetAndNumber } from "./place-text.ts";
 
 type Feature = {
   geometry: { coordinates: [number, number] };
@@ -44,8 +44,8 @@ function precisionOf(type: string | undefined): LocationPrecision {
 }
 
 /**
- * The place that Photon's answer gives in the town and on the street asked, or `null`: it falls back to the closest name
- * it knows anywhere. Throws when it is no answer of Photon's.
+ * The place that Photon's answer gives in the town and on the street, or in the neighborhood, asked, or `null`: it falls
+ * back to the closest name it knows anywhere. Throws when it is no answer of Photon's.
  */
 function placeIn({ city, state, street, district, areas }: Asked, body: Buffer): GeocodedPlace | null {
   const { features } = JSON.parse(body.toString("utf8")) as FeatureCollection;
@@ -61,6 +61,8 @@ function placeIn({ city, state, street, district, areas }: Asked, body: Buffer):
     const found = type === "house" ? itsStreet : name;
     if (!asked || !found || !sameStreet(asked, found, areas)) return null;
   }
+  // A neighborhood is no answer for a street, though it may share its name.
+  if (precision === "neighborhood" && (street || (district && !(name && namesNeighborhood(district, name))))) return null;
   const [longitude, latitude] = feature.geometry.coordinates;
   return { point: { longitude, latitude }, precision };
 }
@@ -82,7 +84,7 @@ export function photonFound(url: string, body: Buffer): boolean {
  * Photon (OpenStreetMap), the fallback geocoder (docs/adr/0002), always queried through its structured
  * endpoint, never as free text, and from the finest query to the coarsest: the address or street, then
  * the neighborhood, then the locality alone, which only serves to tell an Incident outside the urban
- * area. A result in another province or town, or on another street, is no answer (see `placeIn`). A query it
+ * area. A result in another province or town, on another street or in another neighborhood, is no answer (see `placeIn`). A query it
  * rejects is no answer either: the next, coarser one tries.
  */
 export function photonGeocoder({ http, state, defaultLocality, cities = [], only, baseUrl }: PhotonOptions): Geocoder {

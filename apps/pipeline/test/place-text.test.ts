@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressText, addressTexts, firstStreet, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
+import { addressText, addressTexts, firstStreet, namesNeighborhood, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
 
 describe("the address a geocoder is asked for", () => {
   it.each([
@@ -28,6 +28,16 @@ describe("the address a geocoder is asked for", () => {
     ["General López y 1ro de Mayo", "General López y 1 de Mayo"],
     ["General López y calle 1° de Mayo", "General López y 1 de Mayo"],
     ["Primera Junta y Tucumán", "Primera Junta y Tucumán"],
+    ["calle 25 de Mayo al 800", "25 de Mayo 800"],
+    ["Calle 9 de julio al 2300", "9 de julio 2300"],
+    ["inmediaciones de calle 25 de Mayo al 800", "25 de Mayo 800"],
+    ["la calle 4 de Enero y Gorostiaga", "4 de Enero y Gorostiaga"],
+    ["General López y calle 9 de Julio", "General López y 9 de Julio"],
+    ["General López y la calle 9 de Julio", "General López y 9 de Julio"],
+    // A numbered street is named so, also in a corner.
+    ["calle 507 al 1700", "calle 507 1700"],
+    ["calle  18", "calle 18"],
+    ["calle 18 y calle 25", "calle 18 y calle 25"],
     ["Ayacucho al 200 (lugar del hecho); auto hallado en Colastiné Norte", "Ayacucho 200"],
   ])("%j is asked as %j", (locationText, asked) => {
     expect(addressText(locationText)).toBe(asked);
@@ -43,6 +53,9 @@ describe("the texts a geocoder is asked for, in order", () => {
     ["esquina de calles Lamadrid y Jujuy", ["Lamadrid y Jujuy"]],
     ["un galpón sobre calle sin nombre", ["un galpón sobre calle sin nombre"]],
     ["Lamadrid y calle Jujuy", ["Lamadrid y Jujuy"]],
+    ["vivienda en calle 25 de Mayo al 800", ["vivienda en calle 25 de Mayo 800", "25 de Mayo 800"]],
+    ["local, calle 9 de Julio al 2300", ["local", "9 de Julio 2300"]],
+    ["depósito de calle 18", ["depósito de calle 18"]],
   ])("%j", (locationText, asked) => {
     expect(addressTexts(locationText)).toEqual(asked);
   });
@@ -162,5 +175,57 @@ describe("whether a street found is the one asked for", () => {
     expect(sameStreet("Rivadavia en Recreo", "Recreo", ["Recreo"])).toBe(false);
     // Unless nothing else is a name: the city of Santa Fe has a street of its own name.
     expect(sameStreet("cochera en Santa Fe", "Santa Fe", ["Santa Fe"])).toBe(true);
+  });
+});
+
+describe("whether a text names a neighborhood", () => {
+  it.each([
+    ["Roma", "Roma"],
+    ["barrio Roma", "Roma"],
+    ["B° Roma", "Roma"],
+    ["Barrio Transporte", "Transporte"],
+    ["vivienda en barrio Abasto", "Abasto"],
+    ["Club La Salle, Cabaña Leiva", "Cabaña Leiva"],
+    ["CABANA LEIVA", "Cabaña Leiva"],
+    ["barrio Roma (zona oeste)", "Roma"],
+    ["Alvear", "General Alvear"],
+    ["Gral. Belgrano", "General Belgrano"],
+    ["Sta. Rosa de Lima", "Santa Rosa de Lima"],
+    ["7 Jefes", "Siete Jefes"],
+    ["B°Abasto", "Abasto"],
+    ["vivienda en Abasto", "Abasto"],
+    ["zona del Triángulo", "El Triángulo"],
+    ["Las Flores 2", "Las Flores II"],
+    ["Liceo Zona Norte", "Liceo Zona Norte"],
+    ["Pro-Mejoras Barrio Barranquitas", "Pro-Mejoras Barrio Barranquitas"],
+  ])("%j names %j", (text, name) => {
+    expect(namesNeighborhood(text, name)).toBe(true);
+  });
+
+  // The first ones are what Photon answered on 2026-12-26 and 2026-12-27.
+  it.each([
+    ["La Guardia", "La Boca"],
+    ["Santa Lucía", "Santa Marta"],
+    ["La Loma", "Santa Rosa de Lima"],
+    ["Guadalupe Residencial", "Central Guadalupe"],
+    ["Colastiné", "Colastiné Sur"],
+    ["edificio de la exCasa Cuna", "San Ignacio de Loyola Sur"],
+    ["galpones municipales detrás de la Estación Belgrano", "General Belgrano"],
+    ["estadio Brigadier López, cancha de Colón", "Estanislao López"],
+    ["Cárcel de Las Flores", "Piquete y Las Flores"],
+    ["Candioti", "Candioti Norte"],
+    ["Barranquitas Oeste", "Barranquitas"],
+    ["Las Flores II", "Las Flores"],
+    ["Las Flores II", "Las Flores I"],
+    ["Santa Rita", "Santa Marta"],
+    ["la guardia del Hospital Cullen", "La Guardia"],
+    ["Hospital Cullen (guardia)", "La Guardia"],
+    ["Hospital Cullen, Guardia", "La Guardia"],
+    ["zona norte", "Liceo Zona Norte"],
+    ["zona sur", "Barrio Sur"],
+    ["Barranquitas", "Pro-Mejoras Barrio Barranquitas"],
+    ["", "Roma"],
+  ])("%j does not name %j", (text, name) => {
+    expect(namesNeighborhood(text, name)).toBe(false);
   });
 });
