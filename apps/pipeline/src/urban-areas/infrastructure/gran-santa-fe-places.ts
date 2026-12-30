@@ -439,13 +439,4 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     city: "Santa Fe",
     point: { longitude: -60.7134866, latitude: -31.6227098 },
   },
-  {
-    // Georef finds it when the text reads as a corner, as "avenida López y Planes y su intersección con Pujato" does: this
-    // is for the wordings that do not.
-    kind: "corner",
-    names: ["Pujato"],
-    within: "López y Planes",
-    city: "Santa Fe",
-    point: { longitude: -60.7138831, latitude: -31.6315547 },
-  },
 ];

@@ -89,18 +89,12 @@ const STREET_WITHIN = new RegExp(
 
 /**
  * The texts to ask a geocoder for, the best first: the whole place (see `addressText`), then the street it names after
- * something that is no street, as "complejo para eventos en inmediaciones de calle Las Baleares" does.
+ * something that is no street, as "complejo para eventos en inmediaciones de calle Las Baleares" does. For "X, en la
+ * esquina con Y", the texts read without the corner go last (see `asCorner`): they give only one of its streets.
  */
-export const addressTexts = (locationText: string): string[] => textsOf(asCorner(locationText), addressText);
-
-/**
- * What is left to ask for "X, en la esquina con Y" once nobody finds the corner (see `asCorner`): the same texts read
- * without it, which give only one of its streets. None for any other text.
- */
-export function streetsOfCorner(locationText: string): string[] {
-  const asked = addressTexts(locationText);
-  return textsOf(locationText, cleaned).filter((text) => !asked.includes(text));
-}
+export const addressTexts = (locationText: string): string[] => [
+  ...new Set([...textsOf(asCorner(locationText), addressText), ...textsOf(locationText, cleaned)]),
+];
 
 function textsOf(locationText: string, read: (text: string) => string): string[] {
   const whole = read(locationText);
@@ -120,6 +114,13 @@ export function streetAndNumber(text: string): { street: string; number: string 
 /** The first street of an intersection: "Bv. Gálvez y Rivadavia" and "Bv. Gálvez casi Rivadavia" give "Bv. Gálvez". */
 export function firstStreet(text: string): string {
   return text.split(/\s+(?:e\/\s*|(?:y|e|casi|esquina|esq\.?|entre(?!\s+r[ií]os))\s+)/i)[0]!.trim();
+}
+
+/** The two streets of a corner, from an address text, or null when it states none, as "San Juan entre Salta y Junín": "Salta y Junín a metros de Mitre" gives Salta and Junín. */
+export function cornerStreets(text: string): [string, string] | null {
+  const [first, second, ...others] = text.split(/\s+(?:y|e|casi|esquina|esq\.?)\s+/i);
+  if (!first || !second || others.length > 0 || /\sentre\s+(?!r[ií]os)/i.test(text)) return null;
+  return [first, second.replace(/\s+(?:a|al|cerca|en|frente|hacia)\s.*$/, "")];
 }
 
 /** Words that say what kind of way it is, or only join others: they may differ or be missing in the same street. */

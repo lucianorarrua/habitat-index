@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressText, addressTexts, firstStreet, namesNeighborhood, sameStreet, streetsOfCorner } from "../src/incidents/infrastructure/geocoding/place-text.ts";
+import { addressText, addressTexts, cornerStreets, firstStreet, namesNeighborhood, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
 
 describe("the address a geocoder is asked for", () => {
   it.each([
@@ -80,20 +80,24 @@ describe("the texts a geocoder is asked for, in order", () => {
     ["vivienda en calle 25 de Mayo al 800", ["vivienda en calle 25 de Mayo 800", "25 de Mayo 800"]],
     ["local, calle 9 de Julio al 2300", ["local", "9 de Julio 2300"]],
     ["depósito de calle 18", ["depósito de calle 18"]],
-    ["Patricias Argentinas, en la esquina con calle Vergara", ["Patricias Argentinas y Vergara"]],
-    ["local, avenida Freyre, en la esquina con Suipacha", ["local", "avenida Freyre y Suipacha"]],
+    ["Patricias Argentinas, en la esquina con calle Vergara", ["Patricias Argentinas y Vergara", "Patricias Argentinas", "Vergara"]],
+    ["local, avenida Freyre, en la esquina con Suipacha", ["local", "avenida Freyre y Suipacha", "avenida Freyre"]],
   ])("%j", (locationText, asked) => {
     expect(addressTexts(locationText)).toEqual(asked);
   });
 });
 
-describe("the texts left to ask when nobody finds the corner", () => {
+describe("the two streets of a corner", () => {
   it.each([
-    ["avenida López y Planes, en la esquina con calle Perú", ["avenida López Planes"]],
-    ["Lamadrid y Jujuy", []],
-    ["Imprenta Oficial, sobre avenida Peñaloza", []],
-  ])("of %j", (locationText, asked) => {
-    expect(streetsOfCorner(locationText)).toEqual(asked);
+    ["López Planes e Iturraspe", ["López Planes", "Iturraspe"]],
+    ["Peñaloza casi Derqui", ["Peñaloza", "Derqui"]],
+    ["Salta y Junín a metros de Mitre", ["Salta", "Junín"]],
+    ["San Juan entre Zeballos y Gobernador Freire", null],
+    ["avenida Entre Ríos y Arenales", ["avenida Entre Ríos", "Arenales"]],
+    ["Salta y Junín y Mitre", null],
+    ["avenida López Planes", null],
+  ])("of %j", (text, streets) => {
+    expect(cornerStreets(text)).toEqual(streets);
   });
 });
 

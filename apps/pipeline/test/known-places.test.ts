@@ -113,7 +113,8 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["Instituto I.P.E.I., sede del Club Unión, avenida López y Planes y bulevar Pellegrini", [-60.7147, -31.633]],
     ["Avenida López y Planes y calle José Quintana", [-60.7135, -31.6198]],
     ["esquina de Av. López y Planes y Pedro Díaz Colodrero", [-60.7135, -31.6227]],
-    ["concesionaria ubicada en avenida López y Planes y su intersección con Pujato", [-60.7139, -31.6315]],
+    ["concesionaria ubicada en avenida López y Planes y su intersección con Pedro Díaz Colodrero", [-60.7135, -31.6227]],
+    ["López y Planes esquina José Quintana", [-60.7134, -31.6198]],
     ["avenida López y Planes, en la esquina con bulevar Pellegrini", [-60.7147, -31.633]],
     // Pellegrini is only a reference: the corner is Iturraspe's, which Georef finds.
     ["López y Planes e Iturraspe, cerca de bulevar Pellegrini", [-60.7137, -31.6265]],
@@ -123,6 +124,25 @@ describe("the places of Gran Santa Fe that notes name", () => {
     expect(place?.precision).toBe("intersection");
     expect(place!.point.longitude).toBeCloseTo(longitude, 3);
     expect(place!.point.latitude).toBeCloseTo(latitude, 3);
+  });
+
+  it.each([
+    "López y Planes y Castelli, cerca de bulevar Pellegrini",
+    "López y Planes y Castelli a metros de bulevar Pellegrini",
+    "Castelli y San Martín, a cinco cuadras de López y Planes y bulevar Pellegrini",
+    "López y Planes entre Pellegrini y Quintana",
+  ])("does not take the listed corner that %j only mentions", async (text) => {
+    expect((await locate(text, "intersection")).place).toBeNull();
+  });
+
+  it("does not take a corner mentioned as a reference when Georef has no answer", async () => {
+    const text = "López y Planes e Iturraspe, cerca de bulevar Pellegrini";
+    const none = fakeHttp({ unserved: NO_SUCH_PLACE });
+    const down = { get: async () => Promise.reject(new Error("down")) };
+    for (const client of [none.client, down]) {
+      const asked = geocodersFor(GRAN_SANTA_FE, { georef: client, photon: { http: none.client, baseUrl: "https://photon.test" } });
+      expect((await locateWith(asked, { locationText: text, neighborhood: null, locality: "Santa Fe", precision: "intersection" })).place).toBeNull();
+    }
   });
 
   it("takes a listed corner before the street that Georef answers when it does not find the corner", async () => {

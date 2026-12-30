@@ -2,7 +2,7 @@ import type { Point } from "@habitat/shared";
 import type { PlaceQuery } from "../../domain/placement.ts";
 import { certainCityOf, type City, isInAnotherCity, normalizePlaceName, samePlaceName, withoutAccents } from "../../domain/locality.ts";
 import type { Geocoder } from "../../domain/ports.ts";
-import { mentionsNeighborhood, namesNeighborhood } from "./place-text.ts";
+import { addressText, addressTexts, cornerStreets, mentionsNeighborhood, namesNeighborhood } from "./place-text.ts";
 
 /** A place with a verified point (see the urban area's own list). */
 type KnownPlace = { kind: "landmark" | "neighborhood" | "corner"; names: string[]; city: string; within?: string; except?: string[]; point: Point };
@@ -72,13 +72,28 @@ export const landmarkGeocoder = (options: KnownPlacesOptions): Geocoder => {
 };
 
 /**
- * The corners that Georef does not find, for a place given as a corner of both their streets (`names` and `within`). Asked
- * after Georef, since the text may only mention one of the streets as a reference to another corner: "López y Planes e
- * Iturraspe, cerca de bulevar Pellegrini".
+ * The corners that Georef does not find, for a place given as the corner of both their streets (`names` and `within`). A
+ * street that the text only mentions is a reference to another corner: "López y Planes e Iturraspe, cerca de bulevar
+ * Pellegrini".
  */
 export const cornerGeocoder = (options: KnownPlacesOptions): Geocoder => {
-  const corners = knownPlaces("corner", options, ({ locationText }) => [locationText], mentions);
-  return { ...corners, locate: async (query) => (query.precision === "intersection" ? corners.locate(query) : null) };
+  const places = options.places.filter(({ kind }) => kind === "corner");
+  return {
+    name: "known-places",
+    async locate(query) {
+      if (query.precision !== "intersection") return null;
+      const [corner] = addressTexts(query.locationText ?? "").flatMap((text) => {
+        const streets = cornerStreets(text);
+        return streets ? [streets] : [];
+      });
+      if (!corner) return null;
+      const isCornerOf = ({ names, within }: KnownPlace) =>
+        [corner, corner.toReversed()].some(
+          ([one, other]) => mentions(one!, addressText(within ?? "")) && names.some((name) => mentions(other!, name)),
+        );
+      return knownPlaces("corner", { ...options, places: places.filter(isCornerOf) }, ({ locationText }) => [locationText], mentions).locate(query);
+    },
+  };
 };
 
 /**

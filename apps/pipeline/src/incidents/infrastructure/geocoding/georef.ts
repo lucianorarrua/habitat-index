@@ -3,7 +3,7 @@ import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { GeocodedPlace } from "../../domain/placement.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { type City, cityOf, samePlaceName } from "../../domain/locality.ts";
-import { addressTexts, sameStreet, streetsOfCorner } from "./place-text.ts";
+import { addressTexts, sameStreet } from "./place-text.ts";
 
 export const GEOREF_API = "https://apis.datos.gob.ar/georef/api";
 
@@ -71,8 +71,6 @@ export type GeorefOptions = {
   defaultLocality: string;
   /** The urban area's cities: what they include is never looked for in another province. */
   cities?: City[];
-  /** Asks only for one street of a corner that was not found (see `streetsOfCorner`), a coarser answer than a known corner's. */
-  only?: "streets of corners";
   baseUrl?: string;
 };
 
@@ -102,7 +100,7 @@ const isMainTown = ({ nombre, departamento, provincia }: GeorefTown) =>
  * An answer on another street is no answer: Georef forgives typos, and finds "Tobas" for "Tomás". A neighborhood or a
  * bare locality is not its job either, nor a query it rejects: it answers `null`, and the fallback tries.
  */
-export function georefGeocoder({ http, province, defaultLocality, cities = [], only, baseUrl = GEOREF_API }: GeorefOptions): Geocoder {
+export function georefGeocoder({ http, province, defaultLocality, cities = [], baseUrl = GEOREF_API }: GeorefOptions): Geocoder {
   /** Towns already looked up, by the name asked: a failed lookup is not kept, so it is asked again. */
   const townsElsewhere = new Map<string, string | null>();
 
@@ -149,7 +147,7 @@ export function georefGeocoder({ http, province, defaultLocality, cities = [], o
     name: "georef",
     async locate({ locationText, neighborhood, locality, precision }) {
       if (!locationText || !STREET_PLACES.has(precision)) return null;
-      for (const direccion of only ? streetsOfCorner(locationText) : addressTexts(locationText)) {
+      for (const direccion of addressTexts(locationText)) {
         let answer = await ask("direcciones", { direccion, localidad_censal: locality ?? defaultLocality, provincia: province, max: "1" });
         if (answer?.total === 0 && locality && !samePlaceName(locality, defaultLocality)) {
           const town = await townElsewhere(locality);
