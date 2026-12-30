@@ -6,7 +6,7 @@ De acá sale la **Capa** del **Índice de costo de vivienda**: un archivo JSON c
 pnpm -F @habitat/pipeline pipeline housing-cost <archivo.json>
 ```
 
-El repo no trae ningún programa que arme ese archivo. **Los avisos no se publican ni se suben al repo:** el archivo se guarda afuera. A la web solo llegan la mediana y la cantidad de avisos de cada **Celda**. Las reglas del cálculo están en la ADR 0007.
+Lo arma un lector que vive en un repo aparte y privado, porque su código dejaría ver cuál es la fuente, que no se nombra (ADR 0007). **Los avisos no se publican ni se suben al repo:** el archivo se guarda afuera. A la web solo llegan la mediana y la cantidad de avisos de cada **Celda**. Las reglas del cálculo están en la ADR 0007.
 
 ## Formato
 

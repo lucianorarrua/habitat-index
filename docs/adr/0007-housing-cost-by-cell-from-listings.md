@@ -2,7 +2,7 @@
 
 El **Índice de costo de vivienda** es la mediana del precio pedido de venta en USD por m² cubierto de los **Avisos** cercanos a cada **Celda**. Se calcula tres veces: con todas las viviendas, que es lo que se ve por defecto, solo con casas y solo con departamentos. Los Avisos son los publicados en un buscador inmobiliario. Reemplaza a la [ADR 0006](0006-housing-cost-by-price-area.md), que tomaba una mediana ya calculada por barrio.
 
-El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, según informó: usar lo que su web ya muestra de cada Aviso, con su ubicación aproximada, leyéndolo de la web. Con eso la capa usa la misma unidad que la de seguridad ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)), y el **Índice de habitabilidad** se puede cruzar Celda por Celda.
+El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, según informó: usar lo que su web ya muestra de cada Aviso, con su ubicación aproximada, leyéndolo de la web. El 2026-12-30 informó que también aceptaron que se lean todos los avisos con varias búsquedas más chicas, porque la web corta cada una cerca de los 1.030. Con eso la capa usa la misma unidad que la de seguridad ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)), y el **Índice de habitabilidad** se puede cruzar Celda por Celda.
 
 ## Considered Options
 
@@ -34,13 +34,18 @@ El mínimo y los topes son **provisorios**. Se eligieron con una muestra del 202
 | **5** | **138 (76)** | **131 (75)** | **63 (46)** |
 | 8 | 111 (67) | 94 (61) | 51 (40) |
 
-**La muestra de Santa Fe está incompleta**: la web del buscador respondió 410 en la página 21, después de unos 1.030 avisos de todo tipo, incluidos terrenos y cocheras. Antes de construir la ingesta hay que definir cómo obtener el resto sin esquivar ese límite, y volver a mirar el mínimo.
+**La muestra de Santa Fe está incompleta**: la web del buscador respondió 410 en la página 21, después de unos 1.030 avisos de todo tipo, incluidos terrenos y cocheras. Además puede estar sesgada, porque se ven los avisos que el buscador ordena primero. Por eso no se publica: hasta tener una lectura completa, el sitio sale solo con la capa de seguridad.
+
+**El mínimo se fija con la primera lectura completa**, con un criterio elegido el 2026-12-30, antes de ver esos datos: el más bajo entre 3, 5 y 8 con el que al menos el 90 % de las Celdas con precio son estables, a la vez con todas las viviendas, con casas y con departamentos. Una Celda es estable si, al sortear de nuevo sus avisos cercanos, en al menos 9 de cada 10 sorteos queda a una Franja o menos de la original. Si ninguno alcanza, la capa no se publica y se vuelve a discutir.
 
 ## Consequences
 
 - **La capa depende de un permiso y no se puede regenerar solo con el repo.** El código y las reglas son públicos, pero los avisos no se publican, y quien quiera leerlos por su cuenta necesita su propia autorización. Es una excepción a la reproducibilidad que busca el proyecto, y la metodología lo dice. Si el permiso se retira o la fuente deja de estar disponible, la capa se saca.
 - **No se publican Avisos**: el archivo exportado lleva solo, por Celda, y para todas, casas y departamentos, la mediana, la cantidad de avisos que cuentan y la Franja. Tampoco se suben al repo los avisos ni las muestras.
 - **La fuente se describe sin nombrarla ni enlazarla**: «avisos publicados en un buscador inmobiliario», donde se muestren los valores. Es una decisión del mantenedor, que confirmó que el permiso no exige acreditarla. Es una excepción a la trazabilidad del proyecto y vale solo para esta fuente. No se le atribuyen los datos a otra fuente ni se dice que tengan una licencia abierta.
+- **El lector de avisos vive en un repo aparte y privado**, porque su código dejaría ver cuál es la fuente. Entre los dos repos solo pasa el archivo de avisos ([`housing-listings-file.md`](../housing-listings-file.md)).
+- **Una lectura incompleta no sirve**: con menos del 95 % de los avisos que la fuente dice tener, se rechaza ([#81](https://github.com/lucianorarrua/habitat-index/issues/81)).
+- **Los precios vencen**: se publican hasta 3 meses después del mes de sus avisos ([#82](https://github.com/lucianorarrua/habitat-index/issues/82)).
 - La lectura va de a un pedido, con pausas, un User-Agent genérico y respetando `robots.txt`. Si la web del buscador responde con un error o un límite, la corrida termina y queda la exportación anterior.
 - La ubicación es aproximada: un aviso puede caer en la Celda de al lado. El anillo de vecinas lo suaviza, no lo corrige.
 - Son precios pedidos, no de cierre, y la superficie es la que informa el aviso.

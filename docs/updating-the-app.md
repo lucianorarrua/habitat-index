@@ -194,7 +194,7 @@ Si termina con algún `failure`, o avisa de una sección que falta, resolverlo a
 
 ## C. Precios de vivienda
 
-La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **El repo todavía no incluye un lector que arme ese archivo** ([#3](https://github.com/lucianorarrua/habitat-index/issues/3)). Para desarrollo hay un generador de avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
+La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **El lector que arma ese archivo no está en este repo:** va en uno aparte y privado, que todavía no está hecho ([#3](https://github.com/lucianorarrua/habitat-index/issues/3)). Para desarrollo hay un generador de avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
 
 1. **Dejar el archivo de avisos fuera del repo,** por ejemplo en `~/habitat-listings/`. No se sube ni se publica. El formato está en [`housing-listings-file.md`](housing-listings-file.md).
 
@@ -206,7 +206,7 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
 
    Dice cuántos avisos contaron, cuántos quedaron afuera y por qué, y cuántas Celdas tienen precio con todas las viviendas, con casas y con departamentos. Si muchos quedaron afuera por el mismo motivo, conviene revisar el archivo antes de seguir. Si termina con error, queda la exportación anterior.
 
-3. **Revisar el mínimo de avisos,** la primera vez con avisos reales. Es de 5 y es provisorio (`housingCost` en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`). Cambiarlo va por PR, y después se repite el paso 2.
+3. **Revisar el mínimo de avisos,** la primera vez con una lectura completa. Es de 5 y es provisorio; el criterio para fijarlo está en la ADR 0007, y falta el comando que lo mide ([#83](https://github.com/lucianorarrua/habitat-index/issues/83)). Se configura en `housingCost`, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`. Cambiarlo va por PR, y después se repite el paso 2.
 
 4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, elegir «Costo de vivienda» y mirar el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
 
