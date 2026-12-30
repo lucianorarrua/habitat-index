@@ -1,13 +1,11 @@
 /** A city of the urban area with what a Publication may give as the town (see `UrbanArea`). */
 export type City = { name: string; districts: string[]; neighborhoods: string[] };
 
+/** Keeps the capitals, which tell a name from other words. */
+export const withoutAccents = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 /** Lower case, with no accents: how place names are compared. */
-export const normalizePlaceName = (name: string) =>
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+export const normalizePlaceName = (name: string) => withoutAccents(name).toLowerCase().trim();
 
 /** Compares place names ignoring case and accents: "Santo Tomé" and "SANTO TOME" are the same town. */
 export const samePlaceName = (a: string, b: string) => normalizePlaceName(a) === normalizePlaceName(b);
@@ -68,3 +66,7 @@ export function sameTown(cities: City[], a: string, b: string): boolean {
   const others = citiesOf(cities, b);
   return citiesOf(cities, a).some((city) => others.includes(city));
 }
+
+/** Whether a city other than `cityName` has a district or a neighborhood by one of these names, as both have a "Loyola". */
+export const isInAnotherCity = (cities: City[], cityName: string, names: string[]): boolean =>
+  cities.some((city) => !samePlaceName(city.name, cityName) && names.some((name) => isPartOf(city, name)));

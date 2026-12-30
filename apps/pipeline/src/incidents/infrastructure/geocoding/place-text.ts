@@ -31,14 +31,41 @@ const CALLE = new RegExp(`(^\\s*|\\s[ye]\\s+)calle\\s+(?=[^\\d\\s]|${DATE})`, "g
  */
 const LOPEZ_Y_PLANES = /(?<!\p{L})(L[oó]pez)\s+y\s+(?=Planes(?!\p{L}))/giu;
 
+/** How a corner's second street may be given after a comma or another word: "en la esquina con", "a la altura de su intersección con". */
+const NEAR = "(?:(?:a\\s+la\\s+altura|en\\s+(?:las\\s+)?inmediaciones|cerca|a\\s+(?:(?:pocos|unos)\\s+)?metros)\\s+del?|casi(?:\\s+en)?|en|y)\\s+";
+const CROSSING_WITH = "(?:(?:la|el|su)\\s+)?(?:esquina|intersecci[oó]n|cruce)\\s+con\\s+";
+/** After a comma it needs no more than that, nor the "con": "Ovidio Lagos, esquina Montevideo". */
+const CORNER_WITH = new RegExp(
+  `^([^,;]*[^,;\\s])(?:\\s*,\\s*(?:(?:${NEAR})?${CROSSING_WITH}|(?:casi\\s+)?esquina\\s+(?=(?-i:\\p{Lu})))|\\s+${NEAR}${CROSSING_WITH})([^,;]+)`,
+  "iu",
+);
+const TWO_STREETS = /\s[ye]\s/i;
+/** A number at the end that is a door's, not the name of a street or a road: "Rivadavia 2400", but neither "calle 18" nor "Ruta N° 1". */
+const DOOR_NUMBER = /(?<!(?:calle|pasaje|pje\.?|diagonal|ruta|nacional|provincial|r\.?\s?[np]\.?|km)(?:\s+n\W*)?\s*)(?<![\d.])\d[\d.]*(?:\s+bis)?$/i;
+
+/**
+ * "X, en la esquina con Y" as the corner "X y Y", which a comma or the words between would cut to its first street. A
+ * door number already says more, and a text with two streets is a corner by itself.
+ */
+function asCorner(locationText: string): string {
+  const text = locationText.replace(/\([^)]*\)/g, "").replace(LOPEZ_Y_PLANES, "$1 ");
+  const [match, first, second] = CORNER_WITH.exec(text) ?? [];
+  if (!match || !first || !second || DOOR_NUMBER.test(first) || TWO_STREETS.test(first) || TWO_STREETS.test(second)) return locationText;
+  return `${first} y ${second}${text.slice(match.length)}`;
+}
+
 /**
  * The place as the Publication words it, cleaned for a geocoder: no words that only introduce it (see `LEAD_IN`), no
  * aside in parentheses or after a comma or a semicolon ("Espora al 3500 (barbería)", "Urquiza al 3026, entre Crespo y Suipacha"), no
  * leading "calle", "calles" or "avenidas" before a name (see `CALLE`), and "al" dropped before a door number ("Córdoba al 2200" is
  * "Córdoba 2200"), with no dot for the thousands ("al 2.100"), a date's first day as a number ("1ro de Mayo" is
- * "1 de Mayo"), and López y Planes with no "y" (see `LOPEZ_Y_PLANES`).
+ * "1 de Mayo"), López y Planes with no "y" (see `LOPEZ_Y_PLANES`), and a corner as its two streets (see `asCorner`).
  */
 export function addressText(locationText: string): string {
+  return cleaned(asCorner(locationText));
+}
+
+function cleaned(locationText: string): string {
   return locationText
     .replace(/\([^)]*\)/g, "")
     .split(/[,;]/)[0]!
@@ -64,12 +91,23 @@ const STREET_WITHIN = new RegExp(
  * The texts to ask a geocoder for, the best first: the whole place (see `addressText`), then the street it names after
  * something that is no street, as "complejo para eventos en inmediaciones de calle Las Baleares" does.
  */
-export function addressTexts(locationText: string): string[] {
-  const whole = addressText(locationText);
+export const addressTexts = (locationText: string): string[] => textsOf(asCorner(locationText), addressText);
+
+/**
+ * What is left to ask for "X, en la esquina con Y" once nobody finds the corner (see `asCorner`): the same texts read
+ * without it, which give only one of its streets. None for any other text.
+ */
+export function streetsOfCorner(locationText: string): string[] {
+  const asked = addressTexts(locationText);
+  return textsOf(locationText, cleaned).filter((text) => !asked.includes(text));
+}
+
+function textsOf(locationText: string, read: (text: string) => string): string[] {
+  const whole = read(locationText);
   const start = locationText.search(STREET_WITHIN);
   if (start <= 0 || /(?:\bentre|\s[ye])\s+(?:las?\s+)?$/i.test(locationText.slice(0, start))) return [whole];
   // "calle Las Baleares y el acceso a la autopista": the second is no street.
-  const street = addressText(locationText.slice(start)).replace(/\s+y\s+(?:el|la)\s+(?=[a-z]).*$/, "");
+  const street = read(locationText.slice(start)).replace(/\s+y\s+(?:el|la)\s+(?=[a-z]).*$/, "");
   return street === "" || whole.includes(street) && whole.startsWith(street) ? [whole] : [whole, street];
 }
 

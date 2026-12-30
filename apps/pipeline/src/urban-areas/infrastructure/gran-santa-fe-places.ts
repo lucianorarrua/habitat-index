@@ -291,7 +291,8 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     point: { longitude: -60.7044135, latitude: -31.5902198 },
   },
   {
-    // The notes put "Doldán y Azopardo" in it (Georef), and two more addresses within 250 m.
+    // Approximate: of the 7 addresses and corners the notes put in it (Georef), "Doldán y Azopardo", the point, and two more
+    // lie within 250 m, and the other 4 at about 1.3, 1.5, 2.4 and 5.7 km.
     kind: "neighborhood",
     names: ["Punta Norte"],
     city: "Santa Fe",
@@ -404,7 +405,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     city: "Santa Fe",
     point: { longitude: -60.6759822, latitude: -31.6053522 },
   },
-  // The corners of avenida López y Planes with the streets that Georef does not have, or not under the name the notes give.
+  // The corners of avenida López y Planes that Georef does not find as the notes word them, for the reason given on each.
   // Asked for the avenue alone, Photon answers a stretch of it 4 km away. The points are where both cross in OpenStreetMap.
   {
     // Georef does not have the street.
@@ -439,7 +440,8 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     point: { longitude: -60.7134866, latitude: -31.6227098 },
   },
   {
-    // The notes word the corner as "avenida López y Planes y su intersección con Pujato".
+    // Georef finds it when the text reads as a corner, as "avenida López y Planes y su intersección con Pujato" does: this
+    // is for the wordings that do not.
     kind: "corner",
     names: ["Pujato"],
     within: "López y Planes",

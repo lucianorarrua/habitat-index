@@ -18,9 +18,9 @@ Las notas nombran la localidad de muchas maneras: un **Hecho** de Colastiné pue
 - **Santa Fe** incluye los distritos de la costa (Colastiné, Alto Verde, La Guardia) y sus barrios. **Santo Tomé** es otra ciudad, con los suyos: un **Hecho** de una no se compara por localidad con uno de la otra.
 - Un **distrito** no se confunde con otra ciudad, así que alcanza para buscar el lugar en Santa Fe. Un **barrio** nombrado como localidad puede ser también una ciudad de otro lado ("San Lorenzo", "Abasto"): no alcanza para ubicarlo en Santa Fe ni para descartarlo, y el **Hecho** queda pendiente.
 - Los barrios son los que dibuja OpenStreetMap en la ciudad más los que aparecen en las notas guardadas (2026-12-30). Si una nota nombra uno que falta, hay que agregarlo.
-- Un nombre que existe en las dos ciudades ("Loyola", "Sargento Cabral") va en las dos listas: dado como localidad puede ser cualquiera de ellas, salvo que la nota diga cuál ("Loyola, Santo Tomé"). Su punto es siempre el de una sola ciudad: el "Loyola" de la lista no ubica un **Hecho** de Santo Tomé.
+- Un nombre que existe en las dos ciudades ("Loyola", "Sargento Cabral") va en las dos listas: dado como localidad puede ser cualquiera de ellas, salvo que la nota diga cuál ("Loyola, Santo Tomé"). Su punto es siempre el de una sola ciudad: el "Loyola" de la lista no ubica un **Hecho** de Santo Tomé, ni uno sin localidad, que puede ser de cualquiera de las dos.
 
-El mismo archivo tiene los lugares que Georef y Photon no conocen o ubican mal (`GRAN_SANTA_FE_PLACES`), cada uno con el origen de su punto: OpenStreetMap, o una dirección que las notas ubican ahí y que Georef conoce. También tiene las esquinas que Georef no encuentra, por sus dos calles, con el punto donde se cruzan en OpenStreetMap. Un **barrio** de la lista se reconoce por su nombre entero ("Barranquitas Oeste" no es "Barranquitas"), y un lugar, como un hospital o un estadio, cuando la nota lo menciona. Lo que la nota nombra solo como referencia no cuenta: si da el **barrio** del **Hecho**, no se busca otro en el texto del lugar ("barrio Candioti Norte, cerca de barrio Barranquitas"), y si ese texto también nombra el **barrio** dado, no se usa el lugar ("barrio Candioti Norte, a diez cuadras del Parque del Sur").
+El mismo archivo tiene los lugares que Georef y Photon no conocen o ubican mal (`GRAN_SANTA_FE_PLACES`), cada uno con el origen de su punto: OpenStreetMap, o una dirección que las notas ubican ahí y que Georef conoce. También tiene las esquinas que Georef no encuentra, por sus dos calles, con el punto donde se cruzan en OpenStreetMap. Un **barrio** de la lista se reconoce por su nombre entero ("Barranquitas Oeste" no es "Barranquitas"), y un lugar, como un hospital o un estadio, cuando la nota lo menciona. Lo que la nota nombra solo como referencia no cuenta: si da el **barrio** del **Hecho**, no se busca otro en el texto del lugar ("barrio Candioti Norte, cerca de barrio Barranquitas"), y si ese texto también nombra el **barrio** dado, no se usa el lugar ("barrio Candioti Norte, a diez cuadras del Parque del Sur"). Tampoco se usa si el texto sigue con el nombre de otra localidad ("Terminal de Ómnibus de Rosario").
 
 Se agrega uno cuando su punto se puede verificar y, además, un **Hecho** guardado quedaría sin ubicar por él o aparece seguido en las notas. Quedaron afuera, revisados el 2026-12-27 y el 2026-12-30:
 
@@ -30,6 +30,8 @@ Se agrega uno cuando su punto se puede verificar y, además, un **Hecho** guarda
 - **No son un punto**: "la Costanera" y la Circunvalación Oeste (miden kilómetros), el macrocentro y el microcentro (sin límite claro) y la Estación Sur (las notas nombran su jurisdicción, no el edificio).
 
 Un **barrio** partido en dos que se tocan, como Loyola o Candioti, sí tiene punto: una dirección que las notas ubican en él, entre las dos partes.
+
+El punto de **Punta Norte** es aproximado. De las 7 direcciones y esquinas que las notas ponen ahí, 3 caen a menos de 250 m del punto ("Doldán y Azopardo", que es el punto mismo, y otras dos) y 4 a unos 1,3, 1,5, 2,4 y 5,7 km.
 
 ## Fuente
 

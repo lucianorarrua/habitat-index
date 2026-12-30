@@ -51,17 +51,19 @@ export function geocodingServices(
 
 /**
  * The geocoders of an urban area, in the order they are asked: first its landmarks, placed no finer than a neighborhood but
- * which the others would mistake for a street or an area of that name, and its corners, of which the others would only find
- * one street; then Georef's and OpenStreetMap's streets (docs/adr/0002), the neighborhoods they do not know,
- * OpenStreetMap's areas, and the towns that only tell an Incident lies elsewhere.
+ * which the others would mistake for a street or an area of that name; then Georef's streets (docs/adr/0002); the corners
+ * Georef does not find, before anyone answers only one of their streets, as Georef and OpenStreetMap then do; the
+ * neighborhoods they do not know, OpenStreetMap's areas, and the towns that only tell an Incident lies elsewhere.
  */
 export function geocodersFor({ province, mainLocality, cities, places }: UrbanArea, { georef, photon }: GeocodingServices): Geocoder[] {
   const known = { places, cities, defaultLocality: mainLocality };
+  const streets = { http: georef, province, defaultLocality: mainLocality, cities };
   const openStreetMap = { ...photon, state: province, defaultLocality: mainLocality, cities };
   return [
     landmarkGeocoder(known),
+    georefGeocoder(streets),
     cornerGeocoder(known),
-    georefGeocoder({ http: georef, province, defaultLocality: mainLocality, cities }),
+    georefGeocoder({ ...streets, only: "streets of corners" }),
     photonGeocoder({ ...openStreetMap, only: "streets" }),
     neighborhoodGeocoder(known),
     photonGeocoder({ ...openStreetMap, only: "areas" }),

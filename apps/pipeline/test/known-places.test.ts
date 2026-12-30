@@ -12,6 +12,10 @@ http.serve(
   `${GEOREF}?${new URLSearchParams({ direccion: "Las Baleares", localidad_censal: "Santo Tomé", provincia: "Santa Fe", max: "1" })}`,
   recorded("georef-street-baleares.json"),
 );
+http.serve(
+  `${GEOREF}?${new URLSearchParams({ direccion: "López Planes e Iturraspe", localidad_censal: "Santa Fe", provincia: "Santa Fe", max: "1" })}`,
+  recorded("georef-lopez-y-planes-corner.json"),
+);
 const geocoders = geocodersFor(GRAN_SANTA_FE, { georef: http.client, photon: { http: http.client, baseUrl: "https://photon.test" } });
 const locate = (locationText: string, precision: LocationPrecision, neighborhood: string | null = null, locality: string | null = "Santa Fe") =>
   locateWith(geocoders, { locationText, neighborhood, locality, precision });
@@ -89,6 +93,11 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["Escuela 38", "neighborhood", null, "Santa Fe", [-60.676, -31.605]],
     ["Escuela N.º 38 “Brigadier Estanislao López”", "neighborhood", null, "Santa Fe", [-60.676, -31.605]],
     ["Unidad Penitenciaria N° 2 de Las Flores", "neighborhood", "Las Flores", "Santa Fe", [-60.73, -31.58]],
+    // With no locality given, a name of Santa Fe alone, or said to be of Santa Fe.
+    ["Terminal de Ómnibus", "neighborhood", null, null, [-60.7, -31.643]],
+    ["Terminal de Ómnibus de Santa Fe", "neighborhood", null, null, [-60.7, -31.643]],
+    ["Terminal de Ómnibus de la ciudad", "neighborhood", null, null, [-60.7, -31.643]],
+    ["barrio Yapeyú", "neighborhood", "Yapeyú", null, [-60.74, -31.571]],
   ] as const)("%s is placed as a neighborhood", async (text, precision, neighborhood, locality, [longitude, latitude]) => {
     const { place } = await locate(text, precision, neighborhood, locality);
 
@@ -105,12 +114,30 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["Avenida López y Planes y calle José Quintana", [-60.7135, -31.6198]],
     ["esquina de Av. López y Planes y Pedro Díaz Colodrero", [-60.7135, -31.6227]],
     ["concesionaria ubicada en avenida López y Planes y su intersección con Pujato", [-60.7139, -31.6315]],
+    ["avenida López y Planes, en la esquina con bulevar Pellegrini", [-60.7147, -31.633]],
+    // Pellegrini is only a reference: the corner is Iturraspe's, which Georef finds.
+    ["López y Planes e Iturraspe, cerca de bulevar Pellegrini", [-60.7137, -31.6265]],
   ] as const)("%s is placed as a corner", async (text, [longitude, latitude]) => {
     const { place } = await locate(text, "intersection");
 
     expect(place?.precision).toBe("intersection");
     expect(place!.point.longitude).toBeCloseTo(longitude, 3);
     expect(place!.point.latitude).toBeCloseTo(latitude, 3);
+  });
+
+  it("takes a listed corner before the street that Georef answers when it does not find the corner", async () => {
+    const services = fakeHttp({ unserved: NO_SUCH_PLACE });
+    services.serve(
+      `${GEOREF}?${new URLSearchParams({ direccion: "Las Baleares", localidad_censal: "Santa Fe", provincia: "Santa Fe", max: "1" })}`,
+      recorded("georef-street-baleares.json"),
+    );
+    const point = { longitude: -60.7, latitude: -31.6 };
+    const places = [{ kind: "corner" as const, names: ["Pellegrini"], within: "Las Baleares", city: "Santa Fe", point }];
+    const asked = geocodersFor({ ...GRAN_SANTA_FE, places }, { georef: services.client, photon: { http: services.client, baseUrl: "https://photon.test" } });
+    const at = (locationText: string) => locateWith(asked, { locationText, neighborhood: null, locality: "Santa Fe", precision: "intersection" });
+
+    expect(await at("Las Baleares, en la esquina con Pellegrini")).toMatchObject({ geocoder: "known-places", place: { precision: "intersection", point } });
+    expect(await at("Las Baleares, en la esquina con Derqui")).toMatchObject({ geocoder: "georef", place: { precision: "street" } });
   });
 
   it("finds the street named after something that is no street", async () => {
@@ -143,6 +170,11 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["the south of the city", "zona sur de la ciudad", null, "Santa Fe"],
     ["the way to the bus terminal", "a seis cuadras de su hogar, camino a la Terminal de Ómnibus", null, "Santa Fe"],
     ["the bus terminal of another town", "Terminal de Ómnibus", null, "Rosario"],
+    ["the bus terminal of a town the text names", "Terminal de Ómnibus de Rosario", null, null],
+    ["the bus terminal of the area's other city", "Terminal de Ómnibus de Santo Tomé", null, null],
+    ["the bus terminal of the area's other city, with Santa Fe as the locality,", "Terminal de Ómnibus de Santo Tomé", null, "Santa Fe"],
+    ["the bus terminal of a town worded as a city", "terminal de ómnibus de la ciudad de Esperanza", null, null],
+    ["a Loyola with no locality given, which may be of either city,", "barrio Loyola, Santo Tomé", "Loyola", null],
     ["another school", "Escuela 809 Brigadier Estanislao López", null, "Santa Fe"],
     // Two neighborhoods, more than 8 km apart: by route 168 and in the north.
     ["either Nueva Esperanza", "barrio Nueva Esperanza", "Nueva Esperanza", "Santa Fe"],
