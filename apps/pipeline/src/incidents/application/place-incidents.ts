@@ -4,14 +4,18 @@ import {
   DEDUP_RADIUS_METERS,
   DEDUP_WINDOW_DAYS,
   type DedupIncident,
+  type DuplicateVerdict,
   type GeocodedPlace,
   hasUnknownDate,
+  isComparedAnew,
   isDoubtBacked,
+  isDoubtOnMap,
   isSureDuplicate,
   knownDistance,
   LOOSE_CANDIDATES,
   mayAskAnyJudge,
   mayAskAnyJudgeUnlocated,
+  mayBeSameAttack,
   mayBeSameCrime,
   mayBeSameUnlocated,
   mayFollowUp,
@@ -21,9 +25,10 @@ import {
   type PlaceQuery,
   placementOf,
   RECALL_CANDIDATES,
+  type RecallQuestion,
+  SAME_ATTACK_DAYS,
   sharesNamedArea,
   SURE_DUPLICATE_METERS,
-  isComparedAnew,
   typesOfSameCrime,
   UNDATED_PAST_DAYS,
   UNLOCATED_CANDIDATES,
@@ -136,26 +141,38 @@ export type Recomparison = {
  * in every one. The search goes on after each join, so that the order they arrive in seldom matters (docs/deduplication-calibration.md lists when it does):
  * `RECALL_CANDIDATES` questions for each report, first about those at the same door, then those that name a place in common,
  * then the nearest. Here too only a "same" has any effect. The model
- * reads the notes in this search alone (see `DuplicateJudge`), and is not asked here about one it was already asked about above.
+ * reads the notes in this search from the start (see `DuplicateJudge`), and is not asked here about one it was already asked about above.
+ *
+ * In every other search the model answers first without the notes. When that leaves it in doubt about two Incidents on the map, it is asked again with a note of
+ * each, and that answer stands: "same" merges, "different" clears the doubt, and only when it doubts again are they left as said above.
+ *
+ * One Publication does not tell the same Incident twice, so no search above compares two that share one. The exception is an attack
+ * told by its victims, a homicide and a wounded person: it is one homicide (see `mayBeSameAttack`), so those are compared last, always by their notes,
+ * and only a "same" has any effect.
  *
  * A judge that was not measured (see `isMeasuredJudge`) is not asked about the pairs that only the words of the notes
- * tell apart: see `mayAskAnyJudge` and `mayAskAnyJudgeUnlocated`. Nor is it about an unknown date out of the window. Nor, once a nearer one left a doubt, about any with no known distance.
+ * tell apart: see `mayAskAnyJudge` and `mayAskAnyJudgeUnlocated`. Nor is it about an unknown date out of the window, about a pair a second time, or about two that share a Publication. Nor, once a nearer one left a doubt, about any with no known distance.
  */
 export const deduplicateIncidents =
   (repo: PlacementRepository, judge: DuplicateJudge, budget: Budget, cities: City[], recomparison?: Recomparison) =>
   async (limit = STAGE_BATCH): Promise<DeduplicationSummary> => {
     const summary: DeduplicationSummary = { compared: 0, merged: 0, possibleDuplicates: 0 };
     const measured = isMeasuredJudge("pairs", judge.name);
+    const settlesDoubts = isMeasuredJudge("doubts", judge.doubts.name);
 
-    async function ask<Q>(asked: PairJudge<Q>, question: Q) {
+    /** What the model says, or `undefined` when it gave no usable answer or the budget does not reach. */
+    async function ask<Q>(asked: PairJudge<Q>, question: Q): Promise<DuplicateVerdict | undefined> {
       const [paid] = (await asked.alreadyPaid?.([question])) ?? [];
       const questions = paid ? [question] : await budget.affordable([question], asked.maxCostUsd);
-      if (questions.length === 0) return "unsure" as const;
+      if (questions.length === 0) return undefined;
       const [answer] = await recordingSpend(budget, "deduplicate", (record) => asked.judge(questions, record));
-      return !answer || isCallFailure(answer) ? ("unsure" as const) : answer.verdict;
+      return !answer || isCallFailure(answer) ? undefined : answer.verdict;
     }
 
-    const withNote = async (incident: DedupIncident) => ({ ...incident, excerpt: await repo.noteExcerpt(incident.id) });
+    async function askWithNotes(asked: PairJudge<RecallQuestion>, a: DedupIncident, b: DedupIncident, distanceMeters: number | null) {
+      const [ofA, ofB] = [await repo.noteExcerpt(a.id, b.id), await repo.noteExcerpt(b.id, a.id)];
+      return ask(asked, { a: { ...a, excerpt: ofA }, b: { ...b, excerpt: ofB }, distanceMeters });
+    }
 
     /** The Incidents that may be `incident` when either date is unknown, in the order to ask about them. */
     async function rankedRecalls(incident: DedupIncident) {
@@ -193,13 +210,35 @@ export const deduplicateIncidents =
         if (!next) break;
         const { incident: candidate, distanceMeters } = next;
         asked.add(candidate.id);
-        const question = { a: await withNote(candidate), b: await withNote(current), distanceMeters: knownDistance(candidate, current, distanceMeters) };
-        if ((await ask(judge.recall, question)) !== "same") continue;
+        if ((await askWithNotes(judge.recall, candidate, current, knownDistance(candidate, current, distanceMeters))) !== "same") continue;
         const [kept, absorbed] = hasUnknownDate(current) ? [candidate, current] : [current, candidate];
         current = await join(kept, absorbed);
         isChanged ||= isComparedAnew(kept, current);
-        // Read again: it now has the other's Publications too, and no two crimes of one Publication are the same.
+        // Read again: it now has the other's Publications too, and this search joins no two crimes of one Publication.
         candidates = await rankedRecalls(current);
+      }
+      return { settled: current, isChanged };
+    }
+
+    /**
+     * Joins `incident` with those of the same attack that a Publication of its own also tells (see `mayBeSameAttack`), and tells what it ends
+     * as and whether that is still to be compared. It asks up to `LOOSE_CANDIDATES` questions.
+     */
+    async function joinSameAttack(incident: DedupIncident): Promise<{ settled: DedupIncident; isChanged: boolean }> {
+      let current = incident;
+      let isChanged = false;
+      const asked = new Set<string>();
+      while (asked.size < LOOSE_CANDIDATES) {
+        // Read again after each join: it now has the other's Publications too.
+        const next = (await repo.candidatesOfOneNote(current, typesOfSameCrime(current.crimeType), SAME_ATTACK_DAYS)).find(
+          ({ incident: candidate, distanceMeters }) => !asked.has(candidate.id) && mayBeSameAttack(cities, current, candidate, distanceMeters),
+        );
+        if (!next) break;
+        const { incident: candidate, distanceMeters } = next;
+        asked.add(candidate.id);
+        if ((await askWithNotes(judge.doubts, candidate, current, knownDistance(candidate, current, distanceMeters))) !== "same") continue;
+        current = await join(candidate, current);
+        isChanged ||= isComparedAnew(candidate, current);
       }
       return { settled: current, isChanged };
     }
@@ -216,9 +255,11 @@ export const deduplicateIncidents =
         ? (await repo.candidates(incoming, DEDUP_RADIUS_METERS, DEDUP_WINDOW_DAYS)).filter(({ incident }) => mayFollowUp(incoming, incident))
         : [];
       const asked = new Set<string>();
-      const askAbout = (candidate: DedupIncident, distanceMeters: number | null) => {
+      const askAbout = async (candidate: DedupIncident, distanceMeters: number | null): Promise<DuplicateVerdict> => {
         asked.add(candidate.id);
-        return ask(judge, { a: candidate, b: incoming, distanceMeters });
+        const verdict = await ask(judge, { a: candidate, b: incoming, distanceMeters });
+        if (verdict !== "unsure" || !settlesDoubts || !isDoubtOnMap(candidate, incoming)) return verdict ?? "unsure";
+        return (await askWithNotes(judge.doubts, candidate, incoming, distanceMeters)) ?? "unsure";
       };
       let doubtful: DedupIncident | undefined;
       const doubt = (candidate: DedupIncident) => {
@@ -275,7 +316,9 @@ export const deduplicateIncidents =
       if (target && isComparedAnew(target, settled)) return { settled, isChanged: true, doubtful };
       // A dated one that the report did not change was already compared with those that may recall it.
       const maySeekRecalls = (!target || hasUnknownDate(target)) && isMeasuredJudge("recall", judge.recall.name) && incoming.dismissalReason !== "outside_urban_area";
-      return { ...(maySeekRecalls ? await joinRecalls(settled, asked) : { settled, isChanged: false }), doubtful };
+      const recalled = maySeekRecalls ? await joinRecalls(settled, asked) : { settled, isChanged: false };
+      if (recalled.isChanged || !settlesDoubts) return { ...recalled, doubtful };
+      return { ...(await joinSameAttack(recalled.settled)), doubtful };
     }
 
     for (const report of await repo.undeduplicated(limit)) {

@@ -19,6 +19,7 @@ function questionHash<Q extends DuplicateQuestion>(judge: string, promptOf: (que
 export const rememberingJudge = (db: Db, judge: DuplicateJudge): DuplicateJudge => ({
   ...remembering(db, judge, duplicatePrompt),
   recall: remembering(db, judge.recall, recallPrompt),
+  doubts: remembering(db, judge.doubts, recallPrompt),
 });
 
 function remembering<Q extends DuplicateQuestion>(db: Db, judge: PairJudge<Q>, promptOf: (question: Q) => string): PairJudge<Q> {

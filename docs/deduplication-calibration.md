@@ -1,6 +1,6 @@
 # Calibración de la deduplicación
 
-Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando están a menos de **X = 1000 m** y sus fechas difieren en **N = 3 días** o menos. Entre los candidatos, los que están a menos de **150 m**, el mismo día exacto y ambos ubicados en una dirección o una intersección se fusionan sin consultar al modelo; el resto lo decide un LLM y, si duda, quedan separados y pendientes como posible duplicado. Los valores viven en `apps/pipeline/src/incidents/domain/placement.ts`.
+Dos **Hechos** del mismo **Tipo de delito** son candidatos a ser el mismo cuando están a menos de **X = 1000 m** y sus fechas difieren en **N = 3 días** o menos. Entre los candidatos, los que están a menos de **150 m**, el mismo día exacto y ambos ubicados en una dirección o una intersección se fusionan sin consultar al modelo; el resto lo decide un LLM y, si duda aun después de leer las notas (ver "Los pares en duda"), quedan separados y pendientes como posible duplicado. Los valores viven en `apps/pipeline/src/incidents/domain/placement.ts`.
 
 ## Hechos sin fecha conocida
 
@@ -63,6 +63,24 @@ Decide siempre el LLM y solo "el mismo" fusiona: queda el **Tipo de delito** má
 
 En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo según el modelo, se une a ese.
 
+### Un Hecho que cambia se vuelve a comparar
+
+Cuando una unión le cambia al **Hecho** el tipo, el lugar, la fecha o el estado, se lo compara de nuevo con los demás, en la misma corrida, hasta que ninguna unión lo cambie. Una duda que aparece recién ahí no saca a ninguno del mapa.
+
+Antes no se hacía (#75), y por eso quedaron separados en la **Carga histórica** tres pares que el juez reconoce: `a4ee70c2` con `f7311516` y con `0c27ed40` (la barbería de Espora al 3200), y `512de94e` / `4a4a020a` (San Lorenzo, 2026-05-31). En la barbería, dos notas contaron un herido y el juez dudó. Después llegó la nota de la muerte, que se unió a uno de los dos y lo convirtió en homicidio, pero nadie volvió a comparar ese homicidio con el otro herido. En `duplicate_verdict` no hay ninguna respuesta para esos tres pares con los datos que tienen hoy: nunca se preguntó.
+
+Queda un límite: si una nota nueva es la misma que dos **Hechos** ya separados, pero no le cambia nada al primero al que se une, no se la compara con el otro.
+
+### Los pares en duda
+
+El juez contesta primero sin ver las notas (`dedup-v5`). Si duda, y los dos **Hechos** tienen lugar y fecha conocida y ninguno está descartado, se le vuelve a preguntar con el comienzo de una nota de cada uno (`dedup-v8`). Vale la segunda respuesta: "el mismo" une, "distintos" cierra la duda y los dos quedan en el mapa, y si vuelve a dudar todo sigue como se describe arriba. Si no hubo respuesta o no alcanza el presupuesto, no se pregunta otra vez.
+
+No se le muestran las notas desde el principio porque así unió dos robos distintos al mismo club (ver "Muestra con el comienzo de cada nota"). Sin las notas contesta "distintos" sobre ese par, así que la segunda pregunta nunca se hace.
+
+### Dos Hechos de una misma nota
+
+Una **Publicación** no cuenta dos veces el mismo **Hecho**, y por eso ninguna búsqueda compara dos que comparten una. La excepción es un ataque contado por víctima: un muerto y un herido del mismo ataque son un solo `homicidio` (`docs/crime-type-taxonomy.md`). Se comparan solo si los dos están confirmados y ubicados, uno es un homicidio, el otro es de un tipo que puede ser el mismo caso, los separa **1 día** o menos (`SAME_ATTACK_DAYS`) y están cerca, con la misma regla que los de tipos distintos. Es la última comparación, tiene un tope de 3 preguntas y siempre se hacen con las notas: de cada **Hecho** se muestra, si hay, una que el otro no comparta. Solo "el mismo" tiene efecto.
+
 ### Muestra con el modelo real
 
 El 2026-12-24 se probaron 16 pares con `claude-code:claude-sonnet-5-6` y el prompt `dedup-v4`, una consulta por par. El prompt actual de esas comparaciones es `dedup-v5`, que solo agrega cómo leer una fecha desconocida y no se volvió a probar con estos pares. **Es una muestra chica, no una calibración**: sirve para ver si el modelo une lo que no debe, no para estimar cuántas veces se equivoca.
@@ -97,7 +115,7 @@ Antes de activar las comparaciones por barrio y las de un **Hecho** sin ubicaci�
 
 **De 21 pares distintos no unió ninguno.** De 18 del mismo hecho unió 10, dudó en 7 y separó 1. Del par restante las notas no alcanzan para saberlo, y el modelo dudó.
 
-Por eso las comparaciones quedan activadas para ese juez, y solo para ese (ver "Jueces medidos"), y la pregunta sigue llevando solo título, tipo, fecha y lugar. Agregar las notas recupera las 7 dudas, pero une un par distinto (ver "Muestra con el comienzo de cada nota").
+Por eso las comparaciones quedan activadas para ese juez, y solo para ese (ver "Jueces medidos"), y la pregunta sigue llevando solo título, tipo, fecha y lugar. Agregar las notas recupera las 7 dudas, pero une un par distinto (ver "Muestra con el comienzo de cada nota"). Desde #75 se agregan solo cuando el juez duda.
 
 | Par | Esperado | Respuesta |
 |---|---|---|
@@ -146,7 +164,7 @@ Límites: es una muestra chica, de un solo mes y con Sonnet. No dice qué haría
 
 ### Muestra con el comienzo de cada nota
 
-El juez tiene dos prompts. El de siempre (`dedup-v5`) ve título, tipo, fecha y lugar. El de la búsqueda de **Hechos** sin fecha conocida (`dedup-v7`) ve además, de cada **Hecho**, el comienzo de una nota: la primera publicada, hasta 6000 caracteres (`EXCERPT_CHARS`), que alcanzan para la nota entera en 9 de cada 10. Si no hay texto, el prompt lo dice. El texto va marcado como cita, para que nada escrito en una nota pase por una instrucción. Cada prompt guarda sus respuestas aparte.
+El 2026-12-24 el juez tenía dos prompts; el tercero, `dedup-v8`, se explica en "Los pares en duda". El de siempre (`dedup-v5`) ve título, tipo, fecha y lugar. El de la búsqueda de **Hechos** sin fecha conocida (`dedup-v7`) ve además, de cada **Hecho**, el comienzo de una nota: la primera publicada, hasta 6000 caracteres (`EXCERPT_CHARS`), que alcanzan para la nota entera en 9 de cada 10. Si no hay texto, el prompt lo dice. El texto va marcado como cita, para que nada escrito en una nota pase por una instrucción. Cada prompt guarda sus respuestas aparte.
 
 El 2026-12-24 se probó con `claude-code:claude-sonnet-5-6` darle las notas en todas las comparaciones, con 76 pares y una consulta por par:
 
@@ -165,7 +183,7 @@ La primera corrida (`dedup-v6`) unió un par distinto cuyas notas contaban los m
 | De ellos, con algún **Hecho** sin fecha: 10 iguales | 7 / 3 / 0 | 10 / 0 / 0 | 10 / 0 / 0 |
 
 - **El par que unió mal con las notas**: "Robo de cables de iluminación en un club de Colastiné Norte" (2026-11-25) y "Segundo robo de cables en un club de Colastiné Norte" (2026-11-28). Las dos notas cuentan los dos robos y se parecen mucho. Sin las notas respondía "distintos". Los dos tienen fecha y están a 3 días, así que esa pregunta la hace la búsqueda común.
-- **Por eso las notas se usan solo en la búsqueda de Hechos sin fecha**, donde no unió ningún par distinto. El resto sigue con `dedup-v5`, sin cambios.
+- **Por eso las notas se usan desde el principio solo en la búsqueda de Hechos sin fecha**, donde no unió ningún par distinto. El resto sigue con `dedup-v5`, que las lee recién si duda (#75).
 - **Una etiqueta corregida**: cuando se hizo la muestra, `gs-0012` / `gs-0145` figuraba como distinto en el conjunto de evaluación, pero las dos notas cuentan el mismo asalto del 28 de septiembre en barrio Yapeyú. Se vio después de que el juez lo uniera, y acá ya se contaba como igual. La etiqueta se corrigió el 2026-12-26 (`dup-43`, #22), así que la tabla no cambia. Con la etiqueta vieja serían 43 distintos (sin las notas 1 / 7 / 35, `dedup-v6` 2 / 0 / 41, `dedup-v7` 2 / 1 / 40) y 32 iguales (23 / 8 / 1, y 32 / 0 / 0 con los dos). No es de los que tienen un **Hecho** sin fecha.
 
 La evidencia es chica:
@@ -175,9 +193,55 @@ La evidencia es chica:
 - Son los mismos pares con los que se decidieron las reglas, y el prompt se corrigió después de ver la primera corrida.
 - En los **Hechos** que ya se habían unido no quedó guardado de qué nota salió cada uno: se usó la nota cuyas palabras repite su lugar guardado.
 
+### Muestra de los pares en duda y los de una misma nota
+
+`dedup-v8` es `dedup-v7` más dos aclaraciones: qué es un solo ataque, y en qué detalles suelen diferir dos notas del mismo crimen. El 2026-12-30 se probó con `claude-code:claude-sonnet-5-6` sobre 60 pares de la base real, una consulta por par. Las etiquetas se pusieron antes de preguntar, leyendo el comienzo de las notas y más cuando no alcanzaba:
+
+- 31 pares al azar de los 452 en duda que se le volverían a preguntar. El segundo sorteo dejó afuera los de venta de drogas y los del mismo día a menos de 400 m, para sumar distintos. Del total sorteado quedaron afuera 9 que las notas no aclaran, y no se preguntaron 14 iguales, para gastar menos;
+- los 23 pares de una misma nota que hoy cumplen la regla: son todos, no una muestra;
+- 5 de la tabla de #75, los que estaban en duda y no comparten nota;
+- 1 de control: los dos robos al club de Colastiné Norte, el par que unió mal `dedup-v7`.
+
+| El mismo / duda / distintos | Distintos | Del mismo hecho |
+|---|---|---|
+| En duda | 0 / 2 / 13 | 16 / 0 / 0 |
+| De una misma nota | 0 / 0 / 18 | 5 / 0 / 0 |
+| De la tabla de #75 | | 5 / 0 / 0 |
+| Control | 0 / 1 / 0 | |
+| **Total** | **0 / 3 / 31** | **26 / 0 / 0** |
+
+**De 34 pares distintos no unió ninguno, y reconoció los 26 del mismo hecho.** El prompt no se tocó después de ver las respuestas.
+
+**Dos etiquetas se corrigieron después de ver las respuestas.** Figuraban como distintos, el juez dijo "el mismo" y al leer las notas completas tenía razón. Con las etiquetas originales serían 2 uniones equivocadas de 36:
+
+- `07881cd2` / `30aa0aa1`, el robo a una vecinal: una nota la llama "Roque Sáenz Peña" y la otra "de barrio Alfonso", en la esquina de Roque Sáenz Peña. Las dos citan a la misma presidenta y casi la misma lista de cosas robadas.
+- `41bece1f` / `d45728cc`, un robo en Colastiné Norte: el segundo **Hecho** no es el intento de robo que cuenta su nota, que tiene el suyo, sino el "robo en otra vivienda" de ese fin de semana que recuerda al final.
+
+Límites: es una muestra chica, con un solo modelo y una consulta por par, y quien escribió el prompt también puso las etiquetas.
+
+**Los 11 pares de la tabla de #75 son del mismo hecho y se unen todos; ninguno queda separado.** Se comprobó en una base de pruebas, con una copia de los 483 **Hechos** de esos días y con las respuestas guardadas y las de esta muestra, sin consultar al modelo: los 16 **Hechos** quedan en 7 y no se une ningún otro. En la base real hace falta correr `reprocess`.
+
+| Par | Por qué se une ahora |
+|---|---|
+| `a4ee70c2` / `f7311516`, `a4ee70c2` / `0c27ed40`, `512de94e` / `4a4a020a` | se vuelve a comparar el que cambió |
+| `f7311516` / `0c27ed40`, `3cdcfe0c` / `7e24963b`, `665d5193` / `ee5904fe`, `229f7dbd` / `495a15b2`, `f4e8ed74` / `10c16a0c` | se le muestran las notas |
+| `e16dbd68` / `f4e8ed74`, `e16dbd68` / `10c16a0c`, `9abd5a7b` / `3d925a71` | un ataque de una misma nota es un solo **Hecho** |
+
+### Cuántas consultas más hace
+
+Medido el 2026-12-30 sobre la base real, con 24 meses cargados y 8.381 respuestas guardadas de `dedup-v5` (unas 350 por mes):
+
+| Qué se agrega | En los 24 meses | Por mes |
+|---|---|---|
+| Segunda pregunta sobre un par en duda | 452 con los datos de hoy; a lo sumo 1.848, todas las dudas que hubo | entre 19 y 77 |
+| Volver a comparar un **Hecho** que cambió | hasta 69 | hasta 3 |
+| Dos **Hechos** de una misma nota | 23 | 1 |
+
+Son entre 23 y 81 consultas más por mes, entre un 7 % y un 23 %. Las que llevan notas pesan más: unos 4.800 tokens de entrada en promedio. El primer `reprocess` hace casi todas juntas, unas 540, además de las que ya hacía sobre los pares cuyos datos cambiaron. Las respuestas quedan guardadas, así que repetirlo no las vuelve a pedir.
+
 ### Jueces medidos
 
-Las comparaciones que agregó #38 y que ninguna distancia respalda corren solo con un juez de la lista `MEASURED_JUDGES` (`apps/pipeline/src/incidents/domain/measured-judges.ts`). Cada entrada es proveedor, modelo y versión del prompt, y vale para un solo uso. Hoy hay una por uso: `claude-code/claude-sonnet-5-6@dedup-v5` para las comparaciones comunes (`pairs`) y `claude-code/claude-sonnet-5-6@dedup-v7` para la búsqueda de **Hechos** sin fecha conocida (`recall`), que no corre con un juez que no esté en su lista. El proveedor cuenta: el mismo modelo por la API de Anthropic no se midió, así que es otro juez.
+Las comparaciones que agregó #38 y que ninguna distancia respalda corren solo con un juez de la lista `MEASURED_JUDGES` (`apps/pipeline/src/incidents/domain/measured-judges.ts`). Cada entrada es proveedor, modelo y versión del prompt, y vale para un solo uso. Hoy hay una por uso: `claude-code/claude-sonnet-5-6@dedup-v5` para las comparaciones comunes (`pairs`), `claude-code/claude-sonnet-5-6@dedup-v7` para la búsqueda de **Hechos** sin fecha conocida (`recall`) y `claude-code/claude-sonnet-5-6@dedup-v8` para los pares en duda y los de una misma nota (`doubts`). Las dos últimas no corren con un juez que no esté en su lista. El proveedor cuenta: el mismo modelo por la API de Anthropic no se midió, así que es otro juez.
 
 Con cualquier otro, incluido el juez por defecto, no se comparan:
 
@@ -185,6 +249,7 @@ Con cualquier otro, incluido el juez por defecto, no se comparan:
 - un **Hecho** sin ubicación con uno ya ubicado que llegó antes, ni con uno de otro tipo;
 - dos **Hechos**, con alguno ubicado solo en la calle o sin ubicación, cuyas notas nombran distintas partes de una misma ciudad ("Colastiné" y "Santa Fe");
 - un **Hecho** con fecha desconocida con otro fuera de los **N = 3 días** (ver "Hechos sin fecha conocida");
+- dos **Hechos** de una misma nota, ni por segunda vez un par en duda;
 - ningún par sin distancia, una vez que el modelo dudó de otro **Hecho** más cercano.
 
 El resto de las comparaciones corre igual. Vale para la corrida diaria, `backfill` y `reprocess`, y el comando avisa al empezar que el juez no está medido. El `worker` no acepta jueces `claude-code`, así que hoy nunca hace estas comparaciones: solo se hacen con `assess`, `place`, `backfill` y `reprocess`.

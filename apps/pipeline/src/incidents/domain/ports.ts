@@ -56,8 +56,8 @@ export interface PlacementRepository {
   undeduplicated(limit: number): Promise<DedupIncident[]>;
   /**
    * Already compared Incidents of the same type within `radiusMeters` and `windowDays` of `incident`,
-   * nearest first, leaving out those that share a Publication with it: one Publication never reports the
-   * same Incident twice.
+   * nearest first, leaving out those that share a Publication with it: one Publication does not report the
+   * same Incident twice, but for one attack told by its victims (see `candidatesOfOneNote`).
    */
   candidates(incident: DedupIncident, radiusMeters: number, windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
   /**
@@ -65,6 +65,8 @@ export interface PlacementRepository {
    * however far, nearest first, leaving out those that share a Publication with it.
    */
   placedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
+  /** The same, but only those that share a Publication with it. */
+  candidatesOfOneNote(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<{ incident: DedupIncident; distanceMeters: number }[]>;
   /**
    * Already compared Incidents pending review with no place, of any of `types` and within `windowDays` of
    * `incident`, the closest in date first, leaving out those with an open doubt about duplicates and those
@@ -93,10 +95,10 @@ export interface PlacementRepository {
    */
   recallCandidates(incident: DedupIncident, undatedPastDays: number): Promise<{ incident: DedupIncident; distanceMeters: number | null }[]>;
   /**
-   * What the duplicate judge reads of the Incident's note when a date is unknown (see `excerptOf` in the domain): of the first one published when it has several,
-   * since later ones follow up on it or only mention it. `null` when it has none with text.
+   * What the duplicate judge reads of the Incident's note to compare it with `otherId` (see `excerptOf` in the domain): of the first one published when it has several,
+   * since later ones follow up on it or only mention it, and one that the other does not share when there is any. `null` when it has none with text.
    */
-  noteExcerpt(id: string): Promise<string | null>;
+  noteExcerpt(id: string, otherId: string): Promise<string | null>;
   /** Marks the Incident compared, so it becomes a candidate for the ones that come after it. */
   markDeduplicated(id: string): Promise<void>;
 }
@@ -132,12 +134,14 @@ export interface PairJudge<Question> {
 }
 
 /**
- * The judge of every comparison, and `recall`, the same model with the prompt that also reads the notes, for the search that looks
- * for a crime of unknown date whatever the dates. Only there: reading them everywhere merged two robberies of one place, days apart, that
- * both notes told (see docs/deduplication-calibration.md). Each has its own name, and so its own measure and remembered verdicts.
+ * The judge of every comparison, and the same model with two prompts that also read the notes: `recall`, for the search that looks
+ * for a crime of unknown date whatever the dates, and `doubts`, for the pairs the first one left in doubt and those that one note tells.
+ * Only there: reading them everywhere merged two robberies of one place, days apart, that both notes told, and that the first one
+ * tells apart (see docs/deduplication-calibration.md). Each has its own name, and so its own measure and remembered verdicts.
  */
 export interface DuplicateJudge extends PairJudge<DuplicateQuestion> {
   readonly recall: PairJudge<RecallQuestion>;
+  readonly doubts: PairJudge<RecallQuestion>;
 }
 
 /** A pending Incident as a reviewer sees it. */

@@ -225,6 +225,23 @@ export function mayBeSameCrime(cities: City[], a: DedupIncident, b: DedupInciden
   return mayShareLocality(cities, a, b) && (near || namePlaceInCommon(a, b));
 }
 
+/** How many days apart two crimes that one note tells may be to be one attack: notes disagree on the day of one at night. */
+export const SAME_ATTACK_DAYS = 1;
+
+/**
+ * Whether two Incidents that one note tells may be one attack: a homicide and another that may be the same crime (see
+ * `mayBeSameCrime`), since one that kills a person and wounds another is one homicide. Any other two crimes of one note are two.
+ */
+export const mayBeSameAttack = (cities: City[], a: DedupIncident, b: DedupIncident, distanceMeters: number): boolean =>
+  (a.crimeType === "homicidio" || b.crimeType === "homicidio") && mayBeSameCrime(cities, a, b, distanceMeters);
+
+/**
+ * Whether a doubt about two Incidents is worth another question, with their notes: both are on the map, or only doubts keep
+ * them off it. When one has no place, no known date or was ruled out, the doubt takes neither off the map.
+ */
+export const isDoubtOnMap = (a: DedupIncident, b: DedupIncident): boolean =>
+  [a, b].every((incident) => incident.location !== null && !hasUnknownDate(incident) && incident.status !== "dismissed");
+
 /**
  * Whether two Incidents, one of them with no place, may be one crime. Of the same type, a pending one with no place may
  * be followed up by any report of its town; to compare it with one already on the map, or of a related type, both must
@@ -421,7 +438,7 @@ export const asPossibleDuplicate = (incident: Standing): Standing => ({
 });
 
 /**
- * How much of a note the duplicate judge reads about a crime recalled with no date, in characters. Nine in ten of the notes it would have read on 2026-12-24 fit whole, which matters
+ * How much of a note the duplicate judge reads, in characters. Nine in ten of the notes it would have read on 2026-12-24 fit whole, which matters
  * because a note often recalls an old crime at its end. Two of them add some 3,500 tokens to a question at most.
  */
 export const EXCERPT_CHARS = 6000;
@@ -441,7 +458,10 @@ export type RecalledIncident = DedupIncident & { excerpt: string | null };
  */
 export type DuplicateQuestion = { a: DedupIncident; b: DedupIncident; distanceMeters: number | null };
 
-/** What it is asked when either date is unknown and only that brings them together (see `mayRecall`): it reads their notes too. */
+/**
+ * What it is asked when it reads their notes too: either date is unknown and only that brings them together (see `mayRecall`), it was in doubt
+ * without them (see `isDoubtOnMap`), or one note tells both (see `mayBeSameAttack`).
+ */
 export type RecallQuestion = DuplicateQuestion & { a: RecalledIncident; b: RecalledIncident };
 
 export type DuplicateVerdict = "same" | "different" | "unsure";

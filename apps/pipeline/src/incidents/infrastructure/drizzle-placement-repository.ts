@@ -55,16 +55,18 @@ const placementColumns = (placement: Placement) => ({
   dismissalReason: placement.dismissalReason,
 });
 
-/**
- * Leaves out the Incidents that share a Publication with `id`, since one Publication never reports the same Incident
- * twice, and those a reviewer told apart from it.
- */
-const isComparableWith = (id: string) => sql`NOT EXISTS (
+/** Leaves out the Incidents a reviewer told apart from `id`. */
+const isNotToldApartFrom = (id: string) => sql`NOT EXISTS (
   SELECT 1 FROM ${distinctIncidents} WHERE incident_id = least(${id}::uuid, ${incidents.id}) AND other_id = greatest(${id}::uuid, ${incidents.id})
-) AND NOT EXISTS (
+)`;
+
+const sharesNoteWith = (id: string) => sql`EXISTS (
   SELECT 1 FROM ${incidentPublications} mine JOIN ${incidentPublications} theirs USING (publication_id)
   WHERE mine.incident_id = ${id} AND theirs.incident_id = ${incidents.id}
 )`;
+
+/** Leaves out those too, and the ones that share a Publication with it: only `candidatesOfOneNote` compares them. */
+const isComparableWith = (id: string) => sql`${isNotToldApartFrom(id)} AND NOT ${sharesNoteWith(id)}`;
 
 /** In the order they were reported, so a follow-up is compared after the report it follows. */
 const ORDER = sql`(
@@ -91,6 +93,26 @@ class Undo extends Error {
 }
 
 export function drizzlePlacementRepository(db: Db): PlacementRepository & ReviewRepository & ReprocessRepository {
+  /** The compared, confirmed Incidents with a place that `isComparable` leaves, nearest to `incident` first. */
+  async function placedNear(incident: DedupIncident, types: CrimeType[], windowDays: number, isComparable: ReturnType<typeof isComparableWith>) {
+    if (!incident.location) return [];
+    const distance = distanceTo(incident.location);
+    const rows = await db
+      .select({ row: incidents, distanceMeters: distance })
+      .from(incidents)
+      .where(
+        sql`${incidents.id} <> ${incident.id}
+          AND ${incidents.deduplicatedAt} IS NOT NULL
+          AND ${incidents.status} = 'confirmed'
+          AND ${incidents.crimeType} IN ${types}
+          AND ${incidents.location} IS NOT NULL
+          AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
+          AND ${isComparable}`,
+      )
+      .orderBy(distance, incidents.id);
+    return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
+  }
+
   return {
     async ungeocoded(limit) {
       // Never tried first, then the ones deferred longest ago: deferred Incidents never hold back new ones.
@@ -161,24 +183,10 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
     },
 
-    async placedCandidates(incident, types, windowDays) {
-      if (!incident.location) return [];
-      const distance = distanceTo(incident.location);
-      const rows = await db
-        .select({ row: incidents, distanceMeters: distance })
-        .from(incidents)
-        .where(
-          sql`${incidents.id} <> ${incident.id}
-            AND ${incidents.deduplicatedAt} IS NOT NULL
-            AND ${incidents.status} = 'confirmed'
-            AND ${incidents.crimeType} IN ${types}
-            AND ${incidents.location} IS NOT NULL
-            AND ${incidents.occurredOn} BETWEEN ${incident.occurredOn}::date - ${windowDays}::int AND ${incident.occurredOn}::date + ${windowDays}::int
-            AND ${isComparableWith(incident.id)}`,
-        )
-        .orderBy(distance, incidents.id);
-      return rows.map(({ row, distanceMeters }) => ({ incident: toDedupIncident(row), distanceMeters: Number(distanceMeters) }));
-    },
+    placedCandidates: (incident, types, windowDays) => placedNear(incident, types, windowDays, isComparableWith(incident.id)),
+
+    candidatesOfOneNote: (incident, types, windowDays) =>
+      placedNear(incident, types, windowDays, sql`${isNotToldApartFrom(incident.id)} AND ${sharesNoteWith(incident.id)}`),
 
     async unlocatedCandidates(incident, types, windowDays) {
       const rows = await db
@@ -299,14 +307,17 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
       });
     },
 
-    async noteExcerpt(id) {
+    async noteExcerpt(id, otherId) {
+      const isShared = sql`EXISTS (
+        SELECT 1 FROM ${incidentPublications} theirs WHERE theirs.incident_id = ${otherId} AND theirs.publication_id = ${publications.id}
+      )`;
       const [note] = await db
         .select({ title: publications.title, content: publications.content })
         .from(incidentPublications)
         .innerJoin(publications, sql`${publications.id} = ${incidentPublications.publicationId}`)
         .where(sql`${incidentPublications.incidentId} = ${id}`)
         // By URL when two came out at once, so that the question, and so its remembered answer, stays the same.
-        .orderBy(sql`coalesce(${publications.publishedAt}, ${publications.fetchedAt}), ${publications.url}`)
+        .orderBy(sql`${isShared}, coalesce(${publications.publishedAt}, ${publications.fetchedAt}), ${publications.url}`)
         .limit(1);
       return note ? excerptOf(articleText(note.content, note.title)) : null;
     },

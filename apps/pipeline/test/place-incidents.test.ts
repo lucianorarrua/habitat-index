@@ -225,7 +225,7 @@ describe("deduplication", () => {
     expect(llm.seen.judge).toEqual([]);
   });
 
-  it("records what the model spent deciding duplicates", async () => {
+  it("records what the model spent deciding duplicates, with and without the notes", async () => {
     llm.script("arrebato", { incidents: [{ crimeType: "robo", locationText: "Moreno 3600" }] });
     llm.script("cartera", { incidents: [{ crimeType: "robo", locationText: "barrio Sur", locationPrecision: "neighborhood" }] });
     georef.knows("Moreno 3600", PLACES.downtownSantaFe);
@@ -233,7 +233,7 @@ describe("deduplication", () => {
 
     await settle([await publish("arrebato", "Un arrebato."), await publish("cartera", "Robo de cartera.")]);
 
-    expect((await pipeline.spendByStage()).find((s) => s.stage === "deduplicate")).toMatchObject({ model: "fake/judge", calls: 1 });
+    expect((await pipeline.spendByStage()).find((s) => s.stage === "deduplicate")).toMatchObject({ model: "fake/judge", calls: 2 });
   });
 
   it("never compares Incidents of another type, too far apart or days apart, nor two that one Publication reports", async () => {
@@ -262,6 +262,147 @@ describe("deduplication", () => {
 
     expect(incidents.map((i) => i.status)).toEqual(Array(6).fill("confirmed"));
     expect(llm.seen.judge).toEqual([]);
+  });
+});
+
+describe("a pair the model doubts about without its notes", () => {
+  const ROBBERY = { crimeType: "robo", locationText: "Moreno 3600", locationPrecision: "address" } as const;
+
+  beforeEach(() => {
+    llm.script("kiosco", { incidents: [{ ...ROBBERY, title: "Robo en un kiosco" }] });
+    llm.script("comercio", { incidents: [{ ...ROBBERY, title: "Robo en un comercio", locationText: "Moreno 3700" }] });
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Moreno 3700", NEAR);
+  });
+
+  const settleBoth = async () => settle([await publish("a", "Robaron un kiosco."), await publish("b", "Robaron un comercio.", "2026-12-02")]);
+
+  it("is asked about again with a note of each, and is one Incident when they tell the same crime", async () => {
+    llm.notesSay("same");
+
+    const incidents = await settleBoth();
+
+    expect(incidents).toMatchObject([{ title: "Robo en un kiosco", status: "confirmed" }]);
+    expect(incidents[0]!.publicationUrls).toHaveLength(2);
+    expect(llm.seen.judge).toHaveLength(1);
+    expect(llm.seen.doubts).toEqual([{ titles: ["Robo en un kiosco", "Robo en un comercio"], excerpts: ["a\n\nRobaron un kiosco.", "b\n\nRobaron un comercio."] }]);
+  });
+
+  it("stays on the map as two, in no doubt, when the notes tell two crimes", async () => {
+    llm.notesSay("different");
+
+    expect((await settleBoth()).map((i) => i.status)).toEqual(["confirmed", "confirmed"]);
+  });
+
+  it("is left to a reviewer when the notes do not settle it either", async () => {
+    expect((await settleBoth()).map((i) => i.reviewReason)).toEqual(["possible_duplicate", "possible_duplicate"]);
+    expect(llm.seen.doubts).toHaveLength(1);
+  });
+
+  it("is joined through its notes when reprocessing too", async () => {
+    await settleBoth();
+    llm.notesSay("same");
+    await db.execute(sql`TRUNCATE duplicate_verdict`);
+
+    expect((await pipeline.reprocessIncidents({ apply: true })).merged).toHaveLength(1);
+    expect(await pipeline.extractedIncidents()).toHaveLength(1);
+  });
+
+  it.each([
+    ["the model tells them apart", () => llm.judgeSays("different")],
+    ["the model gives no answer", () => llm.judgeFails()],
+    ["one has no place, so no doubt takes the other off the map", () => llm.script("kiosco", { incidents: [{ ...ROBBERY, locationText: "sin lugar" }] })],
+    ["one has no known date", () => llm.script("kiosco", { incidents: [{ ...ROBBERY, daysBeforePublication: null, undatedPast: true }] })],
+  ])("is not asked about with the notes when %s", async (_, given) => {
+    llm.notesSay("same");
+    given();
+
+    expect(await settleBoth()).toHaveLength(2);
+    expect(llm.seen.judge).toHaveLength(1);
+    expect(llm.seen.doubts).toEqual([]);
+  });
+});
+
+describe("two crimes that one note tells", () => {
+  const KILLED = { crimeType: "homicidio", title: "Un muerto", locationText: "Moreno 3600", neighborhood: null, locationPrecision: "address" } as const;
+  const WOUNDED = { crimeType: "herido_arma_fuego", title: "Un herido", locationText: "Moreno 3700", neighborhood: null, locationPrecision: "address" } as const;
+
+  beforeEach(() => {
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+    georef.knows("Moreno 3700", NEAR);
+    georef.knows("lejos", PLACES.santoTome);
+    llm.judgeSays("same");
+    llm.notesSay("same");
+  });
+
+  const settleOne = async (...incidents: object[]) => {
+    llm.script("ataque", { incidents });
+    return settle([await publish("nota", "Un ataque.")]);
+  };
+
+  it.each([
+    ["killed first", KILLED, WOUNDED],
+    ["wounded first", WOUNDED, KILLED],
+  ])("are one homicide when they are one attack with a dead and a wounded person, %s", async (_, one, other) => {
+    expect(await settleOne(one, other)).toMatchObject([{ crimeType: "homicidio", title: "Un muerto", status: "confirmed" }]);
+    expect(llm.seen.judge).toEqual([]);
+    expect(llm.seen.doubts.map(({ excerpts }) => excerpts)).toEqual([["nota\n\nUn ataque.", "nota\n\nUn ataque."]]);
+    expect(await pipeline.deduplicateIncidents()).toMatchObject({ compared: 0 });
+  });
+
+  it.each(["different", "unsure"] as const)("both stay on the map when the model says %s", async (verdict) => {
+    llm.notesSay(verdict);
+
+    expect((await settleOne(KILLED, WOUNDED)).map((i) => i.status)).toEqual(["confirmed", "confirmed"]);
+    expect(llm.seen.doubts).toHaveLength(1);
+  });
+
+  it("are compared by the note that only each of them has, when a later one tells both", async () => {
+    llm.script("murió uno", { incidents: [KILLED] });
+    llm.script("hirieron a otro", { incidents: [WOUNDED] });
+    llm.judgeSays((a, b) => (a === b ? "same" : "different"));
+    llm.notesSay("different");
+    await settle([await publish("muerte", "Murió uno."), await publish("herida", "Hirieron a otro.")]);
+    expect(llm.seen.doubts).toEqual([]);
+    llm.notesSay("same");
+
+    const incidents = await settleOne(KILLED, WOUNDED);
+
+    expect(incidents).toMatchObject([{ crimeType: "homicidio" }]);
+    expect(incidents[0]!.publicationUrls).toHaveLength(3);
+    expect(llm.seen.doubts.at(-1)!.excerpts.sort()).toEqual(["herida\n\nHirieron a otro.", "muerte\n\nMurió uno."]);
+  });
+
+  it("are compared again by a later note that only one of them has", async () => {
+    llm.notesSay("unsure");
+    await settleOne(KILLED, WOUNDED);
+    llm.script("murió uno", { incidents: [{ ...KILLED, daysBeforePublication: 1 }] });
+    llm.judgeSays((a, b) => (a === b ? "same" : "different"));
+    llm.notesSay("same");
+
+    expect(await settle([await publish("muerte", "Murió uno.", "2026-12-02")])).toMatchObject([{ crimeType: "homicidio" }]);
+    expect(llm.seen.doubts.at(-1)!.excerpts.sort()).toEqual(["muerte\n\nMurió uno.", "nota\n\nUn ataque."]);
+  });
+
+  it.each([
+    ["nobody was killed", { ...KILLED, crimeType: "balacera_sin_heridos" }, WOUNDED],
+    ["the other is no attack on a person", KILLED, { ...WOUNDED, crimeType: "robo" }],
+    ["they are days apart", KILLED, { ...WOUNDED, daysBeforePublication: 2 }],
+    ["they are far apart", KILLED, { ...WOUNDED, locationText: "lejos" }],
+    ["one is not confirmed", { ...KILLED, unconfirmedCause: true }, WOUNDED],
+  ])("are not compared when %s", async (_, one, other) => {
+    expect(await settleOne(one, other)).toHaveLength(2);
+    expect(llm.seen.doubts).toEqual([]);
+  });
+
+  it("are never compared again once a reviewer told them apart", async () => {
+    llm.notesSay("unsure");
+    const [one, other] = await settleOne(KILLED, WOUNDED);
+    await db.execute(sql`INSERT INTO distinct_incident (incident_id, other_id) VALUES (least(${one!.id}::uuid, ${other!.id}::uuid), greatest(${one!.id}::uuid, ${other!.id}::uuid))`);
+    llm.notesSay("same");
+    await db.execute(sql`TRUNCATE duplicate_verdict`);
+
+    expect((await pipeline.reprocessIncidents()).merged).toEqual([]);
   });
 });
 

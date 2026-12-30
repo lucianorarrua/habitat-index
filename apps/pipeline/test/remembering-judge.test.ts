@@ -46,12 +46,13 @@ it("remembers the verdict on a pair, in either order, but asks again when a note
 });
 
 it("keeps apart what it answered with the notes and without them", async () => {
-  const { stages, seen } = fakeLlm({ judgeName: "model@v1", recallName: "model@v2" });
+  const { stages, seen } = fakeLlm({ judgeName: "model@v1", recallName: "model@v2", doubtsName: "model@v3" });
   const judge = rememberingJudge(db, stages.judge);
   const question = { a: theft("one", "Un robo."), b: theft("other", null), distanceMeters: null };
 
-  for (const asked of [judge, judge.recall, judge, judge.recall]) await asked.judge([question]);
+  for (const asked of [judge, judge.recall, judge.doubts, judge, judge.recall, judge.doubts]) await asked.judge([question]);
 
   expect(seen.judge).toHaveLength(2);
   expect(seen.recalls).toHaveLength(1);
+  expect(seen.doubts).toHaveLength(1);
 });
