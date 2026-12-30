@@ -50,10 +50,17 @@ const Sample = ({ style, children }: { style: CSSProperties; children: ReactNode
   </li>
 );
 
-/** The kinds of Cells with no Band. Only the security Layer, `withIncidents`, tells apart those that have some in them. */
-export const UnbandedSamples = ({ withIncidents = false }: { withIncidents?: boolean }) => (
+type UnbandedProps = {
+  /** What the plain hatch means. */
+  insufficient?: string;
+  /** Only the security Layer tells apart the Cells that have some Incident in them. */
+  withIncidents?: boolean;
+};
+
+/** The kinds of Cells with no colour. */
+export const UnbandedSamples = ({ insufficient = "Datos insuficientes", withIncidents = false }: UnbandedProps) => (
   <ul className="mt-3 flex flex-col gap-2 text-surface">
-    <Sample style={HATCHED_SAMPLE}>Datos insuficientes</Sample>
+    <Sample style={HATCHED_SAMPLE}>{insufficient}</Sample>
     {withIncidents && <Sample style={CROSSED_SAMPLE}>{UNCOMPARED_INCIDENTS_TEXT}</Sample>}
     <Sample style={{ backgroundColor: GROUND }}>Sin marca: casi no hay viviendas</Sample>
   </ul>

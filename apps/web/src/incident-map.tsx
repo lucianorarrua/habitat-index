@@ -3,11 +3,10 @@ import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { BandLook } from "./bands.ts";
 import { chosenCell, type Outline, useChosenOnMap } from "./chosen-on-map.ts";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
 import { coversOf, freeAreaOf, isSeen, SELECTED_SIZE, useKeptInView } from "./free-area.ts";
-import type { GroundLayer, LayerView } from "./ground-layer.ts";
+import type { LayerView, PaintedLayer } from "./ground-layer.ts";
 import { CrossIcon } from "./icons.tsx";
 import { useLayerOnMap } from "./layer-on-map.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
@@ -46,9 +45,8 @@ type Props = {
   showsMarks: boolean;
   /** What a screen reader calls it. */
   title: string;
-  /** The Layer on the ground, once it is loaded, and how its Bands look. */
-  layer: GroundLayer | undefined;
-  look: BandLook;
+  /** The Layer on the ground, once it is loaded. */
+  layer: PaintedLayer | undefined;
   showsLayer: boolean;
   layerView: LayerView;
   /** The Incident whose detail is open. */
@@ -67,7 +65,7 @@ type Props = {
   onBaseMapChange: (state: BaseMapState) => void;
 };
 
-export function IncidentMap({ incidents, showsMarks, title, layer, look, showsLayer, layerView, selected, cell, opening, outline, onSelect, onTap, detail, onBaseMapChange }: Props) {
+export function IncidentMap({ incidents, showsMarks, title, layer, showsLayer, layerView, selected, cell, opening, outline, onSelect, onTap, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const helpId = useId();
   const [map, setMap] = useState<maplibregl.Map>();
@@ -162,7 +160,7 @@ export function IncidentMap({ incidents, showsMarks, title, layer, look, showsLa
     map?.getCanvas().setAttribute("aria-label", title);
   }, [map, title]);
 
-  useLayerOnMap(hasStyle ? map : undefined, layer, look, showsLayer, layerView);
+  useLayerOnMap(hasStyle ? map : undefined, layer, showsLayer, layerView);
   useChosenOnMap(hasStyle ? map : undefined, outline);
   useKeptInView(map, selected ? { key: selected.id, center: selected.coordinates } : cell ? chosenCell(cell, opening) : undefined, opening, detail);
 

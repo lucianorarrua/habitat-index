@@ -23,9 +23,9 @@ export const BACK_LABEL: Record<ListPanel["kind"], string> = { neighborhood: "Vo
 
 /**
  * Whether a Layer has colours on the map, which is what a Cell's panel explains: the security one, only when it is on
- * and loaded. That of the prices cannot be turned off, and a Cell stays the chosen one while they load.
+ * and loaded. The others cannot be turned off, and a Cell stays the chosen one while they load.
  */
-export const hasColours = (layer: LayerName, isSecurityOn: boolean, security: Load<unknown>["status"]): boolean => layer === "housing" || (isSecurityOn && security === "ready");
+export const hasColours = (layer: LayerName, isSecurityOn: boolean, security: Load<unknown>["status"]): boolean => layer !== "security" || (isSecurityOn && security === "ready");
 
 /** What the visitor chose: the panel that is open, if any, and the Cell that waits without one. */
 export type Choice = {

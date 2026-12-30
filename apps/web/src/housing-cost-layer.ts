@@ -80,6 +80,9 @@ export const priceRangeText = (lowest: number, highest: number): string =>
 export const countListings = (count: number, type: DwellingType = "all"): string =>
   `${formatNumber(count)} ${count === 1 ? "aviso" : "avisos"}${ofDwellings(type)}`;
 
+/** Why a Cell with insufficient data has no price. */
+export const noPriceText = (type: DwellingType): string => `No hay suficientes avisos${ofDwellings(type)} cerca para dar un precio`;
+
 /** What a visitor reads when no Cell reaches the minimum for a type of dwelling; nothing when some does. */
 export const noPricesMessage = ({ cells }: HousingCostMap, type: DwellingType): string | undefined =>
   cells.some(isPriced) ? undefined : `No hay suficientes avisos${ofDwellings(type)} para comparar.`;

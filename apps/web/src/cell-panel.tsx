@@ -56,7 +56,7 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
   );
 
   return (
-    <CellCard ref={ref} cell={cell} name={name} look={SECURITY_BANDS} bandScale={parameters.bandScale} title={titleOf(cell, bands)} titleRef={title} onClose={onClose}>
+    <CellCard ref={ref} cell={cell} name={name} look={SECURITY_BANDS} bandScale={parameters.bandScale} title={securityTitle(cell, bands)} titleRef={title} onClose={onClose}>
       {isBanded(cell) ? (
         <Banded cell={cell} layer={layer}>
           {rows}
@@ -82,7 +82,8 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
 
 const NOT_ENOUGH_INCIDENTS = "No hay suficientes hechos publicados cerca para comparar";
 
-function titleOf(cell: SecurityCell, bands: number): string {
+/** What a Cell says of its Incidents: the phrase of its Band, or why it has none. */
+export function securityTitle(cell: SecurityCell, bands: number): string {
   if (isBanded(cell)) return SECURITY_BANDS.phrase(cell.band, bands);
   if (lacksDataWithIncidents(cell)) return UNCOMPARED_INCIDENTS_TEXT;
   return cell.status === "insufficient_data" ? NOT_ENOUGH_INCIDENTS : NON_RESIDENTIAL_TITLE;

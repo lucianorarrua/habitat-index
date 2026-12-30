@@ -1,6 +1,7 @@
 export * from "./taxonomy.ts";
 export * from "./export-schema.ts";
 export * from "./export-window.ts";
+export * from "./habitability.ts";
 export * from "./housing-cost-layer-schema.ts";
 export * from "./layer-schema.ts";
 export * from "./location-precision.ts";

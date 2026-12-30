@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SECURITY_BANDS } from "../src/bands.ts";
-import { cellFeatures, separatorZoom, zoneFeatures } from "../src/ground-layer.ts";
+import { cellFeatures, paintBands, separatorZoom, zoneFeatures } from "../src/ground-layer.ts";
 import { layerMismatchMessage, loadSecurityLayer } from "../src/security-layer.ts";
 import { banded, layerOf, withoutBand, zonesOf } from "./layer-fixture.ts";
 
@@ -21,7 +21,7 @@ function areaOf(ring: number[][]): number {
 
 describe("the shapes of the Layer", () => {
   it.each(RESOLUTIONS)("draws a closed hexagon for a Cell of resolution $resolution", ({ h3, km2 }) => {
-    const { features } = cellFeatures(layerOf([banded(h3)]), SECURITY_BANDS);
+    const { features } = cellFeatures(paintBands(layerOf([banded(h3)]), SECURITY_BANDS));
     const [ring] = features[0]!.geometry.coordinates;
 
     expect(ring).toHaveLength(7);
@@ -33,14 +33,14 @@ describe("the shapes of the Layer", () => {
 
   it("colours a Cell by its Band, marks the one with insufficient data and draws nothing for a non-residential one", () => {
     const [first, second, third] = RESOLUTIONS.map(({ h3 }) => h3) as [string, string, string];
-    const { features } = cellFeatures(layerOf([banded(first, { band: 5 }), withoutBand(second, "insufficient_data"), withoutBand(third, "non_residential")]), SECURITY_BANDS);
+    const { features } = cellFeatures(paintBands(layerOf([banded(first, { band: 5 }), withoutBand(second, "insufficient_data"), withoutBand(third, "non_residential")]), SECURITY_BANDS));
 
     expect(features.map(({ properties }) => properties)).toEqual([{ status: "banded", color: "#cacfe0" }, { status: "insufficient_data", hatch: "plain" }]);
   });
 
   it("crosses the hatch of a Cell with insufficient data only when some Incident is in it, not just nearby", () => {
     const [own, nearby, empty] = RESOLUTIONS.map(({ h3 }) => h3) as [string, string, string];
-    const { features } = cellFeatures(layerOf([withoutBand(own, "insufficient_data", 2, 1), withoutBand(nearby, "insufficient_data", 2), withoutBand(empty, "non_residential", 2, 2)]), SECURITY_BANDS);
+    const { features } = cellFeatures(paintBands(layerOf([withoutBand(own, "insufficient_data", 2, 1), withoutBand(nearby, "insufficient_data", 2), withoutBand(empty, "non_residential", 2, 2)]), SECURITY_BANDS));
 
     expect(features.map(({ properties }) => properties)).toEqual([
       { status: "insufficient_data", hatch: "crossed" },
@@ -66,7 +66,7 @@ describe("the shapes of the Layer", () => {
 
   it("draws a Layer with no Cells", () => {
     expect(zoneFeatures(layerOf([])).features).toEqual([]);
-    expect(cellFeatures(layerOf([]), SECURITY_BANDS).features).toEqual([]);
+    expect(cellFeatures(paintBands(layerOf([]), SECURITY_BANDS)).features).toEqual([]);
     expect(separatorZoom(layerOf([]))).toBe(0);
   });
 });

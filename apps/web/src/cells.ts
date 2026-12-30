@@ -1,16 +1,16 @@
 import { bandCount, type ExportedIncident, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { latLngToCell } from "h3-js";
-import { type GroundCell, type GroundLayer, lacksDataWithIncidents } from "./ground-layer.ts";
+import { lacksDataWithIncidents, type PaintedCell, type PaintedLayer } from "./ground-layer.ts";
 import { type Neighborhood, neighborhoodKey } from "./neighborhoods.ts";
 
 export type BandedCell = Extract<SecurityCell, { status: "banded" }>;
 
 export const isBanded = (cell: SecurityCell): cell is BandedCell => cell.status === "banded";
 
-export const findCell = <Cell extends GroundCell>({ cells }: { cells: readonly Cell[] }, h3: string): Cell | undefined => cells.find((cell) => cell.h3 === h3);
+export const findCell = <Cell extends { h3: string }>({ cells }: { cells: readonly Cell[] }, h3: string): Cell | undefined => cells.find((cell) => cell.h3 === h3);
 
 /** The Cell (Celda) at a [longitude, latitude], whatever the map draws there; none outside the urban area. */
-export const cellAt = (layer: GroundLayer, [longitude, latitude]: [number, number]): GroundCell | undefined =>
+export const cellAt = (layer: PaintedLayer, [longitude, latitude]: [number, number]): PaintedCell | undefined =>
   findCell(layer, latLngToCell(latitude, longitude, layer.parameters.h3Resolution));
 
 export type Contribution = { incident: ExportedIncident; contribution: number };

@@ -58,7 +58,13 @@ _Avoid_: Índice de precio
 _Code_: housing cost index (`housingCost`); el valor, `medianUsdPerM2`; con qué viviendas, DwellingType (`all`, `house`, `apartment`)
 
 **Índice de habitabilidad**:
-Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
+Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: menos hechos y precio más bajo es mejor. Solo entran las **Celdas** con **Franja** en los dos, y cada dato lleva un **Nivel**. La interfaz lo llama «Habitabilidad» y no califica lugares.
+_Code_: habitability (`crossLayers`, HabitabilityCell)
+
+**Nivel**:
+Tercio de los valores de un **Índice** en el que cae una **Celda**, entre todas las que tienen **Franja** en esa **Capa**; existe solo en el **Índice de habitabilidad**. Va del 1, el de los valores más bajos (menos **Hechos** o precio más bajo), al 3, al revés que la **Franja**, a la que nunca contradice. Dos **Celdas** con el mismo valor comparten el suyo.
+_Avoid_: Franja (es otra división de los mismos valores)
+_Code_: Level
 
 **Franja**:
 Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. En seguridad van de la 1, la menos segura, a la más alta (la 5), la más segura; en costo, de la 1, la de precio más alto, a la 5, la de precio más bajo; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.

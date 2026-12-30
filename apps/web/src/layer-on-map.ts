@@ -1,8 +1,7 @@
 import type * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo } from "react";
-import type { BandLook } from "./bands.ts";
 import { GROUND, HATCH, HATCH_CROSSED, INK } from "./ground.ts";
-import { cellFeatures, type GroundLayer, type LayerView, separatorZoom, zoneFeatures } from "./ground-layer.ts";
+import { cellFeatures, type LayerView, type PaintedLayer, separatorZoom, zoneFeatures } from "./ground-layer.ts";
 import { FIRST_LAYER_OVER_CELLS, FIRST_NAME_LAYER, NAME_LAYERS, NAME_PAINT, NAME_PAINT_OVER_CELLS } from "./map-style.ts";
 
 const CELLS_SOURCE = "layer-cells";
@@ -22,8 +21,8 @@ const LAYERS = new Set(Object.values(VIEW_LAYERS).flat());
  * Draws a Layer (Capa) on the base map, over the parks and under the water, the streets and the names,
  * which turn darker to be read on it. `map` is given once its style is there.
  */
-export function useLayerOnMap(map: maplibregl.Map | undefined, layer: GroundLayer | undefined, look: BandLook, isOn: boolean, view: LayerView) {
-  const shapes = useMemo(() => layer && { cells: cellFeatures(layer, look), zones: zoneFeatures(layer) }, [layer, look]);
+export function useLayerOnMap(map: maplibregl.Map | undefined, layer: PaintedLayer | undefined, isOn: boolean, view: LayerView) {
+  const shapes = useMemo(() => layer && { cells: cellFeatures(layer), zones: zoneFeatures(layer) }, [layer]);
 
   useEffect(() => {
     if (map) addCellLayers(map);

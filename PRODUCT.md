@@ -12,7 +12,7 @@ Primario: quien busca dónde vivir en Gran Santa Fe. Compara barrios antes de mu
 
 ## Product Purpose
 
-Muestra en un mapa dónde ocurrieron los **Hechos** que publicaron los medios locales, con su tipo, gravedad, fecha y lugar, y el enlace a cada **Publicación** que los respalda. Sobre ese mapa, la **Capa** del **Índice de seguridad** compara las partes de la ciudad entre sí. Otra Capa, la del **Índice de costo de vivienda**, compara el precio pedido de venta por m² de las viviendas. Existe porque los datos oficiales no bajan del departamento, lo que sí tiene lugar y fecha está disperso en cientos de notas, y los precios están repartidos en miles de avisos sueltos. Funciona si alguien puede mirar un lugar, entender qué pasó ahí y comprobarlo en la fuente.
+Muestra en un mapa dónde ocurrieron los **Hechos** que publicaron los medios locales, con su tipo, gravedad, fecha y lugar, y el enlace a cada **Publicación** que los respalda. Sobre ese mapa, la **Capa** del **Índice de seguridad** compara las partes de la ciudad entre sí. Otra Capa, la del **Índice de costo de vivienda**, compara el precio pedido de venta por m² de las viviendas, y una tercera, «Habitabilidad», muestra los dos datos de cada lugar a la vez. Existe porque los datos oficiales no bajan del departamento, lo que sí tiene lugar y fecha está disperso en cientos de notas, y los precios están repartidos en miles de avisos sueltos. Funciona si alguien puede mirar un lugar, entender qué pasó ahí y comprobarlo en la fuente.
 
 ## Positioning
 
@@ -32,11 +32,12 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 - Capa del Índice de seguridad (spec #2), con el diseño acordado en #46: Celdas coloreadas por Franja, Zonas, paneles de Celda, de Zona y de Barrio, y una página pública de metodología. El tamaño de la Celda, el peso de las vecinas y el mínimo de datos se eligieron con datos reales (#45) y se revisan después de la carga histórica (#11); la vida media, el corte y las Franjas son valores iniciales, también provisorios.
 - La Franja compara dentro del núcleo, con los Hechos de 24 meses. Los filtros no la cambian.
 - Capa del Índice de costo de vivienda (spec #3), ya construida, pero sin publicar hasta tener avisos reales: Celdas coloreadas por Franja, con todas las viviendas por defecto y la opción de ver solo casas o solo departamentos, con Zonas, paneles, lista y su parte de la metodología. Se ve una Capa por vez, y con la de costo no se ven los Hechos. El mínimo de avisos es provisorio.
+- Capa «Habitabilidad» (spec #4): cruza en cada Celda los Hechos y el precio de todas las viviendas, con tres niveles por dato y nueve colores. La web la calcula con las dos Capas exportadas, así que aparece solo si hay precios. Describe los dos datos y no recomienda lugares.
 - Vocabulario de `GLOSSARY.md`: Hecho, Publicación, Tipo de delito, Gravedad, Núcleo urbano, Capa, Franja, Zona, Barrio, Aviso. En la interfaz, una Celda se llama «hexágono». Interfaz en español rioplatense.
 - Nunca se muestran nombres, apodos ni edades, ni el título original del medio.
 - La Gravedad es un número público de la taxonomía v1 (1 a 10); el tipo `otro` no tiene.
-- Atribución siempre visible: OpenStreetMap (ODbL), la fuente del polígono del núcleo, la del censo y las de la Capa elegida: Georef (CC-BY 4.0) en la de seguridad, y en la de costo, «avisos publicados en un buscador inmobiliario». Es la única fuente que se describe por su tipo y no por su nombre (ADR 0007).
-- Fuera de alcance: Índice de habitabilidad, alquileres, avisos individuales y evolución mensual de los precios.
+- Atribución siempre visible: OpenStreetMap (ODbL), la fuente del polígono del núcleo, la del censo y las de la Capa elegida: Georef (CC-BY 4.0) en la de seguridad, en la de costo, «avisos publicados en un buscador inmobiliario», y en la de Habitabilidad, las dos. Es la única fuente que se describe por su tipo y no por su nombre (ADR 0007).
+- Fuera de alcance: otros factores de habitabilidad (transporte, servicios, escuelas), alquileres, avisos individuales y evolución mensual de los precios.
 
 ## Brand Commitments
 

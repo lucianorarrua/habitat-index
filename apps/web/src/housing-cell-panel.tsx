@@ -5,7 +5,7 @@ import { CellCard, NON_RESIDENTIAL_TITLE, NonResidentialText } from "./cell-card
 import { findCell, neighborWeightText, worthText } from "./cells.ts";
 import { formatMonth } from "./dates.ts";
 import { Figure } from "./figure.tsx";
-import { countListings, DWELLINGS_TEXT, formatPrice, isPriced, ofDwellings, type PricedCell } from "./housing-cost-layer.ts";
+import { countListings, DWELLINGS_TEXT, formatPrice, isPriced, noPriceText, type PricedCell } from "./housing-cost-layer.ts";
 import { formatWeight } from "./methodology.ts";
 import { PricesSource } from "./prices-source.tsx";
 import { formatNumber } from "./text.ts";
@@ -56,7 +56,7 @@ function nearbyText(count: number, type: DwellingType, { neighborRingWeights, mi
 function titleOf(cell: HousingCostCell, type: DwellingType): string {
   if (isPriced(cell)) return `${formatPrice(cell.medianUsdPerM2)} por m²`;
   if (cell.status === "non_residential") return NON_RESIDENTIAL_TITLE;
-  return `No hay suficientes avisos${ofDwellings(type)} cerca para dar un precio`;
+  return noPriceText(type);
 }
 
 function Priced({ cell, layer, type }: { cell: PricedCell; layer: HousingCostLayerExport; type: DwellingType }) {
