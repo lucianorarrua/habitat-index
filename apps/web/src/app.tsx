@@ -385,6 +385,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
           incidents={visible}
           showsMarks={showsMarks && showsSecurity}
           title={texts.map}
+          layerName={shownLayer}
           layer={ground}
           showsLayer={isGroundOn}
           layerView={crossLoad ? "cells" : layerView}

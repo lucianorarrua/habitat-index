@@ -5,9 +5,10 @@ import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useM
 import { createPortal } from "react-dom";
 import { chosenCell, type Outline, useChosenOnMap } from "./chosen-on-map.ts";
 import { SEVERITY_BANDS, severityOf } from "./crime-groups.ts";
-import { coversOf, freeAreaOf, isSeen, SELECTED_SIZE, useKeptInView } from "./free-area.ts";
+import { coversOf, freeAreaOf, isSeen, SELECTED_SIZE, useKeptInView, useStillOnLayerChange } from "./free-area.ts";
 import type { LayerView, PaintedLayer } from "./ground-layer.ts";
 import { CrossIcon } from "./icons.tsx";
+import type { LayerName } from "./layer-controls.tsx";
 import { useLayerOnMap } from "./layer-on-map.ts";
 import { BASE_MAP_SOURCE, MAP_STYLE, MARK_ROOM_IMAGE, MARK_ROOM_IMAGE_SIZE, MARK_ROOM_SOURCE } from "./map-style.ts";
 import { type Bounds, type Mark, markIndex, placeKey, samePlace } from "./marks.ts";
@@ -45,6 +46,8 @@ type Props = {
   showsMarks: boolean;
   /** What a screen reader calls it. */
   title: string;
+  /** Which Layer is chosen, whether it is loaded or not. */
+  layerName: LayerName;
   /** The Layer on the ground, once it is loaded. */
   layer: PaintedLayer | undefined;
   showsLayer: boolean;
@@ -65,7 +68,7 @@ type Props = {
   onBaseMapChange: (state: BaseMapState) => void;
 };
 
-export function IncidentMap({ incidents, showsMarks, title, layer, showsLayer, layerView, selected, cell, opening, outline, onSelect, onTap, detail, onBaseMapChange }: Props) {
+export function IncidentMap({ incidents, showsMarks, title, layerName, layer, showsLayer, layerView, selected, cell, opening, outline, onSelect, onTap, detail, onBaseMapChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const helpId = useId();
   const [map, setMap] = useState<maplibregl.Map>();
@@ -162,7 +165,8 @@ export function IncidentMap({ incidents, showsMarks, title, layer, showsLayer, l
 
   useLayerOnMap(hasStyle ? map : undefined, layer, showsLayer, layerView);
   useChosenOnMap(hasStyle ? map : undefined, outline);
-  useKeptInView(map, selected ? { key: selected.id, center: selected.coordinates } : cell ? chosenCell(cell, opening) : undefined, opening, detail);
+  const isStill = useStillOnLayerChange(map, layerName);
+  useKeptInView(map, selected ? { key: selected.id, center: selected.coordinates } : cell ? chosenCell(cell, opening) : undefined, opening, detail, isStill);
 
   // Puts the cross in the middle of what the open card leaves free. After every render, since cards come and go with one.
   const cross = useRef<HTMLDivElement>(null);

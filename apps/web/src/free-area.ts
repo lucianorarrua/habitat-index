@@ -1,5 +1,5 @@
 import type * as maplibregl from "maplibre-gl";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -57,11 +57,59 @@ export const SELECTED_SIZE = 46;
 /** The room kept around a chosen shape, for its border. */
 const BORDER_ROOM = 8;
 
+/** Where the map is in the window, and the size of that. */
+export type Room = { top: number; height: number; windowWidth: number; windowHeight: number };
+
+/**
+ * How far down the page has moved what is on the map, in pixels, by giving it another room: the map keeps its centre in
+ * the middle of it. Nothing when it is the window that changed.
+ */
+export function shiftByPage(before: Room, after: Room): number | undefined {
+  if (before.windowWidth !== after.windowWidth || before.windowHeight !== after.windowHeight) return undefined;
+  return after.top - before.top + (after.height - before.height) / 2;
+}
+
+function roomOf(map: maplibregl.Map): Room {
+  const { top, height } = map.getContainer().getBoundingClientRect();
+  return { top, height, windowWidth: innerWidth, windowHeight: innerHeight };
+}
+
+/**
+ * Keeps every place where it was on the screen when another Layer (Capa) takes the map more or less room, as on a phone,
+ * where the credits of each one take their own lines. Until the visitor changes the Layer, the credits that arrive only
+ * make the first view smaller. Returns whether the last change of size was one of these, which `useKeptInView` leaves alone.
+ */
+export function useStillOnLayerChange(map: maplibregl.Map | undefined, layerName: string): RefObject<boolean> {
+  const firstLayer = useRef(layerName);
+  const hasChanged = useRef(false);
+  const isStill = useRef(false);
+  useLayoutEffect(() => {
+    if (layerName !== firstLayer.current) hasChanged.current = true;
+  }, [layerName]);
+  useEffect(() => {
+    if (!map) return;
+    let room = roomOf(map);
+    const onResize = () => {
+      const next = roomOf(map);
+      const shift = hasChanged.current ? shiftByPage(room, next) : undefined;
+      room = next;
+      isStill.current = shift !== undefined;
+      if (shift) map.panBy([0, shift], { duration: 0 });
+    };
+    map.on("resize", onResize);
+    return () => {
+      map.off("resize", onResize);
+    };
+  }, [map]);
+  return isStill;
+}
+
 /**
  * Keeps what was chosen in the part of the map that its card leaves free: when it is chosen, and when the map changes
- * size, as on turning a phone, unless the visitor had moved the map until it was out of sight.
+ * size, as on turning a phone, unless the visitor had moved the map until it was out of sight, or it was a change of
+ * Layer that took its room (`isStill`).
  */
-export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | undefined, opening: number, card: RefObject<HTMLElement | null>) {
+export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | undefined, opening: number, card: RefObject<HTMLElement | null>, isStill: RefObject<boolean>) {
   const broughtIn = useRef<number>(undefined);
   useEffect(() => {
     if (!map || !chosen) return;
@@ -97,7 +145,7 @@ export function useKeptInView(map: maplibregl.Map | undefined, chosen: Chosen | 
       if (event.originalEvent) leftBehind = !isInSight();
     };
     const onResize = () => {
-      if (!leftBehind) bringIn();
+      if (!leftBehind && !isStill.current) bringIn();
     };
     // What another control chose in place of what was open, as on changing the Layer, does not move the map.
     if (broughtIn.current !== opening) bringIn();
