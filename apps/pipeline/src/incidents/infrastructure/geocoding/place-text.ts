@@ -26,11 +26,17 @@ const FIRST_OF_MONTH = new RegExp(`(?<![\\p{L}\\d])(?:1\\s*\\.?\\s*(?:°|º|ro|e
 const CALLE = new RegExp(`(^\\s*|\\s[ye]\\s+)calle\\s+(?=[^\\d\\s]|${DATE})`, "giu");
 
 /**
+ * The "y" of the street López y Planes, which reads as the one between two streets: Georef finds nothing for "López y
+ * Planes e Iturraspe", and the corner's first street would be "López". Geocoders know the street without it.
+ */
+const LOPEZ_Y_PLANES = /(?<!\p{L})(L[oó]pez)\s+y\s+(?=Planes(?!\p{L}))/giu;
+
+/**
  * The place as the Publication words it, cleaned for a geocoder: no words that only introduce it (see `LEAD_IN`), no
  * aside in parentheses or after a comma or a semicolon ("Espora al 3500 (barbería)", "Urquiza al 3026, entre Crespo y Suipacha"), no
  * leading "calle", "calles" or "avenidas" before a name (see `CALLE`), and "al" dropped before a door number ("Córdoba al 2200" is
- * "Córdoba 2200"), with no dot for the thousands ("al 2.100"), and a date's first day as a number ("1ro de Mayo" is
- * "1 de Mayo").
+ * "Córdoba 2200"), with no dot for the thousands ("al 2.100"), a date's first day as a number ("1ro de Mayo" is
+ * "1 de Mayo"), and López y Planes with no "y" (see `LOPEZ_Y_PLANES`).
  */
 export function addressText(locationText: string): string {
   return locationText
@@ -41,6 +47,7 @@ export function addressText(locationText: string): string {
     .replace(FIRST_OF_MONTH, "1 de ")
     .replace(/^\s*(?:calles|avenidas)\s+/i, "")
     .replace(CALLE, "$1")
+    .replace(LOPEZ_Y_PLANES, "$1 ")
     .replace(/\s+al\s+(\d+)/i, " $1")
     .replace(/\s(\d{1,2})\.(\d{3})$/, " $1$2")
     .replace(/\s{2,}/g, " ")

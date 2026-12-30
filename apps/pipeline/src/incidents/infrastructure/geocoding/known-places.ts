@@ -5,7 +5,7 @@ import type { Geocoder } from "../../domain/ports.ts";
 import { mentionsNeighborhood, namesNeighborhood } from "./place-text.ts";
 
 /** A place with a verified point (see the urban area's own list). */
-type KnownPlace = { kind: "landmark" | "neighborhood"; names: string[]; city: string; within?: string; except?: string[]; point: Point };
+type KnownPlace = { kind: "landmark" | "neighborhood" | "corner"; names: string[]; city: string; within?: string; except?: string[]; point: Point };
 
 export type KnownPlacesOptions = { places: KnownPlace[]; cities: City[]; defaultLocality: string };
 
@@ -31,8 +31,8 @@ function knownPlaces(
           !except.some((word) => where(query).some((text) => mentions(text, word))) &&
           (within === undefined || [query.locationText, query.neighborhood, query.locality].some((text) => mentions(text, within))),
       );
-      // Never finer than a neighborhood: the point says where the place is, not which door the Incident happened at.
-      return place ? { point: place.point, precision: "neighborhood" } : null;
+      // But for a corner, never finer than a neighborhood: the point says where the place is, not which door the Incident happened at.
+      return place ? { point: place.point, precision: kind === "corner" ? "intersection" : "neighborhood" } : null;
     },
   };
 }
@@ -55,6 +55,12 @@ export const landmarkGeocoder = (options: KnownPlacesOptions): Geocoder => {
     locate: async (query) =>
       query.precision === "address" || query.precision === "intersection" || isInNeighborhood(query) ? null : landmarks.locate(query),
   };
+};
+
+/** The corners that no other geocoder finds, for a place given as a corner of both their streets (`names` and `within`). */
+export const cornerGeocoder = (options: KnownPlacesOptions): Geocoder => {
+  const corners = knownPlaces("corner", options, ({ locationText }) => [locationText], mentions);
+  return { ...corners, locate: async (query) => (query.precision === "intersection" ? corners.locate(query) : null) };
 };
 
 /**

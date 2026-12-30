@@ -19,6 +19,17 @@ describe("Gran Santa Fe urban area", () => {
     expect(await pipeline.isWithinUrbanArea("gran-santa-fe", { longitude, latitude })).toBe(true);
   });
 
+  it("contains every known place", async () => {
+    await pipeline.loadUrbanArea(GRAN_SANTA_FE);
+
+    const outside = [];
+    for (const { names, point } of GRAN_SANTA_FE.places) {
+      if (!(await pipeline.isWithinUrbanArea("gran-santa-fe", point))) outside.push(names[0]);
+    }
+
+    expect(outside).toEqual([]);
+  });
+
   it.each([["Paraná", -60.523, -31.732]])("leaves out %s", async (_place, longitude, latitude) => {
     await pipeline.loadUrbanArea(GRAN_SANTA_FE);
 

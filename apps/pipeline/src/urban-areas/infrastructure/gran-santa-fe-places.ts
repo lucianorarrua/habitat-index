@@ -2,8 +2,9 @@ import type { City, KnownPlace } from "../domain/urban-area.ts";
 
 /**
  * What belongs to each city of Gran Santa Fe, under the names Publications use. The neighborhoods are those
- * OpenStreetMap draws in Santa Fe, plus those the stored Publications name (2026-12-24). A name that is also a town
- * elsewhere ("Abasto", "San Lorenzo", "Ciudadela") must be here, so that no Incident is dismissed for it.
+ * OpenStreetMap draws in Santa Fe, plus those the stored Publications name (2026-12-30). A name that is also a town
+ * elsewhere ("Abasto", "San Lorenzo", "Ciudadela") must be here, so that no Incident is dismissed for it. One of both
+ * cities ("Loyola") goes in both.
  */
 export const GRAN_SANTA_FE_CITIES: City[] = [
   {
@@ -14,15 +15,15 @@ export const GRAN_SANTA_FE_CITIES: City[] = [
       ...["Colastiné", "Colastiné Norte", "Colastiné Sur", "Alto Verde", "La Guardia", "La Boca", "La Costa", "Vuelta del Paraguayo"],
     ],
     neighborhoods: [
-      ...["12 de Octubre", "Abasto", "Acería", "Altos de Noguera", "Altos de Nogueras", "Alvear", "General Alvear", "Arenales"],
+      ...["12 de Octubre", "Abasto", "Acería", "Alfonso", "Altos de Noguera", "Altos de Nogueras", "Alvear", "General Alvear", "Arenales"],
       ...["Barranquitas", "Barranquitas Oeste", "Barranquitas Sur", "Pro Mejoras Barranquitas", "Belgrano", "General Belgrano", "Brigadier López"],
       ...["Cabaña Leiva", "Cabal", "Candioti", "Candioti Norte", "Candioti Sur", "Ceferino Namuncurá", "Centenario", "Centro", "Chalet"],
       ...["Ciudadela", "Ciudadela Norte", "Constituyentes", "Coronel Dorrego", "El Pozo", "El Triángulo", "Escalante", "Estanislao López"],
-      ...["Facundo Quiroga", "Facundo Zuviría", "Favaloro", "René Favaloro", "Fomento 9 de Julio", "Guadalupe", "Guadalupe Este", "Guadalupe Noreste"],
-      ...["Guadalupe Oeste", "Guadalupe Residencial", "Javier de la Rosa", "Juan de Garay", "Juventud del Norte", "La Esmeralda", "La Loma", "La Ranita"],
-      ...["Las Delicias", "Las Flores", "Las Flores I", "Las Flores II", "Villa Las Flores", "Las Lomas", "Liceo Norte", "Los Ángeles", "Los Hornos"],
+      ...["Facundo Quiroga", "Facundo Zuviría", "Favaloro", "René Favaloro", "Fomento 9 de Julio", "Fonavi San Jerónimo", "Guadalupe", "Guadalupe Este", "Guadalupe Noreste"],
+      ...["Guadalupe Oeste", "Guadalupe Residencial", "Javier de la Rosa", "Juan de Garay", "Judicial", "Judiciales", "Juventud del Norte", "La Esmeralda", "La Loma"],
+      ...["La Nueva Tablada", "La Ranita", "Las Delicias", "Las Flores", "Las Flores I", "Las Flores II", "Villa Las Flores", "Las Lomas", "Liceo Norte", "Los Ángeles", "Los Hornos"],
       ...["Los Naranjos", "Los Troncos", "Loyola", "Loyola Norte", "Loyola Sur", "Mariano Comas", "María Selva", "Villa María Selva", "Mayoraz", "Microcentro"],
-      ...["Norte Unido", "Nueva Pompeya", "Nueva Santa Fe", "Nuevo Horizonte", "Pompeya", "Roma", "San Agustín", "San Agustín II", "San Jerónimo", "San José"],
+      ...["Norte Unido", "Nueva Esperanza", "Nueva Pompeya", "Nueva Santa Fe", "Nuevo Horizonte", "Pompeya", "Puerto", "Punta Norte", "Roma", "San Agustín", "San Agustín II", "San Jerónimo", "San José"],
       ...["San Lorenzo", "San Martín", "San Pantaleón", "Santa Lucía", "Santa Marta", "Santa Rita", "Santa Rosa de Lima", "Santo Domingo", "Sargento Cabral"],
       ...["Sarmiento", "Scarafía", "Schneider", "Siete Jefes", "Sur", "Barrio Sur", "Transporte", "Unión y Trabajo", "Varadero Sarsotti"],
       ...["Villa del Parque", "Villa Hipódromo", "Villa Oculta", "Villa Setúbal", "Villa Teresa", "Yapeyú", "Yapeyú Oeste"],
@@ -31,7 +32,10 @@ export const GRAN_SANTA_FE_CITIES: City[] = [
   {
     name: "Santo Tomé",
     districts: [],
-    neighborhoods: ["Adelina", "Adelina Centro", "Adelina Este", "Adelina Oeste", "Costa Azul", "El Chaparral", "Santo Tomás de Aquino", "Villa Luján", "Zaspe", "Zazpe"],
+    neighborhoods: [
+      ...["Adelina", "Adelina Centro", "Adelina Este", "Adelina Oeste", "Centro", "Chaparral", "Costa Azul", "El Chaparral", "El Paso", "La Tatenguita"],
+      ...["Loyola", "San Martín", "Santo Tomás de Aquino", "Sargento Cabral", "Sarmiento", "Villa Luján", "Zaspe", "Zazpe"],
+    ],
   },
 ];
 
@@ -167,9 +171,9 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     point: { longitude: -60.7277569, latitude: -31.5837318 },
   },
   {
-    // OpenStreetMap's prison.
+    // OpenStreetMap's prison, the province's Unidad Penitenciaria N° 2.
     kind: "landmark",
-    names: ["Cárcel de Las Flores", "Cárcel Las Flores"],
+    names: ["Cárcel de Las Flores", "Cárcel Las Flores", "Unidad Penitenciaria N° 2 de Las Flores"],
     city: "Santa Fe",
     point: { longitude: -60.730459, latitude: -31.5798699 },
   },
@@ -207,5 +211,239 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     names: ["Turismo Oldani", "Oldani Turismo"],
     city: "Santa Fe",
     point: { longitude: -60.704792, latitude: -31.646006 },
+  },
+  {
+    // Its basilica (OpenStreetMap), amid the Guadalupes that OpenStreetMap draws: Central, Este, Oeste and Noreste, where
+    // 46 of the 51 addresses that the notes put in it lie.
+    kind: "neighborhood",
+    names: ["Guadalupe"],
+    city: "Santa Fe",
+    point: { longitude: -60.6719007, latitude: -31.6042667 },
+  },
+  {
+    // The notes put "Pasaje Santa Fe al 6000" in it (Georef).
+    kind: "neighborhood",
+    names: ["Villa Hipódromo"],
+    city: "Santa Fe",
+    point: { longitude: -60.7177992, latitude: -31.6085452 },
+  },
+  {
+    // OpenStreetMap's "Pedro Candioti Sud", where 105 of the 113 addresses the notes put in it lie.
+    kind: "neighborhood",
+    names: ["Barrio Sur"],
+    city: "Santa Fe",
+    point: { longitude: -60.7161835, latitude: -31.657696 },
+  },
+  {
+    // The notes put "Gobernador Freyre al 5100" in it (Georef). Ciudadela Norte, 1.3 km away, is another one.
+    kind: "neighborhood",
+    names: ["Ciudadela"],
+    city: "Santa Fe",
+    point: { longitude: -60.7107033, latitude: -31.618433 },
+  },
+  {
+    // The notes put "Pasaje Judicial y Piedras" in it (Georef).
+    kind: "neighborhood",
+    names: ["Judicial", "Judiciales"],
+    city: "Santa Fe",
+    point: { longitude: -60.671291, latitude: -31.5961677 },
+  },
+  {
+    // The notes put "Manuel Ruiz al 8300" in it (Georef).
+    kind: "neighborhood",
+    names: ["Los Troncos"],
+    city: "Santa Fe",
+    point: { longitude: -60.7458033, latitude: -31.5787502 },
+  },
+  {
+    // Its mall, La Ribera (OpenStreetMap), at the Dique 1: the part of the port with homes and shops, which the notes mean.
+    kind: "neighborhood",
+    names: ["Puerto"],
+    city: "Santa Fe",
+    point: { longitude: -60.7015072, latitude: -31.6502054 },
+  },
+  {
+    // The notes put "Neuquén y 12 de Octubre" in it (Georef). OpenStreetMap only has Yapeyú Oeste, another one.
+    kind: "neighborhood",
+    names: ["Yapeyú"],
+    city: "Santa Fe",
+    point: { longitude: -60.739948, latitude: -31.5709923 },
+  },
+  {
+    // OpenStreetMap's "San Gerónimo"; the corners the notes put in it are around that point.
+    kind: "neighborhood",
+    names: ["Fonavi San Jerónimo"],
+    city: "Santa Fe",
+    point: { longitude: -60.727516, latitude: -31.6648349 },
+  },
+  {
+    // OpenStreetMap has it, but Photon answers Villa Las Flores, more than 4 km away.
+    kind: "neighborhood",
+    names: ["Villa Oculta"],
+    city: "Santa Fe",
+    point: { longitude: -60.7291393, latitude: -31.633929 },
+  },
+  {
+    // OpenStreetMap's "Nueva Pompeya": the addresses the notes put in one and in the other lie around the same point.
+    kind: "neighborhood",
+    names: ["Pompeya"],
+    city: "Santa Fe",
+    point: { longitude: -60.7044135, latitude: -31.5902198 },
+  },
+  {
+    // The notes put "Doldán y Azopardo" in it (Georef), and two more addresses within 250 m.
+    kind: "neighborhood",
+    names: ["Punta Norte"],
+    city: "Santa Fe",
+    point: { longitude: -60.7129193, latitude: -31.5689995 },
+  },
+  {
+    // The notes put "Padre Genesio 4500" in it (Georef), between OpenStreetMap's Las Flores II and Villa Las Flores.
+    kind: "neighborhood",
+    names: ["Las Flores"],
+    city: "Santa Fe",
+    point: { longitude: -60.7175398, latitude: -31.5946447 },
+  },
+  {
+    // In OpenStreetMap's "San Ignacio de Loyola Sur"; the notes put "Furlong y Leumann" in it (Georef).
+    kind: "neighborhood",
+    names: ["Loyola Sur"],
+    city: "Santa Fe",
+    point: { longitude: -60.7439316, latitude: -31.5745405 },
+  },
+  {
+    // OpenStreetMap's "San Ignacio de Loyola Norte".
+    kind: "neighborhood",
+    names: ["Loyola Norte"],
+    city: "Santa Fe",
+    point: { longitude: -60.7458814, latitude: -31.5708341 },
+  },
+  {
+    // The notes put "Alfonsina Storni 6727" in it (Georef), between Loyola Norte and Loyola Sur. Santo Tomé has another one.
+    kind: "neighborhood",
+    names: ["Loyola"],
+    city: "Santa Fe",
+    point: { longitude: -60.7418617, latitude: -31.5731338 },
+  },
+  {
+    // The notes put "Gorostiaga al 2000" in it (Georef), near the Villa María Selva club (OpenStreetMap).
+    kind: "neighborhood",
+    names: ["María Selva", "Villa María Selva"],
+    city: "Santa Fe",
+    point: { longitude: -60.689561, latitude: -31.6132822 },
+  },
+  {
+    // The notes put "Juan de Garay al 3900" in it (Georef).
+    kind: "neighborhood",
+    names: ["Alfonso"],
+    city: "Santa Fe",
+    point: { longitude: -60.7253821, latitude: -31.6494053 },
+  },
+  {
+    // The notes put "Menchaca y Boneo" in it (Georef), in OpenStreetMap's "Las Lomitas".
+    kind: "neighborhood",
+    names: ["Las Lomas"],
+    city: "Santa Fe",
+    point: { longitude: -60.7349325, latitude: -31.596309 },
+  },
+  {
+    // The notes put "Necochea al 3500" in it (Georef), by the bulevar Gálvez, between Candioti Norte and Candioti Sur.
+    kind: "neighborhood",
+    names: ["Candioti"],
+    city: "Santa Fe",
+    point: { longitude: -60.6943662, latitude: -31.6373579 },
+  },
+  {
+    // The notes put "Ceferino Namuncurá al 7200" in it (Georef).
+    kind: "neighborhood",
+    names: ["San Agustín II"],
+    city: "Santa Fe",
+    point: { longitude: -60.7507505, latitude: -31.5677367 },
+  },
+  {
+    // Its square, Plaza Los Constituyentes (OpenStreetMap).
+    kind: "neighborhood",
+    names: ["Constituyentes"],
+    city: "Santa Fe",
+    point: { longitude: -60.7099762, latitude: -31.6370942 },
+  },
+  {
+    // OpenStreetMap has it, but Photon answers El Pozo, in Santa Fe.
+    kind: "neighborhood",
+    names: ["El Paso", "Country El Paso", "Country Privado El Paso", "Club de Campo El Paso"],
+    city: "Santo Tomé",
+    point: { longitude: -60.7651875, latitude: -31.6362461 },
+  },
+  {
+    // OpenStreetMap's "Barrio El Chaparral".
+    kind: "neighborhood",
+    names: ["El Chaparral", "Chaparral"],
+    city: "Santo Tomé",
+    point: { longitude: -60.766316, latitude: -31.6588719 },
+  },
+  {
+    // OpenStreetMap has it, but Photon answers La Costa, more than 7 km away.
+    kind: "neighborhood",
+    names: ["La Tatenguita", "Country La Tatenguita"],
+    city: "Santo Tomé",
+    point: { longitude: -60.760947, latitude: -31.6279192 },
+  },
+  {
+    // The Manuel Belgrano bus terminal (OpenStreetMap).
+    kind: "landmark",
+    names: ["Terminal de Ómnibus", "terminal de Santa Fe"],
+    city: "Santa Fe",
+    except: ["camino"],
+    point: { longitude: -60.7003038, latitude: -31.6432462 },
+  },
+  {
+    // The Brigadier Estanislao López school of Guadalupe (OpenStreetMap), at the General Paz 7200 the notes give. School 809
+    // has the same name.
+    kind: "landmark",
+    names: ["Escuela 38", "Escuela N° 38", "Escuela Nº 38", "Escuela N.º 38"],
+    city: "Santa Fe",
+    point: { longitude: -60.6759822, latitude: -31.6053522 },
+  },
+  // The corners of avenida López y Planes with the streets that Georef does not have, or not under the name the notes give.
+  // Asked for the avenue alone, Photon answers a stretch of it 4 km away. The points are where both cross in OpenStreetMap.
+  {
+    // Georef does not have the street.
+    kind: "corner",
+    names: ["Fray Cayetano Rodríguez"],
+    within: "López y Planes",
+    city: "Santa Fe",
+    point: { longitude: -60.7134785, latitude: -31.6187568 },
+  },
+  {
+    // Georef has the boulevard, but not this corner.
+    kind: "corner",
+    names: ["Pellegrini"],
+    within: "López y Planes",
+    city: "Santa Fe",
+    point: { longitude: -60.7146813, latitude: -31.6330357 },
+  },
+  {
+    // The notes say "José Quintana", and Georef only "Quintana".
+    kind: "corner",
+    names: ["Quintana"],
+    within: "López y Planes",
+    city: "Santa Fe",
+    point: { longitude: -60.7134112, latitude: -31.6198066 },
+  },
+  {
+    // The notes say "Pedro Díaz Colodrero", and Georef only "Colodrero".
+    kind: "corner",
+    names: ["Colodrero"],
+    within: "López y Planes",
+    city: "Santa Fe",
+    point: { longitude: -60.7134866, latitude: -31.6227098 },
+  },
+  {
+    // The notes word the corner as "avenida López y Planes y su intersección con Pujato".
+    kind: "corner",
+    names: ["Pujato"],
+    within: "López y Planes",
+    city: "Santa Fe",
+    point: { longitude: -60.7138831, latitude: -31.6315547 },
   },
 ];

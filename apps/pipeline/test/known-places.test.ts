@@ -55,12 +55,62 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["zona comercial cerca de la Comisaría 8ª", "neighborhood", "Guadalupe", "Santa Fe", [-60.675, -31.604]],
     ["Cárcel de Las Flores", "neighborhood", "Las Flores", "Santa Fe", [-60.73, -31.58]],
     ["Parque del Sur", "neighborhood", "Parque del Sur", "Santa Fe", [-60.709, -31.662]],
+    ["en inmediaciones de la basílica de Guadalupe", "neighborhood", "Guadalupe", "Santa Fe", [-60.672, -31.604]],
+    ["barrio Villa Hipódromo", "neighborhood", "Villa Hipódromo", "Santa Fe", [-60.718, -31.609]],
+    ["barrio Sur", "neighborhood", "barrio Sur", "Santa Fe", [-60.716, -31.658]],
+    ["bar La Amistad", "neighborhood", "Ciudadela", "Santa Fe", [-60.711, -31.618]],
+    ["barrio Judicial", "neighborhood", "Judicial", "Santa Fe", [-60.671, -31.596]],
+    ["barrio Judiciales", "neighborhood", "Judiciales", "Santa Fe", [-60.671, -31.596]],
+    ["Club Social y Deportivo Los Canarios, barrio Los Troncos", "neighborhood", "Los Troncos", "Santa Fe", [-60.746, -31.579]],
+    ["zona del Puerto de Santa Fe", "neighborhood", "Puerto", "Santa Fe", [-60.702, -31.65]],
+    ["barrio Yapeyú", "neighborhood", "Yapeyú", "Santa Fe", [-60.74, -31.571]],
+    ["manzana 9 del barrio Fonavi San Jerónimo", "neighborhood", "Fonavi San Jerónimo", "Santa Fe", [-60.728, -31.665]],
+    ["cerca del Puente Negro de Villa Oculta", "neighborhood", "Villa Oculta", "Santa Fe", [-60.729, -31.634]],
+    ["Centro de Salud del barrio Pompeya", "neighborhood", "Pompeya", "Santa Fe", [-60.704, -31.59]],
+    ["barrio Punta Norte", "neighborhood", "Punta Norte", "Santa Fe", [-60.713, -31.569]],
+    ["monoblocks del barrio Las Flores", "neighborhood", "Las Flores", "Santa Fe", [-60.718, -31.595]],
+    ["barrio Loyola Sur", "neighborhood", "Loyola Sur", "Santa Fe", [-60.744, -31.575]],
+    ["barrio Loyola Norte", "neighborhood", "Loyola Norte", "Santa Fe", [-60.746, -31.571]],
+    ["barrio Loyola", "neighborhood", "Loyola", "Santa Fe", [-60.742, -31.573]],
+    ["barrio María Selva", "neighborhood", "María Selva", "Santa Fe", [-60.69, -31.613]],
+    ["barrio Villa María Selva", "neighborhood", "Villa María Selva", "Santa Fe", [-60.69, -31.613]],
+    ["barrio Alfonso", "neighborhood", "Alfonso", "Santa Fe", [-60.725, -31.649]],
+    ["barrio Las Lomas", "neighborhood", "Las Lomas", "Santa Fe", [-60.735, -31.596]],
+    ["barrio Candioti", "neighborhood", "Candioti", "Santa Fe", [-60.694, -31.637]],
+    ["barrio San Agustín II", "neighborhood", "San Agustín II", "Santa Fe", [-60.751, -31.568]],
+    ["barrio San Agustín 2", "neighborhood", "San Agustín 2", "Santa Fe", [-60.751, -31.568]],
+    ["vivienda en barrio Constituyentes", "neighborhood", "Constituyentes", "Santa Fe", [-60.71, -31.637]],
+    ["country El Paso", "neighborhood", "El Paso", "Santo Tomé", [-60.765, -31.636]],
+    ["Country Privado el Paso", "neighborhood", "Country El Paso", "Santo Tomé", [-60.765, -31.636]],
+    ["barrio El Chaparral", "neighborhood", "El Chaparral", "Santo Tomé", [-60.766, -31.659]],
+    ["Country La Tatenguita", "neighborhood", "Country La Tatenguita", "Santo Tomé", [-60.761, -31.628]],
+    ["drugstore de la Terminal de Ómnibus", "neighborhood", null, "Santa Fe", [-60.7, -31.643]],
+    ["terminal de Santa Fe", "neighborhood", null, "Santa Fe", [-60.7, -31.643]],
+    ["Escuela 38", "neighborhood", null, "Santa Fe", [-60.676, -31.605]],
+    ["Escuela N.º 38 “Brigadier Estanislao López”", "neighborhood", null, "Santa Fe", [-60.676, -31.605]],
+    ["Unidad Penitenciaria N° 2 de Las Flores", "neighborhood", "Las Flores", "Santa Fe", [-60.73, -31.58]],
   ] as const)("%s is placed as a neighborhood", async (text, precision, neighborhood, locality, [longitude, latitude]) => {
     const { place } = await locate(text, precision, neighborhood, locality);
 
     expect(place?.precision).toBe("neighborhood");
     expect(place!.point.longitude).toBeCloseTo(longitude, 2);
     expect(place!.point.latitude).toBeCloseTo(latitude, 2);
+  });
+
+  it.each([
+    ["Avenida López y Planes y Fray Cayetano Rodríguez", [-60.7135, -31.6188]],
+    ["Fray Cayetano Rodríguez y López y Planes", [-60.7135, -31.6188]],
+    ["Av. López y Planes y Av. Bulevard Pellegrini", [-60.7147, -31.633]],
+    ["Instituto I.P.E.I., sede del Club Unión, avenida López y Planes y bulevar Pellegrini", [-60.7147, -31.633]],
+    ["Avenida López y Planes y calle José Quintana", [-60.7135, -31.6198]],
+    ["esquina de Av. López y Planes y Pedro Díaz Colodrero", [-60.7135, -31.6227]],
+    ["concesionaria ubicada en avenida López y Planes y su intersección con Pujato", [-60.7139, -31.6315]],
+  ] as const)("%s is placed as a corner", async (text, [longitude, latitude]) => {
+    const { place } = await locate(text, "intersection");
+
+    expect(place?.precision).toBe("intersection");
+    expect(place!.point.longitude).toBeCloseTo(longitude, 3);
+    expect(place!.point.latitude).toBeCloseTo(latitude, 3);
   });
 
   it("finds the street named after something that is no street", async () => {
@@ -87,6 +137,17 @@ describe("the places of Gran Santa Fe that notes name", () => {
     ["the old Iturraspe hospital's building", "antigua sede del Hospital Iturraspe", null, "Santa Fe"],
     ["a part of a neighborhood", "barrio Barranquitas Oeste", "Barranquitas Oeste", "Santa Fe"],
     ["the San Lorenzo of no named city", "barrio San Lorenzo", "San Lorenzo", "San Lorenzo"],
+    ["the Loyola of Santo Tomé", "barrio Loyola", "Loyola", "Santo Tomé"],
+    ["the Las Flores of Rosario", "barrio Las Flores", "Las Flores", "Rosario"],
+    ["the El Paso of no city of the area", "barrio El Paso", "El Paso", "Santa Fe"],
+    ["the south of the city", "zona sur de la ciudad", null, "Santa Fe"],
+    ["the way to the bus terminal", "a seis cuadras de su hogar, camino a la Terminal de Ómnibus", null, "Santa Fe"],
+    ["the bus terminal of another town", "Terminal de Ómnibus", null, "Rosario"],
+    ["another school", "Escuela 809 Brigadier Estanislao López", null, "Santa Fe"],
+    // Two neighborhoods, more than 8 km apart: by route 168 and in the north.
+    ["either Nueva Esperanza", "barrio Nueva Esperanza", "Nueva Esperanza", "Santa Fe"],
+    ["a corner of another town", "López y Planes y bulevar Pellegrini", null, "Santo Tomé"],
+    ["a corner of only one of those streets", "bulevar Pellegrini y San Jerónimo", null, "Santa Fe"],
   ])("does not take %s for one of them", async (_, text, neighborhood, locality) => {
     expect((await locate(text, "neighborhood", neighborhood, locality)).place).toBeNull();
   });
@@ -101,6 +162,14 @@ describe("whether two localities are one town", () => {
     ["Santo Tomé, Corrientes", "Santo Tomé", false],
     ["Recreo", "Santa Fe", false],
     ["Abasto, La Plata", "Santa Fe", false],
+    // A neighborhood of each city.
+    ["Loyola", "Santa Fe", true],
+    ["Loyola", "Santo Tomé", true],
+    ["Loyola", "Recreo", false],
+    ["Loyola, Santo Tomé", "Santo Tomé", true],
+    ["Loyola, Santo Tomé", "Santa Fe", false],
+    ["El Paso", "Santo Tomé", true],
+    ["El Paso", "Santa Fe", false],
   ])("%s and %s: %s", (a, b, expected) => {
     expect(sameTown(GRAN_SANTA_FE.cities, a, b)).toBe(expected);
     expect(sameTown(GRAN_SANTA_FE.cities, b, a)).toBe(expected);

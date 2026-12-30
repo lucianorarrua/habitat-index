@@ -67,6 +67,15 @@ describe("Georef contract (recorded responses)", () => {
     expect(place).toEqual({ point: { longitude: -60.7122692055907, latitude: -31.6565721530878 }, precision: "intersection" });
   });
 
+  // Recorded on 2026-12-30. Georef finds nothing for "López y Planes e Iturraspe": it takes the first "y" for the corner's.
+  it("places a corner of the street López y Planes", async () => {
+    http.serve(query("López Planes e Iturraspe"), recorded("georef-lopez-y-planes-corner.json"));
+
+    const place = await georef.locate({ locationText: "López y Planes e Iturraspe", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
+
+    expect(place).toEqual({ point: { longitude: -60.7136799743424, latitude: -31.6264969367511 }, precision: "intersection" });
+  });
+
   it("places an intersection", async () => {
     const place = await georef.locate({ locationText: "Bv. Gálvez y Rivadavia", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
 
