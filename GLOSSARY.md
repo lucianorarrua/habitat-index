@@ -92,7 +92,7 @@ _Avoid_: Backfill (en prosa), migración
 _Code_: backfill, HistoryWindow
 
 **Hecho**:
-Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador.
+Delito concreto ocurrido en un momento y lugar determinados, respaldado por una o más **Publicaciones**; es lo que cuenta para el **Índice de seguridad** y lo que se muestra como marcador. Un ataque es un solo **Hecho**, con todas sus víctimas: un muerto y un herido son un homicidio.
 _Avoid_: Delito (para la instancia), incidente, evento, caso
 _Code_: Incident
 

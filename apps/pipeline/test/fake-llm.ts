@@ -14,6 +14,7 @@ import {
   type PublicationClassifier,
   type PublicationFilter,
   type PublicationText,
+  type RecallQuestion,
 } from "../src/incidents/index.ts";
 
 /** What the fake models answer for one Publication, keyed by a word its text contains. */
@@ -26,6 +27,12 @@ type Script = {
   /** The provider is down when the classifier reaches this Publication: the calls before it were paid. */
   outage?: boolean;
 };
+
+/** What the duplicate judge answers: the same for every pair, or by the titles of the pair. */
+type Verdicts = DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict);
+
+/** A pair the judge was asked about with a note of each. */
+type WithNotes = { titles: [string, string]; excerpts: (string | null)[] };
 
 /** A draft with every field filled the way a careful extractor would, so a test only states what it is about. */
 export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
@@ -55,16 +62,23 @@ export function draft(overrides: Partial<IncidentDraft> = {}): IncidentDraft {
  * unscripted Publications pass the filter and report no crime. The duplicate judge answers `unsure`
  * unless a test sets its verdict with `judgeSays`. Every model call costs `costPerCall` USD, and the
  * Publications each stage saw (and the pairs of titles the judge was asked about, with their distances) are recorded.
- * `seen.recalls` has only those asked with their notes, which `seen.judge` has too.
+ * `seen.recalls` has only those asked with their notes, which `seen.judge` has too. What it answers when it reads the notes of a
+ * pair left in doubt is set with `notesSay` (`unsure` too unless set), and those pairs are only in `seen.doubts`.
  * The judge goes by the names of a measured one unless told otherwise, so that it is asked about every pair.
  */
-export function fakeLlm({ costPerCall = 0.001, judgeName = MEASURED_JUDGES.pairs[0], recallName = MEASURED_JUDGES.recall[0] }: { costPerCall?: number; judgeName?: string; recallName?: string } = {}) {
+export function fakeLlm({
+  costPerCall = 0.001,
+  judgeName = MEASURED_JUDGES.pairs[0],
+  recallName = MEASURED_JUDGES.recall[0],
+  doubtsName = MEASURED_JUDGES.doubts[0],
+}: { costPerCall?: number; judgeName?: string; recallName?: string; doubtsName?: string } = {}) {
   const scripts = new Map<string, Script>();
-  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][], distances: [] as (number | null)[], recalls: [] as { titles: [string, string]; excerpts: (string | null)[] }[] };
+  const seen = { filter: [] as string[], classify: [] as string[], extract: [] as string[], judge: [] as [string, string][], distances: [] as (number | null)[], recalls: [] as WithNotes[], doubts: [] as WithNotes[] };
   let cost = costPerCall;
   let judgeDown = false;
   let meanwhile: (() => Promise<unknown>) | undefined;
-  let verdict: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict) = "unsure";
+  let verdict: Verdicts = "unsure";
+  let verdictWithNotes: Verdicts = "unsure";
 
   const scriptOf = (publication: PublicationText) =>
     [...scripts].find(([key]) => publication.text.toLowerCase().includes(key.toLowerCase()))?.[1] ?? {};
@@ -111,24 +125,35 @@ export function fakeLlm({ costPerCall = 0.001, judgeName = MEASURED_JUDGES.pairs
     },
   };
 
-  const pairJudge = <Q extends DuplicateQuestion>(name: string, onAsked: (questions: Q[]) => void): PairJudge<Q> => ({
+  const pairJudge = <Q extends DuplicateQuestion>(name: string, onAsked: (questions: Q[]) => void, verdicts = () => verdict): PairJudge<Q> => ({
     name,
     maxCostUsd,
     async judge(questions) {
       onAsked(questions);
-      seen.judge.push(...questions.map(({ a, b }): [string, string] => [a.title ?? "", b.title ?? ""]));
-      seen.distances.push(...questions.map((question) => question.distanceMeters));
       const other = meanwhile;
       meanwhile = undefined;
       await other?.();
       if (judgeDown) return { answers: questions.map(() => callFailure("provider outage")), usage: [] };
-      return { answers: questions.map(({ a, b }) => ({ verdict: typeof verdict === "function" ? verdict(a.title ?? "", b.title ?? "") : verdict })), usage: usage("fake/judge", questions.length) };
+      const said = verdicts();
+      return { answers: questions.map((question) => ({ verdict: typeof said === "function" ? said(...titlesOf(question)) : said })), usage: usage("fake/judge", questions.length) };
     },
   });
+  const titlesOf = ({ a, b }: DuplicateQuestion): [string, string] => [a.title ?? "", b.title ?? ""];
+  const withNotes = (question: RecallQuestion): WithNotes => ({ titles: titlesOf(question), excerpts: [question.a.excerpt, question.b.excerpt] });
+  const sawPairs = (questions: DuplicateQuestion[]) => {
+    seen.judge.push(...questions.map(titlesOf));
+    seen.distances.push(...questions.map((question) => question.distanceMeters));
+  };
   const judge: DuplicateJudge = {
-    ...pairJudge(judgeName, () => {}),
-    recall: pairJudge(recallName, (questions) =>
-      seen.recalls.push(...questions.map(({ a, b }) => ({ titles: [a.title ?? "", b.title ?? ""] as [string, string], excerpts: [a.excerpt, b.excerpt] }))),
+    ...pairJudge(judgeName, sawPairs),
+    recall: pairJudge(recallName, (questions: RecallQuestion[]) => {
+      sawPairs(questions);
+      seen.recalls.push(...questions.map(withNotes));
+    }),
+    doubts: pairJudge(
+      doubtsName,
+      (questions: RecallQuestion[]) => seen.doubts.push(...questions.map(withNotes)),
+      () => verdictWithNotes,
     ),
   };
 
@@ -139,8 +164,12 @@ export function fakeLlm({ costPerCall = 0.001, judgeName = MEASURED_JUDGES.pairs
       scripts.set(key, script);
     },
     /** Sets what the duplicate judge answers from now on, the same for every pair or by the pair's titles. */
-    judgeSays(answer: DuplicateVerdict | ((a: string, b: string) => DuplicateVerdict)) {
+    judgeSays(answer: Verdicts) {
       verdict = answer;
+    },
+    /** The same for what it answers when it reads the notes of a pair left in doubt, or that one note tells. */
+    notesSay(answer: Verdicts) {
+      verdictWithNotes = answer;
     },
     /** From now on the duplicate judge answers nothing usable. */
     judgeFails() {
@@ -158,6 +187,7 @@ export function fakeLlm({ costPerCall = 0.001, judgeName = MEASURED_JUDGES.pairs
       scripts.clear();
       cost = costPerCall;
       verdict = "unsure";
+      verdictWithNotes = "unsure";
       judgeDown = false;
       meanwhile = undefined;
       for (const list of Object.values(seen)) list.length = 0;

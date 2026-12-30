@@ -377,6 +377,19 @@ describe("duplicate judge contract", () => {
     expect(judge.recall.maxCostUsd(question)).toBeGreaterThan(judge.maxCostUsd(question));
   });
 
+  it("shows the notes of a pair left in doubt too, with the rule on what one attack is", async () => {
+    const api = fakeTransport(claudeMessage({ verdict: "same" }));
+    const judge = anthropicModels({ model: "claude-haiku-5-5", transport: api.transport, apiKey: key }).judge();
+    const question = { a: { ...incident("a", "Homicidio"), excerpt: "Un muerto y un herido." }, b: { ...incident("b", "Herido de bala"), excerpt: "Hirieron a un hombre." }, distanceMeters: 10 };
+
+    expect((await judge.doubts.judge([question])).answers).toEqual([{ verdict: "same" }]);
+
+    const body = api.requests[0]!.body as { system: unknown; messages: { content: string }[] };
+    expect(body.messages[0]!.content).toContain("- Note: <note>Un muerto y un herido.</note>");
+    expect(JSON.stringify(body.system)).toContain("One attack is one Incident however many victims it leaves");
+    expect(judge.doubts.name).toBe("anthropic/claude-haiku-5-5@dedup-v8");
+  });
+
   it("reads a long note only up to a limit, cut between words", () => {
     expect(excerptOf("  Un robo.\n")).toBe("Un robo.");
     expect(excerptOf(" \n ")).toBeNull();

@@ -15,6 +15,8 @@ import { parseClassification, parseDuplicateVerdict, parseExtraction, parseFilte
 import {
   CLASSIFIER_SCHEMA,
   CLASSIFIER_SYSTEM,
+  DOUBT_PROMPT_VERSION,
+  DOUBT_SYSTEM,
   duplicatePrompt,
   EXTRACTOR_SCHEMA,
   EXTRACTOR_SYSTEM,
@@ -43,6 +45,7 @@ export const TASKS = {
   extract: { stage: "extract", system: EXTRACTOR_SYSTEM, schema: EXTRACTOR_SCHEMA },
   deduplicate: { stage: "deduplicate", system: JUDGE_SYSTEM, schema: JUDGE_SCHEMA },
   recall: { stage: "deduplicate", system: RECALL_SYSTEM, schema: JUDGE_SCHEMA },
+  doubts: { stage: "deduplicate", system: DOUBT_SYSTEM, schema: JUDGE_SCHEMA },
 } as const satisfies Record<string, StructuredTask>;
 
 /** One question for a model: its user turn, and a key that names it in errors (a Publication's URL). */
@@ -112,6 +115,7 @@ export function structuredStages(adapter: string, call: StructuredCall, maxCost:
     judge: (): DuplicateJudge => ({
       ...pairJudge(JUDGE_PROMPT_VERSION, TASKS.deduplicate, duplicatePrompt),
       recall: pairJudge(RECALL_PROMPT_VERSION, TASKS.recall, recallPrompt),
+      doubts: pairJudge(DOUBT_PROMPT_VERSION, TASKS.doubts, recallPrompt),
     }),
   };
 }

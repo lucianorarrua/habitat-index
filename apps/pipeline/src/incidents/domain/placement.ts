@@ -225,6 +225,23 @@ export function mayBeSameCrime(cities: City[], a: DedupIncident, b: DedupInciden
   return mayShareLocality(cities, a, b) && (near || namePlaceInCommon(a, b));
 }
 
+/** How many days apart two crimes that one note tells may be to be one attack: notes disagree on the day of one at night. */
+export const SAME_ATTACK_DAYS = 1;
+
+/**
+ * Whether two Incidents that one note tells may be one attack: a homicide and another that may be the same crime (see
+ * `mayBeSameCrime`), since one that kills a person and wounds another is one homicide. Any other two crimes of one note are two.
+ */
+export const mayBeSameAttack = (cities: City[], a: DedupIncident, b: DedupIncident, distanceMeters: number): boolean =>
+  (a.crimeType === "homicidio" || b.crimeType === "homicidio") && mayBeSameCrime(cities, a, b, distanceMeters);
+
+/**
+ * Whether a doubt about two Incidents is worth another question, with their notes: both are on the map, or only doubts keep
+ * them off it. When one has no place, no known date or was ruled out, the doubt takes neither off the map.
+ */
+export const isDoubtOnMap = (a: DedupIncident, b: DedupIncident): boolean =>
+  [a, b].every((incident) => incident.location !== null && !hasUnknownDate(incident) && incident.status !== "dismissed");
+
 /**
  * Whether two Incidents, one of them with no place, may be one crime. Of the same type, a pending one with no place may
  * be followed up by any report of its town; to compare it with one already on the map, or of a related type, both must
@@ -313,6 +330,8 @@ export type Merged = Standing & {
   geocodedPrecision: LocationPrecision | null;
   urbanArea: string | null;
   geocoder: string | null;
+  /** Null once it is no longer pending. */
+  possibleDuplicateOf: string | null;
 };
 
 /** What the provenance names as the geocoder of an Incident a reviewer placed by hand. */
@@ -324,16 +343,27 @@ const isPlacedByReviewer = ({ geocoder, location }: DedupIncident) => geocoder =
 const mergedVehicle = (crimeType: CrimeType, target: DedupIncident, incoming: DedupIncident) =>
   crimeType === "robo_vehiculo" ? (target.vehicle ?? incoming.vehicle) : null;
 
+/** `incident` as it stood but for its doubt about `other`: confirmed when that was all it was pending for. */
+const withoutDoubtAbout = (incident: DedupIncident, other: DedupIncident): DedupIncident =>
+  incident.possibleDuplicateOf === other.id
+    ? { ...incident, ...(incident.reviewReason === "possible_duplicate" ? CONFIRMED : {}), possibleDuplicateOf: null }
+    : incident;
+
 /**
- * The Incident `target` after absorbing `incoming`, a later report of it: it keeps the place a
+ * The Incident `kept` after absorbing `absorbed`, a later report of it: it keeps the place a
  * reviewer gave, even over a more precise one, or else the more precise place (its own when they tie), with the other's locality when its own report names none, an exact date over an approximate one, any date over
  * an unknown one (the earlier note's day when both are unknown), and the more severe crime type with the title that tells it, unless that type is only a guess
  * (a death whose cause is not confirmed yet). When the type it ends with is a vehicle theft it also takes the
  * vehicle that either tells; any other type has none. A pending Incident is recalculated from the new report,
  * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for that
- * alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a reviewer does.
+ * alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a reviewer does, or
+ * the merge itself when it is between the two. Each then counts as it stood without that doubt. A doubt about a third is
+ * apart from the crime: whoever has it still confirms the cause or gives the date or the place that the other was waiting for, and that doubt is what is left.
+ * So `kept` takes over the doubt of `absorbed` about a third when it was in doubt with `absorbed` or was waiting for that, unless it has one of its own.
  */
-export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
+export function merge(kept: DedupIncident, absorbed: DedupIncident): Merged {
+  // Both as they stand once their doubt about each other is settled.
+  const [target, incoming] = [withoutDoubtAbout(kept, absorbed), withoutDoubtAbout(absorbed, kept)];
   const morePrecise = precisionRank(incoming.geocodedPrecision) > precisionRank(target.geocodedPrecision) && incoming.location !== null;
   const byReviewer = isPlacedByReviewer(incoming);
   const placedByIncoming = byReviewer === isPlacedByReviewer(target) ? morePrecise : byReviewer;
@@ -347,21 +377,31 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   const severity = ({ crimeType }: DedupIncident) => CRIME_TYPES[crimeType].severity ?? 0;
   const tellsType = incoming.status !== "dismissed" && incoming.reviewReason !== "unconfirmed_cause";
   const crime = tellsType && severity(incoming) > severity(target) ? incoming : target;
+  let possibleDuplicateOf = kept.possibleDuplicateOf === absorbed.id ? incoming.possibleDuplicateOf : target.possibleDuplicateOf;
   let standing: Standing = { status: target.status, reviewReason: target.reviewReason, dismissalReason: target.dismissalReason };
   // A report pending only on its own place still confirms the crime it tells.
   const confirms = incoming.status === "confirmed" || (incoming.status === "pending_review" && incoming.reviewReason === "unresolved_location");
+  // Nobody doubts the crime of one in doubt about a third either. One whose possible duplicate was dismissed is another matter: see below.
+  const tellsCrime = confirms || (incoming.reviewReason === "possible_duplicate" && incoming.possibleDuplicateOf !== null);
   // Its possible duplicate was dismissed, so the doubt left is whether it is one crime: a confirmed report of it says so.
   if (target.reviewReason === "possible_duplicate" && target.possibleDuplicateOf === null && incoming.status === "confirmed") standing = CONFIRMED;
-  else if (target.status === "pending_review" && !doubtsDuplicate(target)) {
+  else if (target.status === "pending_review" && (!doubtsDuplicate(target) || (tellsCrime && target.reviewReason !== "possible_duplicate"))) {
     if (confirms) {
       standing = place.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
     }
-    // The date it was waiting for comes with whatever doubt that report still has.
-    else if (hasUnknownDate(target) && datedByIncoming) standing = incoming;
-    // A report that gives no date still gives the place that a dated one was waiting for.
-    else if (hasUnknownDate(incoming) && target.reviewReason === "unresolved_location" && place.location) standing = CONFIRMED;
+    // The date or the cause it was waiting for comes with whatever doubt that report still has, and whom it is about.
+    else if ((hasUnknownDate(target) && datedByIncoming) || (target.reviewReason === "unconfirmed_cause" && tellsCrime)) {
+      standing = incoming;
+      possibleDuplicateOf ??= incoming.possibleDuplicateOf;
+    }
+    // Nobody doubted its crime, only where it was. A report with a doubt of its own still gives the place, and leaves its doubt about a third.
+    else if (target.reviewReason === "unresolved_location" && place.location) {
+      standing = CONFIRMED;
+      possibleDuplicateOf ??= incoming.possibleDuplicateOf;
+    }
     if (incoming.status === "dismissed") standing = dismissed(datedByIncoming ? incoming : target, "ruled_out");
   }
+  if (possibleDuplicateOf !== null) standing = asPossibleDuplicate(standing);
   return {
     status: standing.status,
     reviewReason: standing.reviewReason,
@@ -379,8 +419,16 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
     geocodedPrecision: place.geocodedPrecision,
     urbanArea: place.urbanArea,
     geocoder: place.geocoder,
+    possibleDuplicateOf,
   };
 }
+
+/**
+ * Whether what `kept` became after a merge has to be compared with the others again: the merge changed what decides with which ones it is
+ * compared, that is, its type, its place, its date or where it stands.
+ */
+export const isComparedAnew = (kept: DedupIncident, merged: DedupIncident): boolean =>
+  merged.crimeType !== kept.crimeType || merged.location !== kept.location || merged.occurredOn !== kept.occurredOn || merged.status !== kept.status;
 
 /** Whether nobody doubts which crime it was: confirmed, or pending only as a possible duplicate or on its place. */
 const isCrimeCertain = ({ status, reviewReason }: Standing) =>
@@ -391,16 +439,17 @@ const isCrimeCertain = ({ status, reviewReason }: Standing) =>
  * `merge`), and confirmed, since the reviewer settled its doubts, unless it was dismissed or still has no place.
  * A death whose cause is not confirmed only guesses its crime: an `incoming` whose crime nobody doubts says which
  * one it was (see `isCrimeCertain`), and one whose cause is not confirmed either leaves it pending for that, since
- * joining them confirms no crime. Two whose date is unknown stay pending too: neither gives the day.
+ * joining them confirms no crime. Two whose date is unknown stay pending too: neither gives the day. A doubt of `incoming` about a third
+ * is not taken over: the reviewer looks at that one on its own.
  */
 export function mergeByReviewer(target: DedupIncident, incoming: DedupIncident): Merged {
-  const merged = merge(target, incoming);
+  const merged = merge(target, incoming.possibleDuplicateOf === target.id ? incoming : { ...incoming, possibleDuplicateOf: null });
   if (merged.status === "dismissed" || (hasUnknownDate(target) && hasUnknownDate(incoming))) return merged;
   const isGuess = target.status === "pending_review" && target.reviewReason === "unconfirmed_cause";
   if (isGuess && incoming.status === "pending_review" && incoming.reviewReason === "unconfirmed_cause") return merged;
   const { crimeType, title } = isGuess && isCrimeCertain(incoming) ? incoming : merged;
   const standing: Standing = merged.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
-  return { ...merged, ...standing, crimeType, title, vehicle: mergedVehicle(crimeType, target, incoming) };
+  return { ...merged, ...standing, possibleDuplicateOf: standing.status === "pending_review" ? merged.possibleDuplicateOf : null, crimeType, title, vehicle: mergedVehicle(crimeType, target, incoming) };
 }
 
 /**
@@ -414,7 +463,7 @@ export const asPossibleDuplicate = (incident: Standing): Standing => ({
 });
 
 /**
- * How much of a note the duplicate judge reads about a crime recalled with no date, in characters. Nine in ten of the notes it would have read on 2026-12-24 fit whole, which matters
+ * How much of a note the duplicate judge reads, in characters. Nine in ten of the notes it would have read on 2026-12-24 fit whole, which matters
  * because a note often recalls an old crime at its end. Two of them add some 3,500 tokens to a question at most.
  */
 export const EXCERPT_CHARS = 6000;
@@ -434,7 +483,10 @@ export type RecalledIncident = DedupIncident & { excerpt: string | null };
  */
 export type DuplicateQuestion = { a: DedupIncident; b: DedupIncident; distanceMeters: number | null };
 
-/** What it is asked when either date is unknown and only that brings them together (see `mayRecall`): it reads their notes too. */
+/**
+ * What it is asked when it reads their notes too: either date is unknown and only that brings them together (see `mayRecall`), it was in doubt
+ * without them (see `isDoubtOnMap`), or one note tells both (see `mayBeSameAttack`).
+ */
 export type RecallQuestion = DuplicateQuestion & { a: RecalledIncident; b: RecalledIncident };
 
 export type DuplicateVerdict = "same" | "different" | "unsure";

@@ -116,6 +116,27 @@ describe("review the pending Incidents by hand", () => {
     expect((await pipeline.extractedIncidents()).find((i) => i.id === second)?.possibleDuplicateOf).toBeNull();
   });
 
+  it("merging two deaths of unconfirmed cause does not take over the doubt that the absorbed one had about a third", async () => {
+    for (const [name, title, place] of [["hallaron", "Hallazgo", "Moreno 3600"], ["cayó", "Caída", "Moreno 3100"], ["apareció", "Aparición", "Moreno 3300"]] as const) {
+      llm.script(name, { incidents: [{ crimeType: "homicidio", title, unconfirmedCause: true, locationText: place }] });
+    }
+    georef.knows("Moreno 3300", [-60.7, -31.63]);
+    await settle([await publish("a", "Hallaron a uno."), await publish("b", "Cayó otro.")]);
+    llm.judgeSays((a, b) => ([a, b].includes("Hallazgo") ? "different" : "unsure"));
+    const incidents = await settle([await publish("c", "Apareció otro.")]);
+    const id = (title: string) => incidents.find((i) => i.title === title)!.id;
+    expect(incidents.find((i) => i.title === "Hallazgo")).toMatchObject({ possibleDuplicateOf: id("Caída") });
+    expect(incidents.find((i) => i.title === "Caída")).toMatchObject({ possibleDuplicateOf: id("Aparición") });
+
+    await pipeline.resolveIncident(id("Caída"), { action: "merge", into: id("Hallazgo") });
+
+    const left = await pipeline.extractedIncidents();
+    expect(left.map((i) => [i.title, i.reviewReason, i.possibleDuplicateOf]).sort()).toEqual([
+      ["Aparición", "unconfirmed_cause", null],
+      ["Hallazgo", "unconfirmed_cause", null],
+    ]);
+  });
+
   it("refuses to confirm one with no location, which would leave it off the map and out of the pending list", async () => {
     llm.script("descampado", { incidents: [{ crimeType: "robo", title: "Descampado", locationText: "un descampado" }] });
     const [pending] = await settle([await publish("descampado", "Robo en un descampado.")]);

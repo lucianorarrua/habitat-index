@@ -125,7 +125,7 @@ export const reprocessIncidents =
         return result;
       },
     });
-    const strictJudge: DuplicateJudge = { ...strict(judge), recall: strict(judge.recall) };
+    const strictJudge: DuplicateJudge = { ...strict(judge), recall: strict(judge.recall), doubts: strict(judge.doubts) };
 
     return repo.rehearse(apply, async (tx) => {
       // Read again: a person may have decided on some while they were being located.
