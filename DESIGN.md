@@ -123,7 +123,7 @@ components:
 
 # Design System: Habitat Index
 
-> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51). La del **Índice de costo de vivienda** se acordó el 26/12/2026, antes de construirla (#3). La de **Habitabilidad**, que cruza las dos, se definió el 30/12/2026, también antes de construirla (#84).
+> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51). La del **Índice de costo de vivienda** se acordó el 26/12/2026, antes de construirla (#3). La de **Habitabilidad**, que cruza las dos, se definió el 30/12/2026, también antes de construirla (#84), igual que su puntaje y el control de peso (#85).
 
 ## Overview
 
@@ -236,7 +236,7 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 ## Layout
 
 - **Escritorio (desde 1024px):** panel fijo a la izquierda (348px) con el selector de Capa y, debajo, los controles de la elegida, mapa en el resto, y arriba a la derecha una tarjeta flotante (372px, a 24px de los bordes) para el detalle de un Hecho o el panel de una Celda, una Zona o un Barrio. Hay una sola tarjeta a la vez, que no tapa el panel ni bloquea el mapa.
-- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda»; con Habitabilidad, «72 hexágonos con los dos datos» y «Leyenda». El selector de Capa va en la misma barra, en una segunda línea, para comparar las tres con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
+- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda»; con Habitabilidad, «72 hexágonos con los dos datos» y «Peso y leyenda». El selector de Capa va en la misma barra, en una segunda línea, para comparar las tres con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
 - **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. El selector de Capa va en la misma línea que el nombre, para no sacarle alto al mapa; eso, ya desde 560px de ancho. Entre 560 y 640px, si hay precios, la leyenda compacta va a la derecha de los botones de zoom, para no taparlos. Lo demás sigue como en el celular.
 - **Al girar el celular o cambiar el tamaño de la ventana,** el marcador, la Celda o la Zona que se eligió sigue en la parte libre del mapa, salvo que la persona haya movido el mapa hasta dejar de verlo.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
@@ -297,7 +297,7 @@ Arriba de todo en el panel, y en la barra del celular: «Seguridad», «Costo de
 - **Al entrar** está elegida Seguridad, con los Hechos que la explican.
 - **Con Costo de vivienda o Habitabilidad** no se ven los Hechos ni sus filtros: no explican los precios, y un filtro a la vista parecería cambiar los colores.
 - **Cambiar de Capa** no mueve el mapa. Si hay una Celda elegida sigue elegida, y su panel pasa a ser el de la otra Capa: así se comparan los datos de un mismo lugar. Si al pasar a Seguridad el índice está apagado, la Celda queda en espera, sin panel: aparece al prenderlo o al pasar a otra Capa, salvo que se haya elegido otra cosa. Si el índice no cargó, también espera, y aparece al volver a Costo de vivienda. En cambio, apagar el índice con una Celda abierta en Seguridad la suelta: no vuelve al prenderlo. Una Zona pasa a la Celda que se tocó, porque cada Capa tiene las suyas. El detalle de un Hecho y el panel de un Barrio se cierran. El foco se queda en el selector.
-- Cada Capa recuerda sus controles mientras la web está abierta. «Hexágonos» o «Zonas» vale para Seguridad y Costo de vivienda; Habitabilidad se ve siempre en hexágonos.
+- Cada Capa recuerda sus controles mientras la web está abierta, también el peso de Habitabilidad. «Hexágonos» o «Zonas» vale para Seguridad y Costo de vivienda; Habitabilidad se ve siempre en hexágonos.
 
 ### Panel de Seguridad: dos bloques
 Con Seguridad elegida, el panel del escritorio y la hoja «Capa y filtros» del celular tienen dos bloques separados por una línea. Cada uno empieza con su casilla.
@@ -439,6 +439,16 @@ Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más 
 - **«Tipo de vivienda»:** se cruza el precio de todas. La Capa de costo recuerda el tipo elegido.
 - **Casilla para apagarla,** como en Costo de vivienda.
 
+**Puntaje.** Un número de 0 a 100 por hexágono: el promedio de los dos datos, cada uno con su peso. Cada dato vale según su lugar entre todos los hexágonos de su Capa que lo tienen, el mismo del que sale su nivel, dado vuelta: menos hechos y precio más bajo suman más. Se muestra redondeado y siempre con su total, «78 de 100», y con «Más alto es menos hechos y precio más bajo, según el peso que elegiste». No lleva color, nota ni frase propia: ordena los datos según un peso y no aconseja un lugar. Un hexágono sin alguno de los dos datos no lleva puntaje, aunque ese dato pese 0.
+
+**Control «Qué pesa más»,** arriba de la leyenda. Es un deslizador, el único de la interfaz.
+- **Extremos:** «Hechos» a la izquierda y «Precio» a la derecha, cada uno con su peso al lado («Hechos 50%», «Precio 50%»). Los dos suman siempre 100. Correrlo hacia un nombre le da más peso.
+- **Al entrar,** 50 y 50. Va de 5 en 5, hasta 100 y 0 en cada punta. El puntaje del panel abierto cambia en el momento, sin mover el mapa ni el foco.
+- **Debajo,** «Cambia el puntaje, que está en el panel de cada hexágono. Los colores del mapa no cambian.»
+- **Forma:** `input` de rango nativo. Una línea Verde pálido de 4px y una perilla Cemento claro de 24px con esquinas de 6px, en un área táctil de 44px de alto. La línea es pareja, sin una parte llena: ningún lado es el avance del otro. Los colores de las escalas no se usan acá. El foco rodea la perilla, para no tapar los textos.
+- **Con teclado,** las flechas, Inicio y Fin. Un lector de pantalla dice los dos pesos: «Hechos 70%, precio 30%».
+- Si ningún hexágono tiene los dos datos, no aparece.
+
 **Leyenda**
 - La tabla de 3×3, con «Menos hechos», «Intermedio» y «Más hechos» en las filas y «Precio más bajo», «Intermedio» y «Más alto» en las columnas. Las muestras van sobre Cemento y separadas por una junta de 2px, como en el mapa. Es una tabla de verdad: un lector de pantalla dice la combinación de cada una.
 - «Falta el dato de hechos o de precio», con el rayado, y «Sin marca: casi no hay viviendas».
@@ -446,15 +456,16 @@ Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más 
 - «Compara partes de Gran Santa Fe entre sí, con los hechos de los últimos 24 meses y los avisos activos en diciembre de 2026.» Sigue la fuente de los precios.
 - «Cómo se calcula cada dato:», con un enlace a la parte de la metodología de cada índice. El cruce todavía no tiene la suya, así que no se promete.
 
-**Leyenda compacta,** solo en el celular y la tableta: «Hechos y precio», la tabla sin textos adentro, «Menos hechos» y «Más hechos» al lado de la primera y la última fila, y «Precio más bajo» y «Más alto» debajo. En un celular chico acostado va sin el título, porque el mapa queda muy bajo. Es un botón que abre la hoja «Leyenda». No aparece con una hoja abierta.
+**Leyenda compacta,** solo en el celular y la tableta: «Hechos y precio», la tabla sin textos adentro, «Menos hechos» y «Más hechos» al lado de la primera y la última fila, y «Precio más bajo» y «Más alto» debajo. En un celular chico acostado va sin el título, porque el mapa queda muy bajo. Es un botón que abre la hoja «Peso y leyenda». No aparece con una hoja abierta.
 
 **Panel de Celda**
 - **Encabezado** Junta con texto Tinta, un hexágono con el color, «Hechos y precio» y el mismo «Cerca de…» que en las otras Capas. El color va solo en el hexágono, porque encima no se leería el texto.
 - **Título:** la combinación.
+- **«Puntaje»:** «78 de 100» y «Más alto es menos hechos y precio más bajo, según el peso que elegiste: hechos 50%, precio 50%.» Los pesos van ahí porque en el celular el control está en otra hoja.
 - **«Hechos»:** «Franja 5 de 5» y la frase de esa Franja en la Capa de seguridad.
 - **«Precio»:** «Franja 1 de 5», la frase de esa Franja en la de costo, y «US$ 1.208 por m², con casas y departamentos».
 - **Al final,** la fuente de los precios y los enlaces a cómo se calcula cada dato.
-- **Si falta un dato:** el hexágono lleva el rayado y el título dice cuál: «Falta el dato de hechos», «Falta el dato de precio» o «Faltan los dos datos: hechos y precio». Debajo, «Sin los dos datos, este hexágono no entra en el cruce». El que falta dice «Sin franja» y por qué, con las palabras de su Capa; el otro se muestra igual.
+- **Si falta un dato:** el hexágono lleva el rayado y el título dice cuál: «Falta el dato de hechos», «Falta el dato de precio» o «Faltan los dos datos: hechos y precio». Debajo, «Sin los dos datos, este hexágono no entra en el cruce ni lleva puntaje», y no aparece «Puntaje». El que falta dice «Sin franja» y por qué, con las palabras de su Capa; el otro se muestra igual.
 - **No residencial:** como en las otras Capas, sin los datos.
 
 ### Página de metodología

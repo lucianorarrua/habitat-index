@@ -49,3 +49,13 @@ function standings(values: [h3: string, value: number | null][]): Map<string, St
   }
   return byCell;
 }
+
+/**
+ * The score (Puntaje) of a Cell, from 0 to 100 and not rounded, or `null` when it lacks any of its two data. It is the
+ * average of both percentiles turned around, so that fewer Incidents and a lower price add more. `priceWeight` is how
+ * much of it the price is, from 0 to 100; the Incidents are the rest.
+ */
+export function habitabilityScore({ incidents, price }: HabitabilityCell, priceWeight: number): number | null {
+  if (!incidents || !price) return null;
+  return 100 - ((100 - priceWeight) * incidents.percentile + priceWeight * price.percentile);
+}

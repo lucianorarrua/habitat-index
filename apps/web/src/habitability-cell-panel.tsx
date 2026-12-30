@@ -1,4 +1,4 @@
-import { bandCount, type HabitabilityCell } from "@habitat/shared";
+import { bandCount, habitabilityScore, type HabitabilityCell } from "@habitat/shared";
 import { type Ref, useId } from "react";
 import { PRICE_BANDS } from "./bands.ts";
 import { NON_RESIDENTIAL_TITLE, NonResidentialText } from "./cell-card.tsx";
@@ -8,11 +8,11 @@ import { findCell } from "./cells.ts";
 import { CrossSources } from "./cross-sources.tsx";
 import { Figure } from "./figure.tsx";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
-import { colorOfCross, combinationOf, type Crossed, crossPhrase, isCrossed } from "./habitability.ts";
+import { colorOfCross, combinationOf, type Crossed, crossPhrase, isCrossed, type PriceWeight, weightsOf } from "./habitability.ts";
 import { DWELLINGS_TEXT, formatPrice, isPriced, noPriceText } from "./housing-cost-layer.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 
-type Props = {
+type Props = PriceWeight & {
   ref: Ref<HTMLElement>;
   cell: HabitabilityCell;
   /** "Cerca de…", when the Incidents tell it. */
@@ -21,8 +21,8 @@ type Props = {
   onClose: () => void;
 };
 
-/** The two data of a Cell and what comes of crossing them, or which one it lacks. */
-export function HabitabilityCellPanel({ ref, cell, name, crossed, onClose }: Props) {
+/** The two data of a Cell and what comes of crossing them, its score included, or which one it lacks. */
+export function HabitabilityCellPanel({ ref, cell, name, crossed, priceWeight, onClose }: Props) {
   const titleId = useId();
   const { title } = usePanelFocus();
   return (
@@ -50,8 +50,11 @@ export function HabitabilityCellPanel({ ref, cell, name, crossed, onClose }: Pro
         <NonResidentialText {...crossed.security.parameters} />
       ) : (
         <>
-          {cell.status === "insufficient_data" && <p className="mb-4">Sin los dos datos, este hexágono no entra en el cruce.</p>}
-          <BothData h3={cell.h3} crossed={crossed} />
+          {cell.status === "insufficient_data" && <p className="mb-4">Sin los dos datos, este hexágono no entra en el cruce ni lleva puntaje.</p>}
+          <dl className="grid gap-4">
+            <Score cell={cell} priceWeight={priceWeight} />
+            <BothData h3={cell.h3} crossed={crossed} />
+          </dl>
         </>
       )}
       <p className="mt-5">
@@ -68,6 +71,20 @@ function titleOf(cell: HabitabilityCell): string {
   return `Falta el dato de ${cell.incidents ? "precio" : "hechos"}`;
 }
 
+/** Always with which way it goes and the weights it comes from: on a phone, their control is in another sheet. */
+function Score({ cell, priceWeight }: PriceWeight & { cell: HabitabilityCell }) {
+  const score = habitabilityScore(cell, priceWeight);
+  if (score === null) return null;
+  const weights = weightsOf(priceWeight);
+  return (
+    <Figure
+      label="Puntaje"
+      value={`${Math.round(score)} de 100`}
+      note={`Más alto es menos hechos y precio más bajo, según el peso que elegiste: hechos ${weights.incidents}, precio ${weights.price}.`}
+    />
+  );
+}
+
 const WITHOUT_BAND = "Sin franja";
 
 /** Each datum in the words of its own Layer, with why it is missing when it is. */
@@ -76,7 +93,7 @@ function BothData({ h3, crossed: { security, housing } }: { h3: string; crossed:
   const price = findCell(housing.byDwellingType.all, h3);
   const [securityBands, priceBands] = [bandCount(security.parameters.bandScale), bandCount(housing.parameters.bandScale)];
   return (
-    <dl className="grid gap-4">
+    <>
       {incidents && (
         <Figure
           label="Hechos"
@@ -93,6 +110,6 @@ function BothData({ h3, crossed: { security, housing } }: { h3: string; crossed:
       ) : (
         <Figure label="Precio" value={WITHOUT_BAND} note={`${noPriceText("all")}.`} />
       )}
-    </dl>
+    </>
   );
 }

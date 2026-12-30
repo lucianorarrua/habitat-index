@@ -1,4 +1,4 @@
-import { crossLayers, type HabitabilityCell, type HousingCostCell, type SecurityCell } from "@habitat/shared";
+import { crossLayers, habitabilityScore, type HabitabilityCell, type HousingCostCell, type SecurityCell } from "@habitat/shared";
 import { describe, expect, it } from "vitest";
 import { priced, withoutPrice } from "./housing-fixture.ts";
 import { banded, withoutBand } from "./layer-fixture.ts";
@@ -65,5 +65,44 @@ describe("crossing the Incidents and the price of each Cell", () => {
 
   it("lacks the price of a Cell that the housing cost Layer does not have", () => {
     expect(cross([banded("a")], [])).toMatchObject([{ status: "insufficient_data", price: null }]);
+  });
+});
+
+describe("scoring a Cell", () => {
+  /** The percentiles of the first Cell: 0.125 for the Incidents, the fewest, and 0.625 for the price. */
+  const CELLS = crossValues([2, 9, 11, 30], [1000, 700, 800, 2000]);
+  const scoresOf = (cells: HabitabilityCell[], priceWeight: number) => cells.map((cell) => habitabilityScore(cell, priceWeight));
+
+  it("averages both data by halves, where fewer Incidents and a lower price add more", () => {
+    // (87.5 + 37.5) / 2, (62.5 + 87.5) / 2, (37.5 + 62.5) / 2 and (12.5 + 12.5) / 2.
+    expect(scoresOf(CELLS, 50)).toEqual([62.5, 75, 50, 12.5]);
+  });
+
+  it("follows only one of the data at each end", () => {
+    expect(scoresOf(CELLS, 0)).toEqual([87.5, 62.5, 37.5, 12.5]);
+    expect(scoresOf(CELLS, 100)).toEqual([37.5, 87.5, 62.5, 12.5]);
+  });
+
+  it("gives each datum its share in between", () => {
+    // A fifth of 87.5 and four of 37.5.
+    expect(habitabilityScore(CELLS[0]!, 80)).toBeCloseTo(47.5);
+  });
+
+  it("gives equal data one score", () => {
+    // Percentiles: 0.375 and 0.875 for the Incidents, 0.25 and 0.75 for the price.
+    expect(scoresOf(crossValues([5, 5, 5, 8], [900, 900, 700, 700]), 50)).toEqual([43.75, 43.75, 68.75, 43.75]);
+  });
+
+  it("gives 50 to all the Cells when they have the same data", () => {
+    expect(scoresOf(crossValues([5, 5], [900, 900]), 30)).toEqual([50, 50]);
+  });
+
+  it("does not score a Cell that lacks a datum, not even when that one weighs nothing", () => {
+    const cells = cross(
+      [banded("no-price"), withoutBand("no-incidents", "insufficient_data"), withoutBand("neither", "insufficient_data"), withoutBand("island", "non_residential")],
+      [withoutPrice("no-price"), priced("no-incidents", 900), withoutPrice("neither"), withoutPrice("island", 0, "non_residential")],
+    );
+
+    for (const priceWeight of [0, 50, 100]) expect(scoresOf(cells, priceWeight)).toEqual([null, null, null, null]);
   });
 });

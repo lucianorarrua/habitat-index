@@ -126,7 +126,60 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7H11.5' stroke='%231f463d' stroke-width='2.4'/%3E%3C/svg%3E");
   }
 
+  /* Drawn by hand: the native one has the blue of the browser, and fills one side as if it were progress. */
+  input[type="range"] {
+    appearance: none;
+    background: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-shell-muted);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-shell-muted);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    margin-top: -10px;
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  /* Around the thumb: around the whole control it would cross its label and its weights. */
+  input[type="range"]:focus-visible {
+    outline: none;
+  }
+
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid var(--color-surface);
+    outline-offset: 2px;
+  }
+
+  input[type="range"]:focus-visible::-moz-range-thumb {
+    outline: 3px solid var(--color-surface);
+    outline-offset: 2px;
+  }
+
   @media (forced-colors: active) {
+    input[type="range"],
+    input[type="range"]::-webkit-slider-thumb,
     input[type="checkbox"] {
       appearance: auto;
     }

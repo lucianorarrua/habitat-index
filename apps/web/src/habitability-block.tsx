@@ -1,14 +1,15 @@
 import { CrossSources } from "./cross-sources.tsx";
 import { CrossTable } from "./cross-table.tsx";
 import { formatMonth } from "./dates.ts";
-import { CROSS_LOAD_ERROR_MESSAGE, CROSS_LOADING_MESSAGE, type Crossed, noCrossMessage } from "./habitability.ts";
+import { CROSS_LOAD_ERROR_MESSAGE, CROSS_LOADING_MESSAGE, type Crossed, noCrossMessage, type PriceWeight } from "./habitability.ts";
 import { UnbandedSamples } from "./layer-legend.tsx";
 import type { Load } from "./use-export.ts";
+import { WeightSlider } from "./weight-slider.tsx";
 
-type Props = { load: Load<Crossed>; onRetry: () => void };
+type Props = PriceWeight & { load: Load<Crossed>; onPriceWeightChange: (priceWeight: number) => void; onRetry: () => void };
 
-/** What the panel has with the habitability Layer: only what its colours mean. */
-export const HabitabilityBlock = ({ load, onRetry }: Props) => (
+/** What the panel has with the habitability Layer: how much each datum weighs in the score, and what the colours mean. */
+export const HabitabilityBlock = ({ load, priceWeight, onPriceWeightChange, onRetry }: Props) => (
   <section aria-label="Habitabilidad">
     <p tabIndex={-1} data-layer-status className="text-label text-shell-muted outline-none" role="status">
       {load.status === "loading" && CROSS_LOADING_MESSAGE}
@@ -19,7 +20,13 @@ export const HabitabilityBlock = ({ load, onRetry }: Props) => (
         Reintentar
       </button>
     )}
-    {load.status === "ready" && <CrossLegend crossed={load.data} />}
+    {load.status === "ready" && (
+      <div className="flex flex-col gap-6">
+        {/* When no Cell has both data there is no score to weigh. */}
+        {!noCrossMessage(load.data) && <WeightSlider priceWeight={priceWeight} onPriceWeightChange={onPriceWeightChange} />}
+        <CrossLegend crossed={load.data} />
+      </div>
+    )}
   </section>
 );
 

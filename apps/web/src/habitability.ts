@@ -62,6 +62,14 @@ export const combinationOf = ({ incidents, price }: CrossedCell): Combination =>
 
 export const colorOfCross = (cell: HabitabilityCell): string | null => (isCrossed(cell) ? crossColor(combinationOf(cell)) : null);
 
+/** How much the price weighs in the score (Puntaje), from 0 to 100. The Incidents are the rest. */
+export type PriceWeight = { priceWeight: number };
+
+export const DEFAULT_PRICE_WEIGHT = 50;
+
+/** Both weights as a visitor reads them: "70%" and "30%". */
+export const weightsOf = (priceWeight: number) => ({ incidents: `${100 - priceWeight}%`, price: `${priceWeight}%` });
+
 /** The Layer as the map draws it. It has no Zones, which join Cells of one Band. */
 export const paintCross = ({ security, cells }: Crossed): PaintedLayer => ({
   parameters: security.parameters,
