@@ -7,13 +7,19 @@ import type { ListingReader } from "../domain/ports.ts";
 /** Version of the listings file, whose format is documented in docs/housing-listings-file.md. */
 export const LISTINGS_FILE_VERSION = 1;
 
-const fileSchema = z.object({
-  version: z.literal(LISTINGS_FILE_VERSION),
-  source: z.enum(LISTING_SOURCES),
-  readOn: z.iso.date(),
-  // Each one is checked on its own, so that a malformed one does not take the others with it.
-  listings: z.array(z.unknown()),
-});
+const fileSchema = z
+  .object({
+    version: z.literal(LISTINGS_FILE_VERSION),
+    source: z.enum(LISTING_SOURCES),
+    readOn: z.iso.date(),
+    expectedCount: z.int().positive().optional(),
+    // Each one is checked on its own, so that a malformed one does not take the others with it.
+    listings: z.array(z.unknown()),
+  })
+  .refine(({ source, expectedCount }) => source !== "property_search" || expectedCount !== undefined, {
+    path: ["expectedCount"],
+    message: "it is required when the source is property_search, to tell whether the reading is complete",
+  });
 
 const listingSchema = z.object({
   propertyType: z.enum(PROPERTY_TYPES),
@@ -51,8 +57,8 @@ export function fileListingReader(file: string): ListingReader {
         if (success) listings.push({ ...data, location: { longitude: data.location[0], latitude: data.location[1] } });
         else malformed.push({ row: i + 1, reason: reasonsOf(error) });
       }
-      const { source, readOn } = content.data;
-      return { source, readOn, listings, malformed };
+      const { source, readOn, expectedCount } = content.data;
+      return { source, readOn, expectedCount, listings, malformed };
     },
   };
 }

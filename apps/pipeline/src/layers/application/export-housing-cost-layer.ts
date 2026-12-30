@@ -19,6 +19,9 @@ import { checkedParameters, InvalidLayerExport, loadLayerGrid } from "./layer-gr
 /** With a larger part of its rows malformed, the format of a reading has changed: what is left of it would pass for the whole. */
 const MAX_MALFORMED_SHARE = 0.1;
 
+/** With a smaller part of the listings its source has, a reading was cut short. The margin is for those taken down while it was being read. */
+const MIN_READ_SHARE = 0.95;
+
 /** What each property counts as; `null` for what is not a dwelling. */
 const DWELLING_OF: Record<PropertyType, Exclude<DwellingType, "all"> | null> = { house: "house", apartment: "apartment", ph: "apartment", other: null };
 
@@ -54,10 +57,13 @@ function countListings(listings: Listing[], grid: LayerGrid, polygon: AreaPolygo
 }
 
 /** Fails when what a reading says of itself, or how it is written, makes it useless. */
-function checkReading({ readOn, listings, malformed }: ListingReading, today: string) {
+function checkReading({ readOn, expectedCount, listings, malformed }: ListingReading, today: string) {
   if (readOn > today) throw new UnusableListings(`The listings say they were read on ${readOn}, which has not come yet.`);
   const rows = listings.length + malformed.length;
   if (rows === 0) throw new UnusableListings("There are no listings.");
+  if (expectedCount !== undefined && rows < expectedCount * MIN_READ_SHARE) {
+    throw new UnusableListings(`The reading is incomplete: ${rows} listings were read of the ${expectedCount} expected, less than ${MIN_READ_SHARE * 100} %.`);
+  }
   if (malformed.length > rows * MAX_MALFORMED_SHARE) {
     throw new UnusableListings(`${malformed.length} of the ${rows} listings are malformed, too many to trust the others.\n${malformedText(malformed)}`);
   }

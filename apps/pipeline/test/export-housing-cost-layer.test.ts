@@ -236,6 +236,35 @@ describe("a malformed row", () => {
   });
 });
 
+describe("a reading with fewer listings than its source has", () => {
+  /** The first of the rows is malformed: it was read too. */
+  const read = (count: number, over: Row) => fileOf([{ propertyType: "house" }, ...listings(DOWNTOWN, Array.from({ length: count - 1 }, () => 1000))], over);
+
+  it.each(["property_search", "synthetic"])("is taken with exactly 95 of every 100, the malformed ones included (%s)", async (source) => {
+    const { report } = await exportFrom(read(95, { source, expectedCount: 100 }));
+
+    expect(report).toMatchObject({ read: 95, malformed: [{ row: 1 }] });
+    expect((await readLayer()).listingSource).toBe(source);
+  });
+
+  it.each(["property_search", "synthetic"])("is refused with 94 of every 100, saying both counts, and leaves the Layer exported before (%s)", async (source) => {
+    await layerFrom(listings(DOWNTOWN, [2000, 2000, 2000, 2000, 2000]));
+    const before = await readLayer();
+
+    const failure = exportFrom(read(94, { source, expectedCount: 100 }));
+
+    await expect(failure).rejects.toThrow(UnusableListings);
+    await expect(failure).rejects.toThrow(/94 listings were read of the 100 expected/);
+    expect(await readLayer()).toEqual(before);
+  });
+
+  it("is taken with more of them than expected", async () => {
+    const { report } = await exportFrom(read(101, { source: "property_search", expectedCount: 100 }));
+
+    expect(report.read).toBe(101);
+  });
+});
+
 describe("a file that is of no use", () => {
   const five = () => listings(DOWNTOWN, [1000, 1000, 1000, 1000, 1000]);
   const whole = () => JSON.stringify(fileOf(five()));
@@ -248,6 +277,9 @@ describe("a file that is of no use", () => {
     ["does not say its source", () => fileOf(five(), { source: undefined }), /source: /],
     ["names a source nobody knows", () => fileOf(five(), { source: "somewhere" }), /source: /],
     ["does not say when it was read", () => fileOf(five(), { readOn: undefined }), /readOn: /],
+    ["was read from a search and does not say how many listings it has", () => fileOf(five(), { source: "property_search" }), /expectedCount: .*property_search/],
+    ["expects a count that is not one", () => fileOf(five(), { expectedCount: "5" }), /expectedCount: /],
+    ["expects no listings, and has some", () => fileOf(five(), { expectedCount: 0 }), /expectedCount: /],
     ["says it was read tomorrow", () => fileOf(five(), { readOn: "2026-12-28" }), /2026-12-28, which has not come yet/],
     ["is of another version", () => fileOf(five(), { version: 2 }), /version: /],
     ["changed the format of a type of listing", () => fileOf([...five(), listing(DOWNTOWN, 1000, { propertyType: "Casa" })]), /1 of the 6 listings are malformed[^]*row 6: propertyType/],
