@@ -1,13 +1,11 @@
 /** A city of the urban area with what a Publication may give as the town (see `UrbanArea`). */
 export type City = { name: string; districts: string[]; neighborhoods: string[] };
 
+/** Keeps the capitals, which tell a name from other words. */
+export const withoutAccents = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 /** Lower case, with no accents: how place names are compared. */
-export const normalizePlaceName = (name: string) =>
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+export const normalizePlaceName = (name: string) => withoutAccents(name).toLowerCase().trim();
 
 /** Compares place names ignoring case and accents: "Santo Tomé" and "SANTO TOME" are the same town. */
 export const samePlaceName = (a: string, b: string) => normalizePlaceName(a) === normalizePlaceName(b);
@@ -32,22 +30,25 @@ export const localityNames = (locality: string): string[] =>
     .map((name) => (/^\s*ciudad de buenos aires\s*$/i.test(name) ? name : name.trim().replace(KIND, "")).trim())
     .filter((name) => name !== "" && !samePlaceName(name, "Argentina"));
 
-const cityNamed = (cities: City[], name: string) =>
-  cities.find((city) => [city.name, ...city.districts, ...city.neighborhoods].some((part) => samePlaceName(part, name)));
+const isPartOf = (city: City, name: string) => [city.name, ...city.districts, ...city.neighborhoods].some((part) => samePlaceName(part, name));
 
 /**
- * The city of the urban area that `locality` names, by its own name or by one of its districts or neighborhoods, or
- * `null` when it names none or qualifies it with a place elsewhere: "Abasto" is a neighborhood of Santa Fe, "Abasto,
- * La Plata" is not.
+ * The cities of the urban area that `locality` names, by their own name or by one of their districts or neighborhoods: both
+ * for "Loyola", a neighborhood of each, but only one for "Loyola, Santo Tomé", and none when it names none or qualifies it
+ * with a place elsewhere: "Abasto" is a neighborhood of Santa Fe, "Abasto, La Plata" is not.
  */
-export function cityOf(cities: City[], locality: string): City | null {
+function citiesOf(cities: City[], locality: string): City[] {
   const [first, ...qualifiers] = localityNames(locality);
-  const city = first === undefined ? undefined : cityNamed(cities, first);
-  if (!city) return null;
+  if (first === undefined) return [];
   // "Santo Tomé, Santa Fe": the city that also names the province says nothing against the first name.
-  const fits = (name: string) => cityNamed(cities, name) === city || cities.some((other) => samePlaceName(other.name, name));
-  return qualifiers.every(fits) ? city : null;
+  const isCity = (name: string) => cities.some((city) => samePlaceName(city.name, name));
+  const named = cities.filter((city) => isPartOf(city, first) && qualifiers.every((name) => isPartOf(city, name) || isCity(name)));
+  const [qualified] = qualifiers.flatMap((name) => named.filter((city) => samePlaceName(city.name, name)));
+  return qualified ? [qualified] : named;
 }
+
+/** The first of the cities that `locality` names (see `citiesOf`), or `null` when it names none. */
+export const cityOf = (cities: City[], locality: string): City | null => citiesOf(cities, locality)[0] ?? null;
 
 /**
  * The city `locality` names beyond doubt, by its name or a district's. A neighborhood given as the town ("San Lorenzo")
@@ -62,6 +63,10 @@ export function certainCityOf(cities: City[], locality: string): City | null {
 /** Whether two localities may be one town: the same name, or two names of one city. */
 export function sameTown(cities: City[], a: string, b: string): boolean {
   if (samePlaceName(a, b)) return true;
-  const city = cityOf(cities, a);
-  return city !== null && city === cityOf(cities, b);
+  const others = citiesOf(cities, b);
+  return citiesOf(cities, a).some((city) => others.includes(city));
 }
+
+/** Whether a city other than `cityName` has a district or a neighborhood by one of these names, as both have a "Loyola". */
+export const isInAnotherCity = (cities: City[], cityName: string, names: string[]): boolean =>
+  cities.some((city) => !samePlaceName(city.name, cityName) && names.some((name) => isPartOf(city, name)));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressText, addressTexts, firstStreet, namesNeighborhood, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
+import { addressText, addressTexts, cornerStreets, firstStreet, namesNeighborhood, sameStreet } from "../src/incidents/infrastructure/geocoding/place-text.ts";
 
 describe("the address a geocoder is asked for", () => {
   it.each([
@@ -18,6 +18,10 @@ describe("the address a geocoder is asked for", () => {
     ["Cruce Arenales 2300", "Cruce Arenales 2300"],
     ["la calle 18", "calle 18"],
     ["Pasaje Mántaras al 2.100", "Pasaje Mántaras 2100"],
+    ["López y Planes e Iturraspe", "López Planes e Iturraspe"],
+    ["Bolivia y Avenida Lopez y Planes", "Bolivia y Avenida Lopez Planes"],
+    ["avenida López y Planes al 4.700", "avenida López Planes 4700"],
+    ["López y Planella", "López y Planella"],
     ["1ro de Mayo al 1600, entre General López y Monseñor Zaspe", "1 de Mayo 1600"],
     ["1ro. de Mayo al 1600", "1 de Mayo 1600"],
     ["1er de Mayo al 1600", "1 de Mayo 1600"],
@@ -38,6 +42,26 @@ describe("the address a geocoder is asked for", () => {
     ["calle 507 al 1700", "calle 507 1700"],
     ["calle  18", "calle 18"],
     ["calle 18 y calle 25", "calle 18 y calle 25"],
+    // Wordings of a corner in stored notes.
+    ["avenida López y Planes, en la esquina con calle Perú", "avenida López Planes y Perú"],
+    ["Avenida López y Planes, a la altura de la intersección con calle Córdoba", "Avenida López Planes y Córdoba"],
+    ["Av. Blas Parera, en la intersección con Millán Medina", "Av. Blas Parera y Millán Medina"],
+    ["Avenida Freyre en la intersección con Santiago del Estero", "Avenida Freyre y Santiago del Estero"],
+    ["Avenida 7 de Marzo y su intersección con calle Moreno", "Avenida 7 de Marzo y Moreno"],
+    ["calle Chubut, a la altura del cruce con 25 de Mayo", "Chubut y 25 de Mayo"],
+    ["Avenida Peñaloza, en las inmediaciones del cruce con calle Espora", "Avenida Peñaloza y Espora"],
+    ["calle Salta, cerca de la esquina con avenida Gobernador Freyre, en cercanías del Hospital Cullen", "Salta y avenida Gobernador Freyre"],
+    ["calle Obispo Gelabert, a metros de la esquina con Rivadavia", "Obispo Gelabert y Rivadavia"],
+    ["Patricias Argentinas, esquina Trío Midachi", "Patricias Argentinas y Trío Midachi"],
+    ["Ruta Provincial N.º 1, en la esquina con calle Vergara", "Ruta Provincial N.º 1 y Vergara"],
+    ["calle 18, en la esquina con calle 35", "calle 18 y calle 35"],
+    // A door number says more than the corner, a distance is no corner, and two streets are one already.
+    ["Rivadavia al 2400, en la esquina con Salta", "Rivadavia 2400"],
+    ["Rivadavia 2.400, en la esquina con Salta", "Rivadavia 2400"],
+    ["Rivadavia 45, en la esquina con Salta", "Rivadavia 45"],
+    ["avenida General Paz, unos metros al sur del cruce con calle Javier de la Rosa", "avenida General Paz"],
+    ["Belgrano y Balcarce, cerca de la intersección con Ituzaingó", "Belgrano y Balcarce"],
+    ["Hospital Italiano, esquina de Santiago del Estero y Zavalla", "Hospital Italiano"],
     ["Ayacucho al 200 (lugar del hecho); auto hallado en Colastiné Norte", "Ayacucho 200"],
   ])("%j is asked as %j", (locationText, asked) => {
     expect(addressText(locationText)).toBe(asked);
@@ -56,8 +80,24 @@ describe("the texts a geocoder is asked for, in order", () => {
     ["vivienda en calle 25 de Mayo al 800", ["vivienda en calle 25 de Mayo 800", "25 de Mayo 800"]],
     ["local, calle 9 de Julio al 2300", ["local", "9 de Julio 2300"]],
     ["depósito de calle 18", ["depósito de calle 18"]],
+    ["Patricias Argentinas, en la esquina con calle Vergara", ["Patricias Argentinas y Vergara", "Patricias Argentinas", "Vergara"]],
+    ["local, avenida Freyre, en la esquina con Suipacha", ["local", "avenida Freyre y Suipacha", "avenida Freyre"]],
   ])("%j", (locationText, asked) => {
     expect(addressTexts(locationText)).toEqual(asked);
+  });
+});
+
+describe("the two streets of a corner", () => {
+  it.each([
+    ["López Planes e Iturraspe", ["López Planes", "Iturraspe"]],
+    ["Peñaloza casi Derqui", ["Peñaloza", "Derqui"]],
+    ["Salta y Junín a metros de Mitre", ["Salta", "Junín"]],
+    ["San Juan entre Zeballos y Gobernador Freire", null],
+    ["avenida Entre Ríos y Arenales", ["avenida Entre Ríos", "Arenales"]],
+    ["Salta y Junín y Mitre", null],
+    ["avenida López Planes", null],
+  ])("of %j", (text, streets) => {
+    expect(cornerStreets(text)).toEqual(streets);
   });
 });
 

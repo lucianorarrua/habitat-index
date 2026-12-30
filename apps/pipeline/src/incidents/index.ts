@@ -78,7 +78,7 @@ export { drizzlePlacementRepository } from "./infrastructure/drizzle-placement-r
 export { rememberingJudge } from "./infrastructure/remembering-judge.ts";
 export { georefFound, georefGeocoder } from "./infrastructure/geocoding/georef.ts";
 export { georefTownGeocoder } from "./infrastructure/geocoding/georef-towns.ts";
-export { landmarkGeocoder, neighborhoodGeocoder } from "./infrastructure/geocoding/known-places.ts";
+export { cornerGeocoder, landmarkGeocoder, neighborhoodGeocoder } from "./infrastructure/geocoding/known-places.ts";
 export { photonFound, photonGeocoder } from "./infrastructure/geocoding/photon.ts";
 export { GeocodingHalt } from "./domain/ports.ts";
 export { GeocodingTablesMissing, haltingGeocoding } from "./infrastructure/geocoding/geocoding-database.ts";

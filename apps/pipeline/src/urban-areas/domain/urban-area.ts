@@ -38,14 +38,14 @@ export type UrbanArea = {
  */
 export type City = { name: string; districts: string[]; neighborhoods: string[] };
 
-/** A place with a verified point: a landmark, or a neighborhood. */
+/** A place with a verified point: a landmark, a neighborhood, or the corner of two streets. */
 export type KnownPlace = {
-  kind: "landmark" | "neighborhood";
+  kind: "landmark" | "neighborhood" | "corner";
   /** How Publications name it, any of them. */
   names: string[];
   /** The name of its city, one of the urban area's. */
   city: string;
-  /** Another place its Publications also name, for one whose name alone means a different place. */
+  /** Another place its Publications also name, for one whose name alone means a different place: a corner's other street. */
   within?: string;
   /** Words that, next to its name, mean another place: the "viejo" hospital of that name. */
   except?: string[];

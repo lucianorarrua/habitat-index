@@ -1,16 +1,27 @@
 import type { Point } from "@habitat/shared";
 import type { PlaceQuery } from "../../domain/placement.ts";
-import { certainCityOf, type City, normalizePlaceName, samePlaceName } from "../../domain/locality.ts";
+import { certainCityOf, type City, isInAnotherCity, normalizePlaceName, samePlaceName, withoutAccents } from "../../domain/locality.ts";
 import type { Geocoder } from "../../domain/ports.ts";
-import { mentionsNeighborhood, namesNeighborhood } from "./place-text.ts";
+import { addressText, addressTexts, cornerStreets, mentionsNeighborhood, namesNeighborhood } from "./place-text.ts";
 
 /** A place with a verified point (see the urban area's own list). */
-type KnownPlace = { kind: "landmark" | "neighborhood"; names: string[]; city: string; within?: string; except?: string[]; point: Point };
+type KnownPlace = { kind: "landmark" | "neighborhood" | "corner"; names: string[]; city: string; within?: string; except?: string[]; point: Point };
 
 export type KnownPlacesOptions = { places: KnownPlace[]; cities: City[]; defaultLocality: string };
 
 const words = (text: string) => ` ${normalizePlaceName(text).split(/[^a-z0-9ªº]+/).filter(Boolean).join(" ")} `;
 const mentions = (text: string | null, name: string) => words(text ?? "").includes(words(name));
+
+/**
+ * Whether the text goes on after the name with the town it lies in, which is not `city`: "Terminal de Ómnibus de Rosario".
+ * A capital tells a name from what only describes the place, as in "de la ciudad" or "de calle Belgrano".
+ */
+function isOfAnotherTown(text: string | null, name: string, city: City): boolean {
+  const nameWords = words(name).trim().split(" ").join("[^a-z0-9ªº]+");
+  const town = new RegExp(`(?<![a-z0-9])${nameWords}\\s+de\\s+(?:la\\s+(?:ciudad|localidad)\\s+de\\s+)?((?-i:\\p{Lu}).*)`, "iu");
+  const [, rest] = town.exec(withoutAccents(text ?? "")) ?? [];
+  return rest !== undefined && ![city.name, ...city.districts, ...city.neighborhoods].some((part) => words(rest).startsWith(words(part)));
+}
 
 function knownPlaces(
   kind: KnownPlace["kind"],
@@ -27,12 +38,15 @@ function knownPlaces(
         ({ names, city: itsCity, within, except = [] }) =>
           city !== null &&
           samePlaceName(city.name, itsCity) &&
+          // With no locality given, the default one says nothing of which of the two it is.
+          (query.locality !== null || !isInAnotherCity(cities, itsCity, names)) &&
+          !names.some((name) => [query.locationText, query.neighborhood].some((text) => isOfAnotherTown(text, name, city))) &&
           names.some((name) => where(query).some((text) => text !== null && (isNamed(text, name) || isNamed(text, `${name} de ${itsCity}`)))) &&
           !except.some((word) => where(query).some((text) => mentions(text, word))) &&
           (within === undefined || [query.locationText, query.neighborhood, query.locality].some((text) => mentions(text, within))),
       );
-      // Never finer than a neighborhood: the point says where the place is, not which door the Incident happened at.
-      return place ? { point: place.point, precision: "neighborhood" } : null;
+      // But for a corner, never finer than a neighborhood: the point says where the place is, not which door the Incident happened at.
+      return place ? { point: place.point, precision: kind === "corner" ? "intersection" : "neighborhood" } : null;
     },
   };
 }
@@ -54,6 +68,31 @@ export const landmarkGeocoder = (options: KnownPlacesOptions): Geocoder => {
     ...landmarks,
     locate: async (query) =>
       query.precision === "address" || query.precision === "intersection" || isInNeighborhood(query) ? null : landmarks.locate(query),
+  };
+};
+
+/**
+ * The corners that Georef does not find, for a place given as the corner of both their streets (`names` and `within`). A
+ * street that the text only mentions is a reference to another corner: "López y Planes e Iturraspe, cerca de bulevar
+ * Pellegrini".
+ */
+export const cornerGeocoder = (options: KnownPlacesOptions): Geocoder => {
+  const places = options.places.filter(({ kind }) => kind === "corner");
+  return {
+    name: "known-places",
+    async locate(query) {
+      if (query.precision !== "intersection") return null;
+      const [corner] = addressTexts(query.locationText ?? "").flatMap((text) => {
+        const streets = cornerStreets(text);
+        return streets ? [streets] : [];
+      });
+      if (!corner) return null;
+      const isCornerOf = ({ names, within }: KnownPlace) =>
+        [corner, corner.toReversed()].some(
+          ([one, other]) => mentions(one!, addressText(within ?? "")) && names.some((name) => mentions(other!, name)),
+        );
+      return knownPlaces("corner", { ...options, places: places.filter(isCornerOf) }, ({ locationText }) => [locationText], mentions).locate(query);
+    },
   };
 };
 
