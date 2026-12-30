@@ -177,6 +177,6 @@ export const duplicatePrompt = ({ a, b, distanceMeters }: DuplicateQuestion) =>
 // Without angle brackets no note can close its own tag and pass what follows for the prompt's words.
 const noteLine = (excerpt: string | null) => (excerpt === null ? "- Note: (not available)" : `- Note: <note>${excerpt.replace(/[<>]/g, " ")}</note>`);
 
-/** The same with the note of each, for the question about a crime recalled with no date. */
+/** The same with the note of each, for the questions about a crime recalled with no date, a pair left in doubt without the notes, and two crimes that one note tells. */
 export const recallPrompt = ({ a, b, distanceMeters }: RecallQuestion) =>
   `${describe("Incident A", a, noteLine(a.excerpt))}\n\n${describe("Incident B", b, noteLine(b.excerpt))}\n\n${distanceLine(distanceMeters)}`;

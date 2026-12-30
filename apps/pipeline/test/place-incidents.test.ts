@@ -472,6 +472,105 @@ describe("an Incident whose date is unknown", () => {
   });
 });
 
+describe("a possible duplicate that a merge changes", () => {
+  const ROBBERY = { crimeType: "robo", neighborhood: null, locationPrecision: "address" } as const;
+
+  beforeEach(() => {
+    llm.script("kiosco", { incidents: [{ ...ROBBERY, title: "Kiosco", locationText: "Moreno al 3600", locationPrecision: "street" }] });
+    llm.script("comercio", { incidents: [{ ...ROBBERY, title: "Comercio", locationText: "Jujuy 3000" }] });
+    llm.script("detalle", { incidents: [{ ...ROBBERY, title: "Detalle", locationText: "Moreno 3600", daysBeforePublication: 1 }] });
+    fallback.knows("Moreno al 3600", NEAR, "street");
+    georef.knows("Jujuy 3000", FAR_BUT_CLOSE);
+    georef.knows("Moreno 3600", PLACES.downtownSantaFe);
+  });
+
+  const standings = async () => {
+    const incidents = await pipeline.extractedIncidents();
+    const titleOf = (id: string | null) => incidents.find((i) => i.id === id)?.title ?? null;
+    return incidents.map((i) => [i.title, i.status, i.reviewReason, titleOf(i.possibleDuplicateOf)]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  };
+  const isPair = (a: string, b: string, ...titles: string[]) => titles.includes(a) && titles.includes(b);
+
+  it("is confirmed when it turns out to be the one it was a possible duplicate of", async () => {
+    await settle([await publish("a", "Un kiosco."), await publish("b", "Un comercio.")]);
+    expect(await standings()).toEqual([
+      ["Comercio", "pending_review", "possible_duplicate", "Kiosco"],
+      ["Kiosco", "pending_review", "possible_duplicate", "Comercio"],
+    ]);
+    // The later note is the kiosk's robbery and tells its door; with it, the model recognizes the shop's.
+    llm.judgeSays((a, b) => (isPair(a, b, "Kiosco", "Detalle") || isPair(a, b, "Kiosco", "Comercio") ? "same" : "different"));
+
+    const incidents = await settle([await publish("c", "Un detalle.", "2026-12-02")]);
+
+    expect(incidents).toMatchObject([{ status: "confirmed", reviewReason: null, possibleDuplicateOf: null }]);
+    expect(incidents[0]!.publicationUrls).toHaveLength(3);
+  });
+
+  it("takes over the doubt that the one it absorbs had about a third, which then points to it", async () => {
+    llm.script("quiosquero", { incidents: [{ ...ROBBERY, title: "Quiosquero", locationText: "Moreno 3700" }] });
+    georef.knows("Moreno 3700", [-60.7, -31.638]);
+    await settle([await publish("a", "Un kiosco."), await publish("b", "Un comercio.")]);
+    llm.judgeSays((a, b) => (isPair(a, b, "Kiosco", "Quiosquero") ? "unsure" : "different"));
+    await settle([await publish("c", "Un quiosquero.")]);
+    expect(await standings()).toEqual([
+      ["Comercio", "pending_review", "possible_duplicate", "Kiosco"],
+      ["Kiosco", "pending_review", "possible_duplicate", "Quiosquero"],
+      ["Quiosquero", "pending_review", "possible_duplicate", "Kiosco"],
+    ]);
+    llm.judgeSays((a, b) => (isPair(a, b, "Kiosco", "Detalle") || isPair(a, b, "Kiosco", "Comercio") ? "same" : "different"));
+
+    await settle([await publish("d", "Un detalle.", "2026-12-02")]);
+
+    expect(await standings()).toEqual([
+      ["Comercio", "pending_review", "possible_duplicate", "Quiosquero"],
+      ["Quiosquero", "pending_review", "possible_duplicate", "Comercio"],
+    ]);
+  });
+
+  describe("in the run that brings it in", () => {
+    /** The shop's robbery is on the map, a note recalls the kiosk's with its door, and then comes the kiosk's own, placed only on its street. */
+    const settleKiosk = async () => {
+      llm.script("recuerdan", { incidents: [{ ...ROBBERY, title: "Recuerdo", locationText: "Moreno 3600", daysBeforePublication: null, undatedPast: true }] });
+      llm.judgeSays("different");
+      await settle([await publish("a", "Un comercio."), await publish("b", "Recuerdan un robo.", "2027-02-01")]);
+      let asked = 0;
+      return async (again: "different" | "unsure", first: "different" | "unsure" = "unsure") => {
+        llm.judgeSays((a, b) => (isPair(a, b, "Kiosco", "Recuerdo") ? "same" : asked++ === 0 ? first : again));
+        await settle([await publish("c", "Un kiosco.")]);
+        expect(asked).toBe(2);
+        return standings();
+      };
+    };
+
+    it("stays on the map when the model tells it apart once it has a better place", async () => {
+      const compareKiosk = await settleKiosk();
+
+      expect(await compareKiosk("different")).toEqual([
+        ["Comercio", "confirmed", null, null],
+        ["Kiosco", "confirmed", null, null],
+      ]);
+    });
+
+    it("is left in doubt when the model still doubts", async () => {
+      const compareKiosk = await settleKiosk();
+
+      expect(await compareKiosk("unsure")).toEqual([
+        ["Comercio", "pending_review", "possible_duplicate", "Kiosco"],
+        ["Kiosco", "pending_review", "possible_duplicate", "Comercio"],
+      ]);
+    });
+
+    it("stays on the map when the model only doubts once it has a better place", async () => {
+      const compareKiosk = await settleKiosk();
+
+      expect(await compareKiosk("unsure", "different")).toEqual([
+        ["Comercio", "confirmed", null, null],
+        ["Kiosco", "confirmed", null, null],
+      ]);
+    });
+  });
+});
+
 describe("what the model reads of the notes", () => {
   const THEFT = { crimeType: "robo", title: "Un robo", locationText: "Moreno 3600", neighborhood: null, dateApproximate: true } as const;
   const RECALLED = { ...THEFT, title: "Un robo pasado", dateApproximate: false, daysBeforePublication: null, undatedPast: true } as const;

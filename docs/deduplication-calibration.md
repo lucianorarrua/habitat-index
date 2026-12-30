@@ -11,7 +11,7 @@ Un **Hecho** que la nota recuerda como pasado sin decir cuándo (`unknown_date`)
 
 Al revés también: un **Hecho** con fecha busca a los de fecha desconocida cuya nota es de 30 días después o más, y absorbe a todos los que el modelo reconozca. Después de cada unión la búsqueda sigue desde el **Hecho** que quedó, así que el orden de llegada casi nunca cambia qué se une ni con qué fecha queda. Las excepciones son el tope y los casos que figuran en los límites de abajo.
 
-Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM, que solo en esta búsqueda lee además el comienzo de una nota de cada **Hecho** (ver "Muestra con el comienzo de cada nota"), y solo "el mismo" une, y queda la fecha conocida. Un par que ya se consultó en la búsqueda común no se vuelve a consultar acá. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
+Cada **Hecho** hace a lo sumo **3** consultas de esta búsqueda (`RECALL_CANDIDATES`), para que el costo no crezca con la historia: primero los que están a menos de 150 m, ambos en una dirección o una intersección, después los que nombran un lugar en común y después los más cercanos. Decide siempre el LLM, que en esta búsqueda lee desde el principio el comienzo de una nota de cada **Hecho** (ver "Muestra con el comienzo de cada nota"), y solo "el mismo" une, y queda la fecha conocida. Un par que ya se consultó en la búsqueda común no se vuelve a consultar acá. Una duda no marca posible duplicado, para no sacar del mapa un **Hecho** confirmado.
 
 Los 30 días evitan unir dos crímenes distintos del mismo lugar cuando una nota cuenta uno reciente y recuerda otro viejo ("esta semana le robaron tres veces; años atrás ya le habían robado"). Si se unen dos **Hechos** sin fecha, queda como provisoria la de la nota más vieja, para que un crimen cercano a ella tampoco entre después a través de la otra. No lo evita si el crimen se une a la otra nota antes de que llegue la más vieja (ver los límites).
 
@@ -65,9 +65,13 @@ En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo segú
 
 ### Un Hecho que cambia se vuelve a comparar
 
-Cuando una unión le cambia al **Hecho** el tipo, el lugar, la fecha o el estado, se lo compara de nuevo con los demás, en la misma corrida, hasta que ninguna unión lo cambie. Una duda que aparece recién ahí no saca a ninguno del mapa.
+Cuando una unión le cambia al **Hecho** el tipo, el lugar, la fecha o el estado, se lo compara de nuevo con los demás, en la misma corrida, hasta que ninguna unión lo cambie. Una duda que aparece recién ahí no saca a ninguno del mapa. Si la duda ya estaba, vale la última respuesta: si ahora el juez dice "distintos", los dos quedan en el mapa.
 
-Antes no se hacía (#75), y por eso quedaron separados en la **Carga histórica** tres pares que el juez reconoce: `a4ee70c2` con `f7311516` y con `0c27ed40` (la barbería de Espora al 3200), y `512de94e` / `4a4a020a` (San Lorenzo, 2026-05-31). En la barbería, dos notas contaron un herido y el juez dudó. Después llegó la nota de la muerte, que se unió a uno de los dos y lo convirtió en homicidio, pero nadie volvió a comparar ese homicidio con el otro herido. En `duplicate_verdict` no hay ninguna respuesta para esos tres pares con los datos que tienen hoy: nunca se preguntó.
+Si se unen dos **Hechos** que eran posible duplicado uno del otro, la duda queda resuelta: el que queda se confirma, salvo que estuviera pendiente también por otro motivo. Una duda con un tercero se conserva.
+
+Antes no se hacía (#75), y por eso quedaron separados en la **Carga histórica** tres pares que el juez reconoce: `a4ee70c2` con `f7311516` y con `0c27ed40` (la barbería de Espora al 3200), y `512de94e` / `4a4a020a` (San Lorenzo, 2026-05-31). En la barbería, dos notas contaron un herido y el juez dudó. Después llegó la nota de la muerte, que se unió a uno de los dos y lo convirtió en homicidio, pero nadie volvió a comparar ese homicidio con el otro herido. En San Lorenzo, dos notas del 31 de mayo contaron un herido cada una y quedaron como dos **Hechos**. El 14 de junio salieron dos notas de la muerte, a las 15:15 y a las 15:49, y cada una está en un **Hecho** distinto. Eso es compatible con que los dos hayan pasado a homicidio por separado, sin que nadie los volviera a comparar, pero no lo prueba: el orden de las uniones no quedó guardado.
+
+En `duplicate_verdict` no hay ninguna respuesta para esos tres pares con los datos que tienen hoy: nunca se preguntó.
 
 Queda un límite: si una nota nueva es la misma que dos **Hechos** ya separados, pero no le cambia nada al primero al que se une, no se la compara con el otro.
 
@@ -77,9 +81,15 @@ El juez contesta primero sin ver las notas (`dedup-v5`). Si duda, y los dos **He
 
 No se le muestran las notas desde el principio porque así unió dos robos distintos al mismo club (ver "Muestra con el comienzo de cada nota"). Sin las notas contesta "distintos" sobre ese par, así que la segunda pregunta nunca se hace.
 
+Es menos de lo que pedía #75, que proponía mostrar las notas también cuando no hay una distancia útil. Es a propósito: sin distancia y sin duda, sería mostrarlas desde el principio, que es lo que unió mal ese par. Y si alguno no tiene lugar, una duda no saca a ninguno del mapa, así que no se vuelve a preguntar.
+
 ### Dos Hechos de una misma nota
 
 Una **Publicación** no cuenta dos veces el mismo **Hecho**, y por eso ninguna búsqueda compara dos que comparten una. La excepción es un ataque contado por víctima: un muerto y un herido del mismo ataque son un solo `homicidio` (`docs/crime-type-taxonomy.md`). Se comparan solo si los dos están confirmados y ubicados, uno es un homicidio, el otro es de un tipo que puede ser el mismo caso, los separa **1 día** o menos (`SAME_ATTACK_DAYS`) y están cerca, con la misma regla que los de tipos distintos. Es la última comparación, tiene un tope de 3 preguntas y siempre se hacen con las notas: de cada **Hecho** se muestra, si hay, una que el otro no comparta. Solo "el mismo" tiene efecto.
+
+El límite es de 1 día porque las notas no siempre coinciden en el día de un ataque ocurrido de noche: una lo pone en la fecha en que empezó la noche y otra en la siguiente.
+
+Queda un límite: si en el ataque no murió nadie, sus **Hechos** no se comparan. Dos heridos de un mismo ataque que la nota cuenta por separado pueden quedar como dos **Hechos**, aunque la taxonomía diga que es uno solo.
 
 ### Muestra con el modelo real
 
@@ -214,10 +224,10 @@ La evidencia es chica:
 
 **Dos etiquetas se corrigieron después de ver las respuestas.** Figuraban como distintos, el juez dijo "el mismo" y al leer las notas completas tenía razón. Con las etiquetas originales serían 2 uniones equivocadas de 36:
 
-- `07881cd2` / `30aa0aa1`, el robo a una vecinal: una nota la llama "Roque Sáenz Peña" y la otra "de barrio Alfonso", en la esquina de Roque Sáenz Peña. Las dos citan a la misma presidenta y casi la misma lista de cosas robadas.
+- `07881cd2` / `30aa0aa1`, el robo a una vecinal: una nota la llama "Roque Sáenz Peña" y la otra "de barrio Alfonso", en la esquina de Roque Sáenz Peña. Las dos citan a la misma presidenta y casi la misma lista de cosas robadas. En contra, las fechas no cierran: la primera nota, del viernes 9 de enero, ya cuenta el robo, y la segunda, del miércoles 14, dice que lo descubrieron al llegar "el sábado". Es el mejor argumento para que fueran dos robos. Se dejó como el mismo porque pesan más las otras coincidencias.
 - `41bece1f` / `d45728cc`, un robo en Colastiné Norte: el segundo **Hecho** no es el intento de robo que cuenta su nota, que tiene el suyo, sino el "robo en otra vivienda" de ese fin de semana que recuerda al final.
 
-Límites: es una muestra chica, con un solo modelo y una consulta por par, y quien escribió el prompt también puso las etiquetas.
+Límites: es una muestra chica, con un solo modelo y una consulta por par, y quien escribió el prompt también puso las etiquetas. Además quedaron afuera los 9 pares que las notas no aclaran, que son justo donde es más probable que el juez se equivoque: esta muestra no dice qué contesta ahí.
 
 **Los 11 pares de la tabla de #75 son del mismo hecho y se unen todos; ninguno queda separado.** Se comprobó en una base de pruebas, con una copia de los 483 **Hechos** de esos días y con las respuestas guardadas y las de esta muestra, sin consultar al modelo: los 16 **Hechos** quedan en 7 y no se une ningún otro. En la base real hace falta correr `reprocess`.
 
@@ -238,6 +248,8 @@ Medido el 2026-12-30 sobre la base real, con 24 meses cargados y 8.381 respuesta
 | Dos **Hechos** de una misma nota | 23 | 1 |
 
 Son entre 23 y 81 consultas más por mes, entre un 7 % y un 23 %. Las que llevan notas pesan más: unos 4.800 tokens de entrada en promedio. El primer `reprocess` hace casi todas juntas, unas 540, además de las que ya hacía sobre los pares cuyos datos cambiaron. Las respuestas quedan guardadas, así que repetirlo no las vuelve a pedir.
+
+Estos números, y los de las uniones de la tabla de #75, se midieron antes de #76, que agregó barrios, lugares y esquinas conocidos. Con esas ubicaciones cambian las distancias y los datos de algunos pares, así que el primer `reprocess` puede preguntar y unir otra cosa. La lista real de uniones la muestra `reprocess` sin `apply`, que no cambia nada. Las muestras anteriores (las del 2026-12-24 y la medición de los umbrales del 2026-12-26) tampoco se repitieron.
 
 ### Jueces medidos
 

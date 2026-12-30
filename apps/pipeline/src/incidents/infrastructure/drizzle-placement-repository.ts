@@ -265,6 +265,11 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             SELECT ${targetId}, publication_id FROM ${incidentPublications} WHERE incident_id = ${incomingId}
             ON CONFLICT DO NOTHING`,
         );
+        // Before deleting it, which would clear the pointer.
+        await tx
+          .update(incidents)
+          .set({ possibleDuplicateOf: targetId })
+          .where(sql`${incidents.id} = ${merged.possibleDuplicateOf} AND ${incidents.possibleDuplicateOf} = ${incomingId}`);
         await tx.delete(incidents).where(sql`${incidents.id} = ${incomingId}`);
         await tx
           .update(incidents)
@@ -286,7 +291,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
             geocodedPrecision: merged.geocodedPrecision,
             urbanAreaSlug: merged.urbanArea,
             provenance: withGeocoder(merged.geocoder),
-            ...(merged.status === "pending_review" ? {} : { possibleDuplicateOf: null }),
+            possibleDuplicateOf: merged.possibleDuplicateOf,
             ...(waiting ? { deduplicatedAt: null } : {}),
           })
           .where(sql`${incidents.id} = ${targetId}`);

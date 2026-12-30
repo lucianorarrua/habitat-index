@@ -126,6 +126,36 @@ describe("merging a later report into an Incident", () => {
   });
 });
 
+describe("merging an Incident into its possible duplicate", () => {
+  const doubted = (id: string, possibleDuplicateOf: string | null) =>
+    incident({ id, status: "pending_review", reviewReason: "possible_duplicate", possibleDuplicateOf });
+  const inDoubtAbout = (id: string | null) => ({ status: "pending_review", reviewReason: "possible_duplicate", possibleDuplicateOf: id });
+
+  it("confirms it, as that was its only doubt", () => {
+    expect(merge(doubted("target", "incoming"), doubted("incoming", "target"))).toMatchObject({ status: "confirmed", reviewReason: null, possibleDuplicateOf: null });
+  });
+
+  it("confirms it too when only the other one points to it, and the one it might duplicate was dismissed", () => {
+    expect(merge(doubted("target", null), doubted("incoming", "target"))).toMatchObject({ status: "confirmed", possibleDuplicateOf: null });
+    expect(merge(doubted("target", null), doubted("incoming", "third"))).toMatchObject({ status: "pending_review", reviewReason: "possible_duplicate" });
+  });
+
+  it("leaves it pending for the other reason it had", () => {
+    const target = { ...doubted("target", "incoming"), reviewReason: "unconfirmed_cause" as const };
+
+    expect(merge(target, doubted("incoming", "target"))).toMatchObject({ status: "pending_review", reviewReason: "unconfirmed_cause", possibleDuplicateOf: null });
+  });
+
+  it("keeps the doubt either has about a third", () => {
+    expect(merge(doubted("target", "third"), doubted("incoming", "target"))).toMatchObject(inDoubtAbout("third"));
+    expect(merge(doubted("target", "incoming"), doubted("incoming", "third"))).toMatchObject(inDoubtAbout("third"));
+  });
+
+  it("settles no doubt about another one", () => {
+    expect(merge(doubted("target", "third"), incident({ id: "incoming" }))).toMatchObject(inDoubtAbout("third"));
+  });
+});
+
 describe("a reviewer merging into a death whose cause is not confirmed", () => {
   const death = incident({ id: "target", crimeType: "homicidio", title: "Hallazgo", status: "pending_review", reviewReason: "unconfirmed_cause" });
   const wounded = incident({ id: "incoming", crimeType: "herido_arma_fuego", title: "Baleado" });

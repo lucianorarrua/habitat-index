@@ -245,7 +245,7 @@ export const deduplicateIncidents =
 
     /**
      * Compares `incoming` once with the others, and tells what it ends as, whether that is still to be compared (a merge
-     * made it another one) and the first one the model doubted about.
+     * made it another one) and those the model doubted about.
      */
     async function compare(incoming: DedupIncident) {
       const byPlaceInCommon = (a: DedupIncident, b: DedupIncident) => Number(namePlaceInCommon(incoming, b)) - Number(namePlaceInCommon(incoming, a));
@@ -261,9 +261,9 @@ export const deduplicateIncidents =
         if (verdict !== "unsure" || !settlesDoubts || !isDoubtOnMap(candidate, incoming)) return verdict ?? "unsure";
         return (await askWithNotes(judge.doubts, candidate, incoming, distanceMeters)) ?? "unsure";
       };
-      let doubtful: DedupIncident | undefined;
+      const doubts: DedupIncident[] = [];
       const doubt = (candidate: DedupIncident) => {
-        doubtful ??= candidate;
+        doubts.push(candidate);
         if (incoming.status !== "dismissed") recomparison?.onDoubt(candidate, incoming);
       };
       let target: DedupIncident | undefined;
@@ -276,7 +276,7 @@ export const deduplicateIncidents =
         // An unknown date, or a neighborhood both name, brings them together by chance: a doubt then takes neither off the map.
         if (verdict === "unsure" && !sharesNamedArea(candidate, incoming) && !hasUnknownDate(candidate) && !hasUnknownDate(incoming)) doubt(candidate);
       }
-      const doubtsSameType = doubtful !== undefined;
+      const doubtsSameType = doubts.length > 0;
       // A doubt does not end the search: a "same" still wins over it.
       if (!target && comparable) {
         const compared = new Set(candidates.map(({ incident }) => incident.id));
@@ -313,22 +313,24 @@ export const deduplicateIncidents =
         }
       }
       const settled = target ? await join(target, incoming) : incoming;
-      if (target && isComparedAnew(target, settled)) return { settled, isChanged: true, doubtful };
+      if (target && isComparedAnew(target, settled)) return { settled, isChanged: true, doubts };
       // A dated one that the report did not change was already compared with those that may recall it.
       const maySeekRecalls = (!target || hasUnknownDate(target)) && isMeasuredJudge("recall", judge.recall.name) && incoming.dismissalReason !== "outside_urban_area";
       const recalled = maySeekRecalls ? await joinRecalls(settled, asked) : { settled, isChanged: false };
-      if (recalled.isChanged || !settlesDoubts) return { ...recalled, doubtful };
-      return { ...(await joinSameAttack(recalled.settled)), doubtful };
+      if (recalled.isChanged || !settlesDoubts) return { ...recalled, doubts };
+      return { ...(await joinSameAttack(recalled.settled)), doubts };
     }
 
     for (const report of await repo.undeduplicated(limit)) {
       summary.compared++;
       const first = await compare(report);
-      let { settled, isChanged } = first;
-      // Each round follows a merge, so they end. It was on the map as another Incident: a doubt about what it became takes neither off.
-      while (isChanged) ({ settled, isChanged } = await compare(settled));
-      if (settled.id === report.id && first.doubtful && report.status !== "dismissed" && !recomparison) {
-        await repo.markPossibleDuplicates(first.doubtful, settled);
+      let { settled, isChanged, doubts } = first;
+      // Each round follows a merge, so they end.
+      while (isChanged) ({ settled, isChanged, doubts } = await compare(settled));
+      // The last round tells what is still in doubt. One that was in none at first stays on the map: only what the Incident became raises it.
+      const doubtful = doubts.find(({ id }) => first.doubts.some((doubted) => doubted.id === id));
+      if (settled.id === report.id && doubtful && report.status !== "dismissed" && !recomparison) {
+        await repo.markPossibleDuplicates(doubtful, settled);
         summary.possibleDuplicates++;
       } else {
         await repo.markDeduplicated(settled.id);

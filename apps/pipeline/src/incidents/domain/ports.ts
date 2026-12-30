@@ -74,8 +74,8 @@ export interface PlacementRepository {
    */
   unlocatedCandidates(incident: DedupIncident, types: CrimeType[], windowDays: number): Promise<DedupIncident[]>;
   /**
-   * Folds `incomingId` into `targetId`: the target takes its Publications and the merged fields (losing its
-   * possible duplicate once it is no longer pending), and the incoming one is deleted. The target is from then on
+   * Folds `incomingId` into `targetId`: the target takes its Publications and the merged fields, and the incoming one
+   * is deleted. When the target takes over its doubt about a third Incident, that one points to the target. The target is from then on
    * distinct from whatever a reviewer told either of them apart from. With `waiting`, the same
    * transaction leaves the target waiting to be compared.
    */
