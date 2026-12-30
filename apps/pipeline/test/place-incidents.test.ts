@@ -572,6 +572,19 @@ describe("a possible duplicate that a merge changes", () => {
       ]);
     });
 
+    it("one with no place takes its doubt along with its place, and reprocessing settles both", async () => {
+      llm.script("quiosquero", { incidents: [{ ...ROBBERY, title: "Quiosquero", locationText: "un descampado", locationPrecision: "none" }] });
+
+      expect(await settleAs("Quiosquero", "Un quiosquero.")).toEqual([
+        ["Comercio", "pending_review", "possible_duplicate", "Quiosquero"],
+        ["Quiosquero", "pending_review", "possible_duplicate", "Comercio"],
+      ]);
+      expect(await reprocessed()).toEqual([
+        ["Comercio", "confirmed", null, null],
+        ["Quiosquero", "confirmed", null, null],
+      ]);
+    });
+
     it.each(["kiosco", "comercio"])("a sure crime confirms the one it was in doubt with, whose cause was not confirmed, when that is the %s", async (unsure) => {
       const [title, locationText, locationPrecision] = unsure === "kiosco" ? (["Kiosco", "Moreno al 3600", "street"] as const) : (["Comercio", "Jujuy 3000", "address"] as const);
       llm.script(unsure, { incidents: [{ ...ROBBERY, title, locationText, locationPrecision, unconfirmedCause: true }] });

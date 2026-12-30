@@ -72,7 +72,7 @@ Si se unen dos **Hechos** que eran posible duplicado uno del otro, la duda queda
 Si el **Hecho** absorbido estaba en duda con un tercero, ese tercero sigue pendiente, ahora como posible duplicado del que queda. El que queda depende de cómo estaba:
 
 - si estaba confirmado, sigue en el mapa y la duda la conserva solo el tercero;
-- si estaba en duda con el absorbido, o si toma de él la fecha que no tenía o la confirmación de la causa, también toma su duda, y los dos quedan pendientes;
+- si estaba en duda con el absorbido, o si toma de él la fecha o la ubicación que no tenía, o la confirmación de la causa, también toma su duda, y los dos quedan pendientes;
 - si ya estaba en duda con otro, conserva la suya;
 - si estaba pendiente por otra cosa que el absorbido no resuelve, sigue como estaba.
 

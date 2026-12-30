@@ -358,7 +358,7 @@ const withoutDoubtAbout = (incident: DedupIncident, other: DedupIncident): Dedup
  * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for that
  * alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a reviewer does, or
  * the merge itself when it is between the two. Each then counts as it stood without that doubt. A doubt about a third is
- * apart from the crime: whoever has it still confirms the cause or gives the date that the other was waiting for, and that doubt is what is left.
+ * apart from the crime: whoever has it still confirms the cause or gives the date or the place that the other was waiting for, and that doubt is what is left.
  * So `kept` takes over the doubt of `absorbed` about a third when it was in doubt with `absorbed` or was waiting for that, unless it has one of its own.
  */
 export function merge(kept: DedupIncident, absorbed: DedupIncident): Merged {
@@ -394,8 +394,11 @@ export function merge(kept: DedupIncident, absorbed: DedupIncident): Merged {
       standing = incoming;
       possibleDuplicateOf ??= incoming.possibleDuplicateOf;
     }
-    // A report that gives no date still gives the place that a dated one was waiting for.
-    else if (hasUnknownDate(incoming) && target.reviewReason === "unresolved_location" && place.location) standing = CONFIRMED;
+    // Nobody doubted its crime, only where it was. A report with a doubt of its own still gives the place, and leaves its doubt about a third.
+    else if (target.reviewReason === "unresolved_location" && place.location) {
+      standing = CONFIRMED;
+      possibleDuplicateOf ??= incoming.possibleDuplicateOf;
+    }
     if (incoming.status === "dismissed") standing = dismissed(datedByIncoming ? incoming : target, "ruled_out");
   }
   if (possibleDuplicateOf !== null) standing = asPossibleDuplicate(standing);

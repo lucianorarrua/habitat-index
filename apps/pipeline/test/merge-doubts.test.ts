@@ -24,6 +24,7 @@ const STANDINGS = {
   "in doubt with the other": ["possible_duplicate", "other"],
   "in doubt with a third": ["possible_duplicate", "third"],
   "of unknown date": ["unknown_date", null],
+  "with no place": ["unresolved_location", null],
   "of unconfirmed cause": ["unconfirmed_cause", null],
   "of unconfirmed cause, in doubt with the other": ["unconfirmed_cause", "other"],
   "of unconfirmed cause, in doubt with a third": ["unconfirmed_cause", "third"],
@@ -49,11 +50,13 @@ beforeEach(async () => {
   await pipeline.loadSources([AIRE]);
 });
 
+const hasPlace = (before: Before) => STANDINGS[before][0] !== "unresolved_location";
+
 async function given(before: { kept: Before; absorbed: Before }): Promise<Ids> {
   llm.judgeSays("different");
   const urls = [];
   for (const [i, [title, latitude]] of Object.entries(PLACES).entries()) {
-    llm.script(`nota-${i}-fin`, { incidents: [{ crimeType: "robo", title, neighborhood: null, locationText: `Lugar ${i}`, locationPrecision: "address" }] });
+    llm.script(`nota-${i}-fin`, { incidents: [{ crimeType: "robo", title, neighborhood: "Candioti", locationText: `Lugar ${i}`, locationPrecision: "address" }] });
     georef.knows(`Lugar ${i}`, [-60.7, latitude]);
     urls.push(await publish(`nota-${i}-fin`, "Un robo."));
   }
@@ -65,13 +68,15 @@ async function given(before: { kept: Before; absorbed: Before }): Promise<Ids> {
     const third = `third of ${name}` as const;
     await stand(name, reason, doubts === "third" ? third : doubts && (name === "kept" ? "absorbed" : "kept"));
     if (doubts === "third") await stand(third, "possible_duplicate", name);
+    if (!hasPlace(before[name])) await db.execute(sql`UPDATE incident SET location = NULL, geocoded_precision = NULL, urban_area_slug = NULL, location_text = 'un descampado' WHERE id = ${ids[name]}`);
   }
   llm.judgeSays((a, b) => ([a, b].every((title) => ["kept", "absorbed"].includes(title)) ? "same" : "different"));
   await db.execute(sql`TRUNCATE duplicate_verdict`);
   return ids;
 }
 
-const isCertain = (before: Before) => [null, "possible_duplicate"].includes(STANDINGS[before][0]);
+/** Whether nobody doubts its crime: one with no place lacks only that. */
+const isCertain = (before: Before) => [null, "possible_duplicate", "unresolved_location"].includes(STANDINGS[before][0]);
 const isUnconfirmed = (before: Before) => STANDINGS[before][0] === "unconfirmed_cause";
 const doubtsThird = (before: Before) => STANDINGS[before][1] === "third";
 
@@ -92,13 +97,15 @@ describe("no doubt is left hanging when two Incidents merge", () => {
     if (doubtsThird(absorbed)) expect(after["third of absorbed"]!.doubts).toBe("kept");
 
     if (isCertain(kept) || isCertain(absorbed)) expect(after.kept!.reason).not.toBe("unconfirmed_cause");
+    const isPlaced = hasPlace(kept) || hasPlace(absorbed);
+    if (isPlaced) expect(after.kept!.reason).not.toBe("unresolved_location");
 
     // The model tells the thirds apart: only what neither note settled is still pending.
     await pipeline.reprocessIncidents({ apply: true });
     const settled = await standings(ids);
     expect([settled["third of kept"]!.status, settled["third of absorbed"]!.status]).toEqual(["confirmed", "confirmed"]);
-    const isSettled = isCertain(kept) || isCertain(absorbed);
-    const pendingFor = isUnconfirmed(kept) || isUnconfirmed(absorbed) ? "unconfirmed_cause" : "unknown_date";
+    const isSettled = isPlaced && (isCertain(kept) || isCertain(absorbed));
+    const pendingFor = !isPlaced ? "unresolved_location" : isUnconfirmed(kept) || isUnconfirmed(absorbed) ? "unconfirmed_cause" : "unknown_date";
     expect(settled.kept).toMatchObject(isSettled ? { status: "confirmed", reason: null, doubts: null } : { status: "pending_review", reason: pendingFor, doubts: null });
   });
 
@@ -108,7 +115,7 @@ describe("no doubt is left hanging when two Incidents merge", () => {
     await pipeline.resolveIncident(ids.absorbed!, { action: "merge", into: ids.kept! });
 
     const after = await standings(ids);
-    const isPending = (isUnconfirmed(kept) && isUnconfirmed(absorbed)) || (kept === "of unknown date" && absorbed === "of unknown date");
+    const isPending = (!hasPlace(kept) && !hasPlace(absorbed)) || (isUnconfirmed(kept) && isUnconfirmed(absorbed)) || (kept === "of unknown date" && absorbed === "of unknown date");
     expect(after.kept).toMatchObject({ status: isPending ? "pending_review" : "confirmed", doubts: isPending && doubtsThird(kept) ? "third of kept" : null });
     // The reviewer looks at it on its own, as when the one it was in doubt with is dismissed.
     if (doubtsThird(absorbed)) expect(after["third of absorbed"]).toMatchObject({ status: "pending_review", reason: "possible_duplicate", doubts: null });
