@@ -29,6 +29,7 @@ colors:
   price-band-1: "#143a66"
   hatch: "#b4bcb6"
   hatch-strong: "#8f9a94"
+  hatch-crossed: "#7f8a84"
 typography:
   title:
     fontFamily: "Asap Variable, system-ui, sans-serif"
@@ -164,6 +165,7 @@ Si un núcleo usa menos Franjas, los extremos son siempre Niebla y Ciruela, y la
 
 **Celdas sin Franja,** en las dos Capas. No llevan un color de la escala, porque cualquiera se leería como un resultado.
 - **Datos insuficientes:** rayado diagonal fino, Rayado (#b4bcb6) sobre Cemento. En las muestras de la leyenda y del panel, Rayado fuerte (#8f9a94), porque son chicas.
+- **Datos insuficientes, con Hechos adentro:** el mismo rayado cruzado con otro en sentido contrario, en Rayado cruzado (#7f8a84) sobre Cemento, con líneas de 1,1px cada 6px. Solo en la Capa de seguridad, cuando al menos uno de los Hechos que cuentan para el índice está en esa misma Celda. Es más oscuro y tiene otro dibujo, así que no depende solo del color, y es gris porque no es una Franja: dice que ahí se publicó algo, no cuánto ni cómo se compara. En las muestras va del mismo color.
 - **No residencial:** el mapa de siempre, sin ninguna marca. Son sobre todo islas, bañados y campo, y marcarlas llevaría la vista adonde no vive casi nadie.
 
 ### Quaternary: la escala de Franjas de costo
@@ -308,7 +310,7 @@ Con otra cantidad de Franjas, las frases de los extremos no cambian; las demás 
 
 **Leyenda,** debajo del selector:
 - Las Franjas en una fila, de la 5 a la 1, cada una con su número. Va de claro a oscuro, como la de Gravedad. En los extremos, «Menos hechos o más leves» y «Más hechos o más graves».
-- «Datos insuficientes», con su rayado, y «Sin marca: casi no hay viviendas», con el color del suelo.
+- «Datos insuficientes», con su rayado; «Hubo hechos, faltan datos para compararlo», con el rayado cruzado; y «Sin marca: casi no hay viviendas», con el color del suelo.
 - «Compara partes de Gran Santa Fe entre sí, con todos los tipos de delito de los últimos 24 meses. Los filtros de abajo no lo cambian.» Los meses salen del corte de la Capa exportada. Sigue el enlace «Cómo se calcula».
 
 **Leyenda compacta,** solo en el celular y la tableta: «Índice de seguridad», las Franjas sin números, y «Menos hechos» y «Más» en los extremos. Es un botón que abre la hoja «Capa y filtros». No aparece con la Capa apagada ni con una hoja abierta.
@@ -331,6 +333,7 @@ Cada Hecho abre su detalle, que arriba suma **«Volver al hexágono»**; la Celd
 
 **Sin Franja,** el encabezado es Junta con texto Tinta, y no hay suma ponderada:
 - **Datos insuficientes:** «No hay suficientes hechos publicados cerca para comparar». Debajo, «No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado», y los Hechos cercanos que trae la exportación, sin su aporte, o que no hay ninguno.
+- **Datos insuficientes, con Hechos adentro:** el hexágono lleva el rayado cruzado y el título es «Hubo hechos, faltan datos para compararlo». Debajo, «No hay suficientes hechos publicados cerca para comparar. Puede que haya habido otros que los medios no contaron», y los mismos Hechos cercanos.
 - **No residencial:** «Acá casi no hay viviendas». Debajo, por qué no entra en la comparación y, si hubo Hechos, que cuentan para los hexágonos vecinos.
 
 ### Panel de Zona
@@ -371,7 +374,7 @@ No hay casilla para apagarla: sin colores no queda nada para ver.
 **Leyenda**
 - «Precio pedido de venta de casas y departamentos, en dólares por m² cubierto (mediana). Avisos activos en diciembre de 2026.» Con un tipo elegido, nombra solo ese.
 - Las Franjas en una fila, de la 5 a la 1. Cada una lleva su precio más bajo y el más alto («256 a 486»), en dos líneas si no entran. En los extremos, «Precio más bajo» y «Más alto».
-- «Datos insuficientes», con su rayado, y «Sin marca: casi no hay viviendas».
+- «Datos insuficientes», con su rayado, y «Sin marca: casi no hay viviendas». El rayado cruzado no existe en esta Capa.
 - «Compara partes de Gran Santa Fe entre sí. Fuente: avisos publicados en un buscador inmobiliario.» y «Cómo se calcula», que abre la metodología en la parte de costo.
 
 **Leyenda compacta,** solo en el celular y la tableta: «Venta, US$ por m²», o «Casas» o «Departamentos» en lugar de «Venta» si se eligió un tipo; las Franjas sin números, y «Más bajo» y «Más alto» en los extremos. Es un botón que abre la hoja «Leyenda». No aparece con una hoja abierta.
@@ -395,6 +398,7 @@ En `/metodologia`, para leer y no para operar. Explica los dos índices, cada un
 - **Encabezado:** una barra verde zaguán con el nombre del producto y «Volver al mapa», que lo deja como estaba: posición, Capa, vista y filtros.
 - **Cuerpo:** una sola columna de hasta 68 caracteres sobre Cemento claro, con texto Body, subtítulos Title y sin tarjetas. Las tablas (Gravedades, parámetros, fuentes) usan líneas Junta.
 - Las escalas de Franjas y de Gravedad se ven igual que en el panel.
+- Los hexágonos sin Franja se explican con las muestras y los nombres de la leyenda, incluido «Hubo hechos, faltan datos para compararlo» en la parte de seguridad.
 - Los límites tienen su propia sección en cada índice, con el mismo peso que la fórmula, y no van en letra chica.
 - **La parte del costo de vivienda dice:** de dónde salen los avisos, y que la cuenta es pública pero los avisos no se publican, así que no se puede repetir desde el origen solo con lo que hay en el repo; qué avisos cuentan y cuáles no; que «Todas» mezcla casas y departamentos, y que donde predominan los departamentos el precio sube también por eso; cómo se arma la mediana y el mínimo de avisos; que son precios pedidos y no de cierre; que la superficie es la que informa el aviso y la ubicación es aproximada; y que con pocos avisos el valor puede cambiar mucho de un mes a otro.
 - Si una Capa no carga, el texto se lee igual, cada valor de su parte dice «sin dato» y un aviso al principio de esa parte explica por qué.
@@ -436,7 +440,7 @@ Solo para mostrar de dónde sale algo: el detalle y los paneles entran en 180ms 
 ### Acceso sin mapa
 Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mismos Hechos filtrados en una lista, que también dice cuántos faltan por no tener una ubicación precisa. Sin eso, el mapa no se puede usar con lector de pantalla.
 
-Con Seguridad, la lista tiene dos vistas, «Hechos» e «Índice». **«Índice»** tiene un encabezado por Franja, de la 1 a la 5, con su frase, y debajo sus hexágonos por suma ponderada, de mayor a menor. Cada uno se nombra por su «Cerca de…», dice su suma y cuántos Hechos cuentan, y abre su panel. Al final, los de datos insuficientes que tienen Hechos cerca, y cuántos más no tienen Franja y por qué.
+Con Seguridad, la lista tiene dos vistas, «Hechos» e «Índice». **«Índice»** tiene un encabezado por Franja, de la 1 a la 5, con su frase, y debajo sus hexágonos por suma ponderada, de mayor a menor. Cada uno se nombra por su «Cerca de…», dice su suma y cuántos Hechos cuentan, y abre su panel. Al final, los de «Hubo hechos, faltan datos para compararlo», con cuántos hay adentro y cuántos cerca; los demás de datos insuficientes que tienen Hechos cerca; y cuántos más no tienen Franja y por qué.
 
 **Con Costo de vivienda,** el enlace dice «Ver los precios como lista» y abre una sola vista: el selector de tipo de vivienda arriba y un encabezado por Franja, de la 1 a la 5, con su frase. Debajo, sus hexágonos del precio más alto al más bajo, cada uno con su «Cerca de…», su precio y cuántos avisos cuentan. Al final, cuántos no tienen precio y por qué, y la fuente, sin enlace.
 

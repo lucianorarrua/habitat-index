@@ -72,6 +72,8 @@ export const exportSecurityLayer =
     const { urbanArea, generatedAt } = incidentExport;
     const { parameters, counted, census, compute } = await securityIndexInputs(areas, configured)(incidentExport);
     const cells = compute(counted);
+    const placedIn = new Map(counted.map((incident) => [incident.id, incident.placedIn]));
+    const isOwn = (h3: string, id: string) => placedIn.get(id)!.some(({ cell }) => cell === h3);
 
     const result = securityLayerExportSchema.safeParse({
       version: SECURITY_LAYER_SCHEMA_VERSION,
@@ -79,7 +81,12 @@ export const exportSecurityLayer =
       generatedAt,
       parameters,
       sources: [census],
-      cells: cells.map(({ contributions, ...cell }) => ({ ...cell, incidentCount: contributions.length, topIncidents: contributions.slice(0, TOP_INCIDENTS) })),
+      cells: cells.map(({ contributions, ...cell }) => ({
+        ...cell,
+        incidentCount: contributions.length,
+        ownIncidentCount: contributions.filter(({ id }) => isOwn(cell.h3, id)).length,
+        topIncidents: contributions.slice(0, TOP_INCIDENTS),
+      })),
       zones: zonesOf(cells),
     } satisfies SecurityLayerExport);
     if (!result.success) throw new InvalidLayerExport(`The security Layer of ${urbanArea} does not match the schema: ${result.error.message}`);

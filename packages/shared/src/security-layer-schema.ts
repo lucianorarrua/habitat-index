@@ -3,7 +3,7 @@ import { EXPORT_WINDOW_MONTHS } from "./export-window.ts";
 import { bandCount, bandScaleSchema, cellIndexSchema, layerGridParameters, layerSourceSchema, layerZoneSchema, zonesCover } from "./layer-schema.ts";
 
 /** Format of the static file with an urban area's security Layer (Capa del Índice de seguridad), next to the Incidents one. */
-export const SECURITY_LAYER_SCHEMA_VERSION = 1;
+export const SECURITY_LAYER_SCHEMA_VERSION = 2;
 
 /** How many of a Cell's Incidents the Layer lists: those that contribute the most. */
 export const TOP_INCIDENTS = 5;
@@ -33,6 +33,8 @@ const cellFields = {
   h3: cellIndexSchema,
   /** How many Incidents contribute, its own and its neighbors'. */
   incidentCount: z.int().nonnegative(),
+  /** How many of those are in the Cell itself, not in a neighbor. */
+  ownIncidentCount: z.int().nonnegative(),
   /** The Incidents that contribute the most, up to `TOP_INCIDENTS`, from most to least. Every one is in the Incidents export. */
   topIncidents: z.array(z.object({ id: z.string().min(1), contribution: z.number().positive() })).max(TOP_INCIDENTS),
 };
@@ -61,6 +63,7 @@ export const securityLayerExportSchema = z
     zones: z.array(layerZoneSchema),
   })
   .refine(({ parameters, cells }) => cells.every(({ band }) => band === null || band <= bandCount(parameters.bandScale)), "a Cell's Band is not on the scale")
+  .refine(({ cells }) => cells.every(({ ownIncidentCount, incidentCount }) => ownIncidentCount <= incidentCount), "a Cell has more Incidents of its own than Incidents that contribute")
   .refine(({ cells, zones }) => zonesCover(cells, zones), "every Cell with a Band has to be in exactly one Zone, of its same Band, and no other Cell in any");
 
 export type SecurityLayerExport = z.infer<typeof securityLayerExportSchema>;

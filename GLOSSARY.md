@@ -33,8 +33,8 @@ _Code_: CensusTract
 _Code_: status `non_residential`; el umbral, `minDwellingsPerKm2`
 
 **Celda con datos insuficientes**:
-**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de costo, el mínimo se compara con la suma del peso del anillo de cada **Aviso** cercano. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
-_Code_: status `insufficient_data` (las que tienen **Franja**: `banded`)
+**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de costo, el mínimo se compara con la suma del peso del anillo de cada **Aviso** cercano. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**. En la de seguridad, el mapa distingue la que tiene adentro algún **Hecho** de los que cuentan para el índice.
+_Code_: status `insufficient_data` (las que tienen **Franja**: `banded`); los **Hechos** de adentro, `ownIncidentCount`
 
 ## Índices
 

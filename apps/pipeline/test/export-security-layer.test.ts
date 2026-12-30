@@ -106,7 +106,7 @@ describe("export the security Layer", () => {
 
     const { layer } = await exportLayer();
 
-    expect(layer).toMatchObject({ version: 1, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters });
+    expect(layer).toMatchObject({ version: 2, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters });
     expect(layer.sources).toEqual([{ id: "census", name: "Census", attribution: "Whoever made it", version: "1.3.1" }]);
     expect((await read("incidents.json")).generatedAt).toBe(layer.generatedAt);
   });
@@ -178,6 +178,39 @@ describe("export the security Layer", () => {
       const named = new Set(layer.cells.flatMap((c) => c.topIncidents.map((i) => i.id)));
       expect(exported).toHaveLength(2);
       expect([...named].sort()).toEqual([...exported].sort());
+    });
+  });
+
+  describe("how many of the Incidents are in the Cell itself", () => {
+    it("counts them apart from its neighbors', with a Band or without", async () => {
+      await given([...times(2, { at: DOWNTOWN }), { at: NEIGHBOR }]);
+
+      const { cell } = await exportLayer();
+
+      expect(cell(DOWNTOWN)).toMatchObject({ status: "banded", incidentCount: 3, ownIncidentCount: 2 });
+      // Its own one and half of each of the two beside it.
+      expect(cell(NEIGHBOR)).toMatchObject({ status: "banded", incidentCount: 3, ownIncidentCount: 1 });
+      const opposite = gridRing(DOWNTOWN, 1).find((h3) => gridDistance(h3, NEIGHBOR) === 2)!;
+      expect(cell(opposite)).toMatchObject({ status: "insufficient_data", incidentCount: 2, ownIncidentCount: 0 });
+    });
+
+    it("counts more than the ones it lists", async () => {
+      await given(times(7, { at: DOWNTOWN }));
+
+      const { cell } = await exportLayer();
+
+      expect(cell(DOWNTOWN).topIncidents).toHaveLength(5);
+      expect(cell(DOWNTOWN).ownIncidentCount).toBe(7);
+    });
+
+    it("leaves out those that do not count for the index: known only by neighborhood, or past the cutoff", async () => {
+      await given([{ at: DOWNTOWN, precision: "neighborhood" }, { at: DOWNTOWN, on: "2026-06-23" }, { at: DOWNTOWN }]);
+      parameters.cutoffMonths = 6;
+
+      const { cell } = await exportLayer();
+
+      expect((await read("incidents.json")).incidents).toHaveLength(3);
+      expect(cell(DOWNTOWN)).toMatchObject({ status: "insufficient_data", incidentCount: 1, ownIncidentCount: 1 });
     });
   });
 

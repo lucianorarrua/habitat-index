@@ -111,6 +111,15 @@ describe("the Cells as a list", () => {
     expect(bands.map(({ band, cells }) => [band, cells.map(({ h3 }) => h3)])).toEqual([[1, ["c", "b"]], [2, ["d"]], [3, []], [4, []], [5, ["a"]]]);
   });
 
+  it("sets apart the ones with insufficient data and Incidents of their own", () => {
+    const { withOwnIncidents, insufficient } = listCells(
+      layerOf([withoutBand("a", "insufficient_data", 1, 1), withoutBand("b", "insufficient_data", 5), withoutBand("c", "insufficient_data", 3, 1), withoutBand("d", "non_residential", 2, 2)]),
+    );
+
+    expect(withOwnIncidents.map(({ h3 }) => h3)).toEqual(["c", "a"]);
+    expect(insufficient.map(({ h3 }) => h3)).toEqual(["b"]);
+  });
+
   it("then has the ones with insufficient data and Incidents nearby, and only counts the others", () => {
     const { insufficient, withoutIncidents, nonResidential } = listCells(
       layerOf([withoutBand("a", "insufficient_data", 1), withoutBand("b", "insufficient_data"), withoutBand("c", "insufficient_data", 4), withoutBand("d", "non_residential", 2), withoutBand("e", "non_residential")]),

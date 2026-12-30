@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { SEVERITY_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { ExternalLink } from "./external-link.tsx";
-import { HATCHED_SAMPLE } from "./ground.ts";
+import { CROSSED_SAMPLE, HATCHED_SAMPLE } from "./ground.ts";
 import { HOUSING_TITLE, HousingMethodology } from "./housing-methodology.tsx";
 import { SecurityScale } from "./layer-legend.tsx";
 import { HOUSING_PART, SECURITY_PART } from "./methodology-link.tsx";
@@ -11,6 +11,7 @@ import { Limit, MissingValues, missingText, Parameter, Part, Section, Source, Su
 import { cutsText, exampleWeights, formatWeight, layerValues } from "./methodology.ts";
 import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
 import { SeverityScale } from "./severity-scale.tsx";
+import { UNCOMPARED_INCIDENTS_TEXT } from "./text.ts";
 import type { Load } from "./use-export.ts";
 
 type SecurityProps = { layer: Load<SecurityLayerExport>; area: Load<UrbanAreaExport>; onRetry: () => void };
@@ -189,6 +190,10 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
           No hay suficientes hechos publicados cerca para comparar. Para decidirlo se suma el Peso por antigüedad × cercanía de cada Hecho, sin su
           Gravedad. Si el total no llega al mínimo ({values?.minData ?? missing}), el hexágono queda sin Franja y se ve rayado. Como referencia,
           un Hecho de hoy en el mismo hexágono suma 1. No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado.
+        </Unbanded>
+        <Unbanded title={UNCOMPARED_INCIDENTS_TEXT} sample={CROSSED_SAMPLE}>
+          Es un hexágono con datos insuficientes en el que pasó al menos uno de los Hechos que cuentan, no solo cerca. Tampoco lleva Franja, porque el
+          mínimo es el mismo para todos. En el mapa se ve con el rayado cruzado, para que no parezca que ahí no se publicó nada.
         </Unbanded>
         <Unbanded title="Celda no residencial">
           Casi no hay viviendas, como en las islas, los bañados y el campo. El censo cuenta las viviendas por <strong>Radio censal</strong>, una

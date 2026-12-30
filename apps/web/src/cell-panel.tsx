@@ -4,9 +4,10 @@ import { SECURITY_BANDS } from "./bands.ts";
 import { CellCard, NON_RESIDENTIAL_TITLE, NonResidentialText } from "./cell-card.tsx";
 import { type BandedCell, isBanded, neighborWeightText, topIncidentsOf } from "./cells.ts";
 import { Figure, WeightedSum } from "./figure.tsx";
+import { lacksDataWithIncidents } from "./ground-layer.ts";
 import { IncidentRow } from "./incident-row.tsx";
 import { MethodologyLink } from "./methodology-link.tsx";
-import { countIncidents, dateText, formatNumber, formatSum, missingIncidentsText, placeText } from "./text.ts";
+import { countIncidents, dateText, formatNumber, formatSum, missingIncidentsText, placeText, UNCOMPARED_INCIDENTS_TEXT } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 
 type Props = {
@@ -79,9 +80,12 @@ export function CellPanel({ ref, cell, name, layer, incidents, incidentsStatus, 
   );
 }
 
+const NOT_ENOUGH_INCIDENTS = "No hay suficientes hechos publicados cerca para comparar";
+
 function titleOf(cell: SecurityCell, bands: number): string {
   if (isBanded(cell)) return SECURITY_BANDS.phrase(cell.band, bands);
-  return cell.status === "insufficient_data" ? "No hay suficientes hechos publicados cerca para comparar" : NON_RESIDENTIAL_TITLE;
+  if (lacksDataWithIncidents(cell)) return UNCOMPARED_INCIDENTS_TEXT;
+  return cell.status === "insufficient_data" ? NOT_ENOUGH_INCIDENTS : NON_RESIDENTIAL_TITLE;
 }
 
 function Banded({ cell, layer, children }: { cell: BandedCell; layer: SecurityLayerExport; children: ReactNode }) {
@@ -102,7 +106,11 @@ function Insufficient({ cell, parameters, children }: { cell: SecurityCell; para
   const { incidentCount, topIncidents } = cell;
   return (
     <>
-      <p className="mb-5">No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado.</p>
+      <p className="mb-5">
+        {lacksDataWithIncidents(cell)
+          ? `${NOT_ENOUGH_INCIDENTS}. Puede que haya habido otros que los medios no contaron.`
+          : "No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado."}
+      </p>
       {incidentCount === 0 ? (
         <p>No hay ningún hecho publicado cerca en los últimos {parameters.cutoffMonths} meses.</p>
       ) : (

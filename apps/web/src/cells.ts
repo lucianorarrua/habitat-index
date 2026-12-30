@@ -1,6 +1,6 @@
 import { bandCount, type ExportedIncident, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { latLngToCell } from "h3-js";
-import type { GroundCell, GroundLayer } from "./ground-layer.ts";
+import { type GroundCell, type GroundLayer, lacksDataWithIncidents } from "./ground-layer.ts";
 import { type Neighborhood, neighborhoodKey } from "./neighborhoods.ts";
 
 export type BandedCell = Extract<SecurityCell, { status: "banded" }>;
@@ -76,7 +76,9 @@ export function worthText(ringWeights: number[]): string {
 /** What the list of Cells shows. */
 export type CellListing = {
   bands: { band: number; cells: BandedCell[] }[];
-  /** With insufficient data, but some Incident nearby. */
+  /** With insufficient data, but some Incident in the Cell itself. */
+  withOwnIncidents: SecurityCell[];
+  /** With insufficient data and Incidents only nearby. */
   insufficient: SecurityCell[];
   /** How many have insufficient data and no Incident nearby. */
   withoutIncidents: number;
@@ -90,7 +92,8 @@ export function listCells({ cells, parameters }: SecurityLayerExport): CellListi
   const nearIncidents = insufficient.filter(({ incidentCount }) => incidentCount > 0).sort((a, b) => b.incidentCount - a.incidentCount);
   return {
     bands: Array.from({ length: bandCount(parameters.bandScale) }, (_, i) => ({ band: i + 1, cells: banded.filter(({ band }) => band === i + 1) })),
-    insufficient: nearIncidents,
+    withOwnIncidents: nearIncidents.filter(lacksDataWithIncidents),
+    insufficient: nearIncidents.filter((cell) => !lacksDataWithIncidents(cell)),
     withoutIncidents: insufficient.length - nearIncidents.length,
     nonResidential: cells.filter(({ status }) => status === "non_residential").length,
   };

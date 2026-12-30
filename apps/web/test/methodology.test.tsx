@@ -111,6 +111,7 @@ const TEXT = [
   "Los ubicados solo por Barrio.",
   "Los pendientes de revisión.",
   "Celda con datos insuficientes",
+  "Hubo hechos, faltan datos para compararlo",
   "Celda no residencial",
   "en la parte que está dentro de Gran Santa Fe",
   "Si la fecha es aproximada, se cuenta desde esa fecha.",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CellList } from "../src/cell-list.tsx";
-import { banded, layerOf } from "./layer-fixture.ts";
+import { banded, layerOf, withoutBand } from "./layer-fixture.ts";
 import { read } from "./read-markup.ts";
 
 const layer = layerOf([banded("88b24d36e7fffff", { weightedSum: 50.14 })]);
@@ -17,6 +17,15 @@ describe("the Cells as a list, for whoever cannot use the map", () => {
     const text = read(<CellList layer={two} nameOf={() => null} incidentsStatus={undefined} onSelect={() => {}} />);
 
     expect(text.split("Más alta es más hechos cerca, o más graves. En Gran Santa Fe va de 7,2 a 50,1.")).toHaveLength(2);
+  });
+
+  it("tells apart the Cells with Incidents but not enough data, with how many are inside", () => {
+    const cells = layerOf([withoutBand("88b24d36e7fffff", "insufficient_data", 3, 1), withoutBand("88b24d36e5fffff", "insufficient_data", 2, 2), withoutBand("88b24d36e1fffff", "insufficient_data", 1)]);
+    const text = read(<CellList layer={cells} nameOf={() => "Cerca de Roma"} incidentsStatus={undefined} onSelect={() => {}} />);
+    const [, own, nearby] = text.split(/Hubo hechos, faltan datos para compararlo|Datos insuficientes/);
+
+    expect(own).toContain("Cerca de Roma1 hecho adentro y 2 hechos cerca. | Cerca de Roma2 hechos adentro. |");
+    expect(nearby).toContain("Cerca de Roma1 hecho cerca. |");
   });
 
   it("is still there without the Incidents, and says that they did not load", () => {
