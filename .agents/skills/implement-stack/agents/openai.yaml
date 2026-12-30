@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement Stack"
+  short_description: "Build a set of issues as one stacked PR per ticket."
+policy:
+  allow_implicit_invocation: false
