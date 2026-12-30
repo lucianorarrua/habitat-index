@@ -67,9 +67,17 @@ En ningún caso una duda corta la búsqueda: si otro **Hecho** es el mismo segú
 
 Cuando una unión le cambia al **Hecho** el tipo, el lugar, la fecha o el estado, se lo compara de nuevo con los demás, en la misma corrida, hasta que ninguna unión lo cambie. Una duda que aparece recién ahí no saca a ninguno del mapa. Si la duda ya estaba, vale la última respuesta: si ahora el juez dice "distintos", los dos quedan en el mapa.
 
-Si se unen dos **Hechos** que eran posible duplicado uno del otro, la duda queda resuelta: el que queda se confirma, salvo que estuviera pendiente también por otro motivo. Una duda con un tercero se conserva.
+Si se unen dos **Hechos** que eran posible duplicado uno del otro, la duda queda resuelta: el que queda se confirma, salvo que siga pendiente por otro motivo que ninguno de los dos resuelve. Por ejemplo, si uno era una muerte con causa sin confirmar y el otro un homicidio que solo estaba pendiente por esa duda, el que queda se confirma.
 
-Antes no se hacía (#75), y por eso quedaron separados en la **Carga histórica** tres pares que el juez reconoce: `a4ee70c2` con `f7311516` y con `0c27ed40` (la barbería de Espora al 3200), y `512de94e` / `4a4a020a` (San Lorenzo, 2026-05-31). En la barbería, dos notas contaron un herido y el juez dudó. Después llegó la nota de la muerte, que se unió a uno de los dos y lo convirtió en homicidio, pero nadie volvió a comparar ese homicidio con el otro herido. En San Lorenzo, dos notas del 31 de mayo contaron un herido cada una y quedaron como dos **Hechos**. El 14 de junio salieron dos notas de la muerte, a las 15:15 y a las 15:49, y cada una está en un **Hecho** distinto. Eso es compatible con que los dos hayan pasado a homicidio por separado, sin que nadie los volviera a comparar, pero no lo prueba: el orden de las uniones no quedó guardado.
+Si el **Hecho** absorbido estaba en duda con un tercero, ese tercero sigue pendiente, ahora como posible duplicado del que queda. El que queda depende de cómo estaba:
+
+- si estaba confirmado, sigue en el mapa y la duda la conserva solo el tercero;
+- si estaba en duda con el absorbido, o si toma de él la fecha que no tenía, también toma su duda, y los dos quedan pendientes;
+- si estaba pendiente por otra cosa, sigue como estaba.
+
+El próximo `reprocess` vuelve a comparar al tercero. Cuando la unión la hace una persona (`resolve <id> merge`), el que queda no toma esa duda, y el tercero que estaba en duda con el absorbido queda pendiente para que lo revise una persona, sin apuntar a ninguno.
+
+Antes no se hacía (#75), y por eso quedaron separados en la **Carga histórica** tres pares que el juez reconoce: `a4ee70c2` con `f7311516` y con `0c27ed40` (la barbería de Espora al 3200), y `512de94e` / `4a4a020a` (San Lorenzo, 2026-05-31). En la barbería, dos notas contaron un herido y el juez dudó. Después llegó la nota de la muerte, que se unió a uno de los dos y lo convirtió en homicidio, pero nadie volvió a comparar ese homicidio con el otro herido. En San Lorenzo, tres notas del 31 de mayo contaron un herido y quedaron en dos **Hechos**: dos notas en uno y la tercera en el otro. El 14 de junio salieron dos notas de la muerte, a las 15:15 y a las 15:49, y cada una está en un **Hecho** distinto. Eso es compatible con que los dos hayan pasado a homicidio por separado, sin que nadie los volviera a comparar, pero no lo prueba: el orden de las uniones no quedó guardado.
 
 En `duplicate_verdict` no hay ninguna respuesta para esos tres pares con los datos que tienen hoy: nunca se preguntó.
 

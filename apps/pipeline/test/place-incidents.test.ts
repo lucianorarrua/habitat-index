@@ -527,6 +527,60 @@ describe("a possible duplicate that a merge changes", () => {
     ]);
   });
 
+  describe("when a later note tells it is another one", () => {
+    /** The kiosk's robbery and the shop's are in doubt; with the note that tells its door, the model says the kiosk's is `one` and no other. */
+    const settleAs = async (one: string, ...before: string[]) => {
+      georef.knows("Moreno 3700", [-60.7, -31.638]);
+      llm.judgeSays((a, b) => (isPair(a, b, "Kiosco", "Comercio") ? "unsure" : "different"));
+      await settle([await publish("a", "Un kiosco."), await publish("b", "Un comercio."), ...(await Promise.all(before.map((body) => publish("c", body))))]);
+      expect((await standings()).slice(0, 2).map(([title, status, , other]) => [title, status, other])).toEqual([
+        ["Comercio", "pending_review", "Kiosco"],
+        ["Kiosco", "pending_review", "Comercio"],
+      ]);
+      llm.judgeSays((a, b) => (isPair(a, b, "Kiosco", "Detalle") || isPair(a, b, "Kiosco", one) ? "same" : "different"));
+      await settle([await publish("d", "Un detalle.", "2026-12-02")]);
+      return standings();
+    };
+    const reprocessed = async () => {
+      await pipeline.reprocessIncidents({ apply: true });
+      return standings();
+    };
+
+    it("the one left in doubt points to the confirmed one that absorbed it, and reprocessing settles it", async () => {
+      llm.script("quiosquero", { incidents: [{ ...ROBBERY, title: "Quiosquero", locationText: "Moreno 3700" }] });
+
+      expect(await settleAs("Quiosquero", "Un quiosquero.")).toEqual([
+        ["Comercio", "pending_review", "possible_duplicate", "Quiosquero"],
+        ["Quiosquero", "confirmed", null, null],
+      ]);
+      expect(await reprocessed()).toEqual([
+        ["Comercio", "confirmed", null, null],
+        ["Quiosquero", "confirmed", null, null],
+      ]);
+    });
+
+    it("one with no known date takes its doubt along with its date, and reprocessing settles both", async () => {
+      llm.script("quiosquero", { incidents: [{ ...ROBBERY, title: "Quiosquero", locationText: "Moreno 3700", daysBeforePublication: null, undatedPast: true }] });
+
+      expect(await settleAs("Quiosquero", "Un quiosquero.")).toEqual([
+        ["Comercio", "pending_review", "possible_duplicate", "Quiosquero"],
+        ["Quiosquero", "pending_review", "possible_duplicate", "Comercio"],
+      ]);
+      expect(await reprocessed()).toEqual([
+        ["Comercio", "confirmed", null, null],
+        ["Quiosquero", "confirmed", null, null],
+      ]);
+    });
+
+    it.each(["kiosco", "comercio"])("a sure crime confirms the one it was in doubt with, whose cause was not confirmed, when that is the %s", async (unsure) => {
+      const [title, locationText, locationPrecision] = unsure === "kiosco" ? (["Kiosco", "Moreno al 3600", "street"] as const) : (["Comercio", "Jujuy 3000", "address"] as const);
+      llm.script(unsure, { incidents: [{ ...ROBBERY, title, locationText, locationPrecision, unconfirmedCause: true }] });
+
+      expect(await settleAs("Comercio")).toEqual([["Comercio", "confirmed", null, null]]);
+      expect(await reprocessed()).toEqual([["Comercio", "confirmed", null, null]]);
+    });
+  });
+
   describe("in the run that brings it in", () => {
     /** The shop's robbery is on the map, a note recalls the kiosk's with its door, and then comes the kiosk's own, placed only on its street. */
     const settleKiosk = async () => {

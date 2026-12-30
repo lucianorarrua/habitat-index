@@ -269,7 +269,7 @@ export function drizzlePlacementRepository(db: Db): PlacementRepository & Review
         await tx
           .update(incidents)
           .set({ possibleDuplicateOf: targetId })
-          .where(sql`${incidents.id} = ${merged.possibleDuplicateOf} AND ${incidents.possibleDuplicateOf} = ${incomingId}`);
+          .where(sql`${incidents.id} <> ${targetId} AND ${incidents.possibleDuplicateOf} = ${incomingId}`);
         await tx.delete(incidents).where(sql`${incidents.id} = ${incomingId}`);
         await tx
           .update(incidents)
