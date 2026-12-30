@@ -382,6 +382,13 @@ export function merge(target: DedupIncident, incoming: DedupIncident): Merged {
   };
 }
 
+/**
+ * Whether what `kept` became after a merge has to be compared with the others again: the merge changed what decides with which ones it is
+ * compared, that is, its type, its place, its date or where it stands.
+ */
+export const isComparedAnew = (kept: DedupIncident, merged: DedupIncident): boolean =>
+  merged.crimeType !== kept.crimeType || merged.location !== kept.location || merged.occurredOn !== kept.occurredOn || merged.status !== kept.status;
+
 /** Whether nobody doubts which crime it was: confirmed, or pending only as a possible duplicate or on its place. */
 const isCrimeCertain = ({ status, reviewReason }: Standing) =>
   status === "confirmed" || (status === "pending_review" && (reviewReason === "possible_duplicate" || reviewReason === "unresolved_location"));

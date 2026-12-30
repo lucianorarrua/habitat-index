@@ -176,10 +176,12 @@ it("asks a located one first about those with no place that name a place in comm
   }
   await settleInOrder("Sin lugar.", "Ajeno 1.", "Ajeno 2.", "Ajeno 3.");
   llm.seen.judge.length = 0;
-  llm.judgeSays((a, b) => ([a, b].includes("Homicidio sin lugar") ? "same" : "different"));
+  llm.judgeSays((a, b) => ([a, b].includes("Homicidio sin lugar") && [a, b].includes("Homicidio a tiros") ? "same" : "different"));
 
   const incidents = await settle([await publish("death", "Murió.")]);
 
-  expect(llm.seen.judge).toEqual([["Homicidio sin lugar", "Homicidio a tiros"]]);
+  // Now that it has a place, the one it was joined into asks about the others.
+  expect(llm.seen.judge[0]).toEqual(["Homicidio sin lugar", "Homicidio a tiros"]);
+  expect(llm.seen.judge.slice(1).map(([, asking]) => asking)).toEqual(Array(3).fill("Homicidio sin lugar"));
   expect(incidents).toHaveLength(4);
 });

@@ -709,7 +709,8 @@ describe("the same crime, told differently", () => {
       await publish("muerte", "El herido murió.", "2026-12-02"),
     ]);
 
-    expect(llm.seen.judge).toEqual([["Tiroteo", "Homicidio a tiros"], ["Pelea", "Homicidio a tiros"]]);
+    // The fight, now a homicide, is compared again: that doubt takes neither off the map.
+    expect(llm.seen.judge).toEqual([["Tiroteo", "Homicidio a tiros"], ["Pelea", "Homicidio a tiros"], ["Tiroteo", "Homicidio a tiros"]]);
     expect(incidents.map((i) => [i.crimeType, i.status, i.publicationUrls.length]).sort()).toEqual([
       ["balacera_sin_heridos", "confirmed", 1],
       ["homicidio", "confirmed", 2],
@@ -769,6 +770,63 @@ describe("the same crime, told differently", () => {
     expect(incidents).toMatchObject([{ status: "confirmed", crimeType: "homicidio", title: "Homicidio a tiros" }]);
     expect(incidents[0]!.publicationUrls).toHaveLength(2);
     expect(llm.seen.judge).toHaveLength(1);
+  });
+
+  describe("once a later report changes one", () => {
+    /** The model cannot tell whether two wounded are one, but it recognizes both in the note of the death. */
+    const knowsTheDeath = () => llm.judgeSays((a, b) => ([a, b].includes("Homicidio a tiros") ? "same" : "unsure"));
+
+    it("compares it again as what it became: two wounded in doubt are one homicide", async () => {
+      knowsTheDeath();
+      await settle([await publish("ataque", "Un hombre baleado."), await publish("arresto", "Un detenido.")]);
+      expect(await pipeline.extractedIncidents()).toHaveLength(2);
+
+      const incidents = await settle([await publish("muerte", "El herido murió.", "2026-12-02")]);
+
+      expect(incidents).toMatchObject([{ crimeType: "homicidio", status: "confirmed", title: "Homicidio a tiros", geocodedPrecision: "intersection" }]);
+      expect(incidents[0]!.publicationUrls).toHaveLength(3);
+      expect(await pipeline.deduplicateIncidents()).toMatchObject({ compared: 0 });
+    });
+
+    it("a doubt left by comparing it again takes neither off the map", async () => {
+      llm.script("detenido", { incidents: [{ crimeType: "herido_arma_fuego", title: "Otro herido", locationText: "Jujuy 3000", locationPrecision: "address" }] });
+      llm.script("vecino", { incidents: [{ crimeType: "herido_arma_fuego", title: "Vecino herido", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+      georef.knows("Jujuy 3000", FAR_BUT_CLOSE);
+      llm.judgeSays((a, b) => (a === "Vecino herido" && b === "Homicidio a tiros" ? "same" : [a, b].includes("Homicidio a tiros") ? "unsure" : "different"));
+      await settle([await publish("arresto", "Un detenido."), await publish("vecino", "Un vecino.")]);
+
+      const incidents = await settle([await publish("muerte", "El herido murió.", "2026-12-02")]);
+
+      expect(incidents.map((i) => [i.title, i.status, i.publicationUrls.length]).sort()).toEqual([
+        ["Homicidio a tiros", "confirmed", 2],
+        ["Otro herido", "confirmed", 1],
+      ]);
+      expect(llm.seen.judge.at(-1)).toEqual(["Otro herido", "Homicidio a tiros"]);
+    });
+
+    it("does not compare it again when the report changes neither its type, its place, its date nor where it stands", async () => {
+      knowsTheDeath();
+      await settle([await publish("ataque", "Un hombre baleado."), await publish("arresto", "Un detenido.")]);
+      llm.judgeSays((a, b) => (b === "Otra nota" ? (a === "Herido de varios disparos" ? "same" : "different") : "unsure"));
+      llm.script("otra nota", { incidents: [{ crimeType: "herido_arma_fuego", title: "Otra nota", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection", daysBeforePublication: 1 }] });
+      llm.seen.judge.length = 0;
+
+      await settle([await publish("otra", "Otra nota.", "2026-12-03")]);
+
+      expect(llm.seen.judge).toEqual([["Herido de varios disparos", "Otra nota"]]);
+    });
+
+    it("compares one that a report confirms with those of related types, which a pending one never is", async () => {
+      llm.script("cuerpo", { incidents: [{ crimeType: "homicidio", unconfirmedCause: true, title: "Cuerpo hallado", locationText: "Lamadrid y Jujuy", locationPrecision: "intersection" }] });
+      llm.judgeSays((a, b) => ([a, b].includes("Hombre baleado") ? "unsure" : "same"));
+      await settle([await publish("arresto", "Un detenido."), await publish("hallazgo", "Un cuerpo.")]);
+      expect(llm.seen.judge).toEqual([]);
+
+      const incidents = await settle([await publish("muerte", "El herido murió.")]);
+
+      expect(incidents).toMatchObject([{ crimeType: "homicidio", status: "confirmed" }]);
+      expect(incidents[0]!.publicationUrls).toHaveLength(3);
+    });
   });
 
   it("a death of unconfirmed cause is not joined to a wounded person: a reviewer decides", async () => {

@@ -23,6 +23,7 @@ import {
   RECALL_CANDIDATES,
   sharesNamedArea,
   SURE_DUPLICATE_METERS,
+  isComparedAnew,
   typesOfSameCrime,
   UNDATED_PAST_DAYS,
   UNLOCATED_CANDIDATES,
@@ -179,12 +180,13 @@ export const deduplicateIncidents =
     }
 
     /**
-     * Joins `incident` with those that may be the same crime when either date is unknown, and tells what it ends as. One with
+     * Joins `incident` with those that may be the same crime when either date is unknown, and tells what it ends as and whether that is still to be compared. One with
      * an unknown date goes into the other. It goes on after each join, since what was joined may be compared with
      * others, and asks up to `RECALL_CANDIDATES` questions in all, about none of the ones in `asked`.
      */
-    async function joinRecalls(incident: DedupIncident, asked: Set<string>): Promise<DedupIncident> {
+    async function joinRecalls(incident: DedupIncident, asked: Set<string>): Promise<{ settled: DedupIncident; isChanged: boolean }> {
       let current = incident;
+      let isChanged = false;
       let candidates = await rankedRecalls(current);
       for (let questions = 0; questions < RECALL_CANDIDATES; questions++) {
         const next = candidates.find(({ incident: candidate }) => !asked.has(candidate.id));
@@ -193,15 +195,20 @@ export const deduplicateIncidents =
         asked.add(candidate.id);
         const question = { a: await withNote(candidate), b: await withNote(current), distanceMeters: knownDistance(candidate, current, distanceMeters) };
         if ((await ask(judge.recall, question)) !== "same") continue;
-        current = hasUnknownDate(current) ? await join(candidate, current) : await join(current, candidate);
+        const [kept, absorbed] = hasUnknownDate(current) ? [candidate, current] : [current, candidate];
+        current = await join(kept, absorbed);
+        isChanged ||= isComparedAnew(kept, current);
         // Read again: it now has the other's Publications too, and no two crimes of one Publication are the same.
         candidates = await rankedRecalls(current);
       }
-      return current;
+      return { settled: current, isChanged };
     }
 
-    for (const incoming of await repo.undeduplicated(limit)) {
-      summary.compared++;
+    /**
+     * Compares `incoming` once with the others, and tells what it ends as, whether that is still to be compared (a merge
+     * made it another one) and the first one the model doubted about.
+     */
+    async function compare(incoming: DedupIncident) {
       const byPlaceInCommon = (a: DedupIncident, b: DedupIncident) => Number(namePlaceInCommon(incoming, b)) - Number(namePlaceInCommon(incoming, a));
       // Nothing to compare: it is outside every urban area, or it has no place to compare.
       const comparable = incoming.location !== null && incoming.dismissalReason !== "outside_urban_area";
@@ -264,13 +271,21 @@ export const deduplicateIncidents =
           }
         }
       }
-      let settled = target ? await join(target, incoming) : incoming;
-      // A dated one that the report changed in neither type, place nor date was already compared with those that may recall it.
-      const isNews =
-        !target || hasUnknownDate(target) || settled.crimeType !== target.crimeType || settled.location !== target.location || settled.occurredOn !== target.occurredOn;
-      if (isMeasuredJudge("recall", judge.recall.name) && isNews && incoming.dismissalReason !== "outside_urban_area") settled = await joinRecalls(settled, asked);
-      if (settled.id === incoming.id && doubtful && incoming.status !== "dismissed" && !recomparison) {
-        await repo.markPossibleDuplicates(doubtful, settled);
+      const settled = target ? await join(target, incoming) : incoming;
+      if (target && isComparedAnew(target, settled)) return { settled, isChanged: true, doubtful };
+      // A dated one that the report did not change was already compared with those that may recall it.
+      const maySeekRecalls = (!target || hasUnknownDate(target)) && isMeasuredJudge("recall", judge.recall.name) && incoming.dismissalReason !== "outside_urban_area";
+      return { ...(maySeekRecalls ? await joinRecalls(settled, asked) : { settled, isChanged: false }), doubtful };
+    }
+
+    for (const report of await repo.undeduplicated(limit)) {
+      summary.compared++;
+      const first = await compare(report);
+      let { settled, isChanged } = first;
+      // Each round follows a merge, so they end. It was on the map as another Incident: a doubt about what it became takes neither off.
+      while (isChanged) ({ settled, isChanged } = await compare(settled));
+      if (settled.id === report.id && first.doubtful && report.status !== "dismissed" && !recomparison) {
+        await repo.markPossibleDuplicates(first.doubtful, settled);
         summary.possibleDuplicates++;
       } else {
         await repo.markDeduplicated(settled.id);
