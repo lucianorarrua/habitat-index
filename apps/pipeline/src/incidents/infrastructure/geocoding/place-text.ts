@@ -31,6 +31,9 @@ const CALLE = new RegExp(`(^\\s*|\\s[ye]\\s+)calle\\s+(?=[^\\d\\s]|${DATE})`, "g
  */
 const LOPEZ_Y_PLANES = /(?<!\p{L})(L[oó]pez)\s+y\s+(?=Planes(?!\p{L}))/giu;
 
+const WAY = "calles?|avenidas?|av|avda|bulevar|boulevard|bv|pasaje|pje|diagonal|callej[oó]n|camino|ruta|autopista|r\\.?\\s?[np]";
+const AREA = "barrio|b[°º]|ciudad|localidad|distrito|paraje|zona";
+
 /** How a corner's second street may be given after a comma or another word: "en la esquina con", "a la altura de su intersección con". */
 const NEAR = "(?:(?:a\\s+la\\s+altura|en\\s+(?:las\\s+)?inmediaciones|cerca|a\\s+(?:(?:pocos|unos)\\s+)?metros)\\s+del?|casi(?:\\s+en)?|en|y)\\s+";
 const CROSSING_WITH = "(?:(?:la|el|su)\\s+)?(?:esquina|intersecci[oó]n|cruce)\\s+con\\s+";
@@ -52,6 +55,40 @@ function asCorner(locationText: string): string {
   const [match, first, second] = CORNER_WITH.exec(text) ?? [];
   if (!match || !first || !second || DOOR_NUMBER.test(first) || TWO_STREETS.test(first) || TWO_STREETS.test(second)) return locationText;
   return `${first} y ${second}${text.slice(match.length)}`;
+}
+
+const WAY_NAMED = `(?:${WAY})(?!\\p{L})\\.?\\s+\\S`;
+/**
+ * A street given by another near it: "Maipú casi Necochea", "4 de Enero, a la altura de Uruguay". The second has a kind of
+ * way or is a name, in capitals or a date: "a la altura del 3200", "del kilómetro 3" and "de la casa bomba" are no street.
+ */
+const NEAR_STREET = new RegExp(
+  `^([^,;]*?[^,;\\s])(?:\\s*,\\s*|\\s+)(?:casi\\s+(?:(?:en|esquina)\\s+)?|(?:casi\\s+)?a\\s+la\\s+altura\\s+de(?:\\s+|l\\s+(?=${WAY_NAMED})))` +
+    `(?:(?:la|el)\\s+(?=${WAY_NAMED}))?((?:${WAY_NAMED}|(?-i:\\p{Lu})|${DATE})[^,;]*)`,
+  "iu",
+);
+/** Places named in capitals, or before a street, that are not one: "Playa Norte", "río Coronda", "Ciclovía a la altura de calle Lavalle". */
+const NO_STREET = new RegExp(
+  `^(?:${AREA}|villa|manzana|kil[oó]metro|km|puente|playa|plaza|parque|club|estaci[oó]n|terminal|hospital|escuela|cementerio|ciclov[ií]a|r[ií]o|aguas|costa)(?!\\p{L})`,
+  "iu",
+);
+const NAMES_A_STREET = new RegExp(`(?-i:\\p{Lu})|\\d|(?<!\\p{L})(?:${WAY})(?!\\p{L})`, "iu");
+const IS_WAY = new RegExp(`^${WAY_NAMED}`, "iu");
+const HAS_ROAD = /(?<!\p{L})(?:autopista|ruta|r\.?\s?[np]\.?)(?=\s)/iu;
+/** Georef only knows Santa Fe's ring road by its name with no side: it finds "Circunvalación y Mendoza", but not "Circunvalación Oeste y Mendoza". */
+const RING_ROAD_SIDE = /(circunvalaci[oó]n)\s+oeste(?!\p{L})/giu;
+
+/**
+ * "X casi Y" or "X, a la altura de Y" as the corner "X y Y", or null when it gives none: a door number anywhere says more,
+ * and a road is no corner with a bare name, which is most often a town's: "Ruta 11, a la altura de Recreo".
+ */
+function nearCorner(locationText: string): string | null {
+  const text = locationText.replace(/\([^)]*\)/g, "").replace(LOPEZ_Y_PLANES, "$1 ").replace(FIRST_OF_MONTH, "1 de ");
+  const [match, first, second] = NEAR_STREET.exec(text) ?? [];
+  if (!match || !first || !second || /\sal\s+\d/i.test(text)) return null;
+  if ([first, second].some((street) => DOOR_NUMBER.test(street) || TWO_STREETS.test(street) || NO_STREET.test(street))) return null;
+  if (!NAMES_A_STREET.test(first) || (HAS_ROAD.test(first) && !IS_WAY.test(second))) return null;
+  return `${first} y ${second}`.replace(RING_ROAD_SIDE, "$1");
 }
 
 /**
@@ -88,13 +125,24 @@ const STREET_WITHIN = new RegExp(
 );
 
 /**
- * The texts to ask a geocoder for, the best first: the whole place (see `addressText`), then the street it names after
+ * The texts to ask a geocoder for a street, the best first: the whole place (see `addressText`), then the street it names after
  * something that is no street, as "complejo para eventos en inmediaciones de calle Las Baleares" does. For "X, en la
  * esquina con Y", the texts read without the corner go last (see `asCorner`): they give only one of its streets.
  */
-export const addressTexts = (locationText: string): string[] => [
+export const streetTexts = (locationText: string): string[] => [
   ...new Set([...textsOf(asCorner(locationText), addressText), ...textsOf(locationText, cleaned)]),
 ];
+
+/**
+ * The texts to ask a geocoder that knows corners: first the corner that "X casi Y" gives (see `nearCorner`), then the
+ * `streetTexts`, so that a corner it does not find is placed as if it had not been read.
+ */
+export const addressTexts = (locationText: string): string[] => {
+  const streets = streetTexts(locationText);
+  const corners = textsOf(nearCorner(locationText) ?? locationText, (text) => cleaned(nearCorner(text) ?? text));
+  const plain = new Set(textsOf(locationText, cleaned));
+  return [...new Set([...corners.filter((text) => !plain.has(text)), ...streets])];
+};
 
 function textsOf(locationText: string, read: (text: string) => string): string[] {
   const whole = read(locationText);
@@ -202,9 +250,6 @@ function oneLetterMore(a: string, b: string): boolean {
   while (start < short.length && short[start] === long[start]) start++;
   return short.slice(start) === long.slice(start + 1);
 }
-
-const WAY = "calles?|avenidas?|av|avda|bulevar|boulevard|bv|pasaje|pje|diagonal|callej[oó]n|camino|ruta|autopista|r\\.?\\s?[np]";
-const AREA = "barrio|b[°º]|ciudad|localidad|distrito|paraje|zona";
 
 /** Where a text goes on with a place it lies in or on: "Vivienda en Rivadavia", "Rivadavia 2400 en barrio Sur". */
 const WITHIN = new RegExp(`\\s+(?:en|sobre)\\s+(?=(?-i:\\p{Lu})|\\d|(?:(?:el|la)\\s+)?(?:${WAY}|${AREA})(?!\\p{L}))`, "iu");

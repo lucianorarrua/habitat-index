@@ -3,7 +3,7 @@ import type { LocationPrecision } from "../../domain/extraction.ts";
 import type { GeocodedPlace } from "../../domain/placement.ts";
 import type { Geocoder } from "../../domain/ports.ts";
 import { certainCityOf, type City, localityNames, samePlaceName } from "../../domain/locality.ts";
-import { addressTexts, firstStreet, namesNeighborhood, sameStreet, streetAndNumber } from "./place-text.ts";
+import { firstStreet, namesNeighborhood, sameStreet, streetAndNumber, streetTexts } from "./place-text.ts";
 
 type Feature = {
   geometry: { coordinates: [number, number] };
@@ -99,7 +99,7 @@ export function photonGeocoder({ http, state, defaultLocality, cities = [], only
     async locate({ locationText, neighborhood, locality, precision }) {
       const streets: Record<string, string>[] = [];
       if (locationText && (precision === "address" || precision === "intersection" || precision === "street")) {
-        for (const text of addressTexts(locationText)) {
+        for (const text of streetTexts(locationText)) {
           const address = precision === "address" ? streetAndNumber(text) : null;
           streets.push(address ? { street: address.street, housenumber: address.number } : { street: firstStreet(text) });
         }
