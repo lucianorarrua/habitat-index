@@ -91,13 +91,13 @@ describe("no doubt is left hanging when two Incidents merge", () => {
     if (after.kept!.doubts) expect(after[after.kept!.doubts]!.doubts).toBe("kept");
     if (doubtsThird(absorbed)) expect(after["third of absorbed"]!.doubts).toBe("kept");
 
+    if (isCertain(kept) || isCertain(absorbed)) expect(after.kept!.reason).not.toBe("unconfirmed_cause");
+
     // The model tells the thirds apart: only what neither note settled is still pending.
     await pipeline.reprocessIncidents({ apply: true });
     const settled = await standings(ids);
     expect([settled["third of kept"]!.status, settled["third of absorbed"]!.status]).toEqual(["confirmed", "confirmed"]);
-    // A report confirms no cause while either is in doubt about a third, but for the doubt between the two.
-    const holdsCause = isUnconfirmed(kept) && (doubtsThird(absorbed) || (doubtsThird(kept) && absorbed === "confirmed"));
-    const isSettled = (isCertain(kept) || isCertain(absorbed)) && !holdsCause;
+    const isSettled = isCertain(kept) || isCertain(absorbed);
     const pendingFor = isUnconfirmed(kept) || isUnconfirmed(absorbed) ? "unconfirmed_cause" : "unknown_date";
     expect(settled.kept).toMatchObject(isSettled ? { status: "confirmed", reason: null, doubts: null } : { status: "pending_review", reason: pendingFor, doubts: null });
   });

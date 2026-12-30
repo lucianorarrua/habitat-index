@@ -146,6 +146,25 @@ describe("merging an Incident into its possible duplicate", () => {
     expect(merge(unconfirmed("target", "incoming"), unconfirmed("incoming", "target"))).toMatchObject({ status: "pending_review", reviewReason: "unconfirmed_cause", possibleDuplicateOf: null });
   });
 
+  describe("when one is a death of unconfirmed cause and the other tells the crime for sure", () => {
+    const unconfirmed = (id: string, other: string | null) => ({ ...doubted(id, other), reviewReason: "unconfirmed_cause" as const });
+
+    it("leaves only the doubt that the sure one has about a third, whichever absorbs the other", () => {
+      expect(merge(unconfirmed("target", null), doubted("incoming", "third"))).toMatchObject(inDoubtAbout("third"));
+      expect(merge(unconfirmed("target", "incoming"), doubted("incoming", "third"))).toMatchObject(inDoubtAbout("third"));
+      expect(merge(doubted("target", "third"), unconfirmed("incoming", null))).toMatchObject(inDoubtAbout("third"));
+    });
+
+    it("leaves only its own doubt about a third", () => {
+      expect(merge(unconfirmed("target", "third"), incident({ id: "incoming" }))).toMatchObject(inDoubtAbout("third"));
+      expect(merge(unconfirmed("target", "third"), doubted("incoming", "another"))).toMatchObject(inDoubtAbout("third"));
+    });
+
+    it("confirms no cause by one whose possible duplicate was dismissed: a reviewer has yet to say it is a crime", () => {
+      expect(merge(unconfirmed("target", null), doubted("incoming", null))).toMatchObject({ status: "pending_review", reviewReason: "unconfirmed_cause" });
+    });
+  });
+
   it("keeps the doubt either has about a third", () => {
     expect(merge(doubted("target", "third"), doubted("incoming", "target"))).toMatchObject(inDoubtAbout("third"));
     expect(merge(doubted("target", "incoming"), doubted("incoming", "third"))).toMatchObject(inDoubtAbout("third"));

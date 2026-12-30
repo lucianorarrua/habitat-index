@@ -1164,9 +1164,9 @@ describe("a follow-up settles a pending Incident", () => {
   });
 
   it.each([
-    ["confirms", { crimeType: "homicidio", locationText: "Ayacucho 200", daysBeforePublication: 1 }, ["pending_review", "unconfirmed_cause"]],
+    ["confirms", { crimeType: "homicidio", locationText: "Ayacucho 200", daysBeforePublication: 1 }, ["pending_review", "possible_duplicate"]],
     ["rules out", { crimeType: "homicidio", ruledOut: true, locationText: "Ayacucho 200", daysBeforePublication: 1 }, ["pending_review", "unconfirmed_cause"]],
-  ] as const)("a later note that %s the crime does not settle one still doubted as a possible duplicate", async (_case, note, expected) => {
+  ] as const)("a later note that %s the crime does not settle its doubt about a possible duplicate", async (_case, note, expected) => {
     llm.script("otro muerto", { incidents: [{ crimeType: "homicidio", locationText: "Ayacucho 100" }] });
     llm.script("la autopsia", { incidents: [{ ...note }] });
     georef.knows("Ayacucho 100", FAR_BUT_CLOSE);

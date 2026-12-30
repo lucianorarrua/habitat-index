@@ -357,9 +357,9 @@ const withoutDoubtAbout = (incident: DedupIncident, other: DedupIncident): Dedup
  * vehicle that either tells; any other type has none. A pending Incident is recalculated from the new report,
  * which confirms or dismisses it. A confirmation leaves it pending while it still has no place, now for that
  * alone; a dismissal needs no place. A doubt about duplicates is not settled by a report: only a reviewer does, or
- * the merge itself when it is between the two. Each then counts as it stood without that doubt, and one confirmed but for it
- * settles what else the other was pending for. `kept` takes over the doubt of `absorbed` about a third when it was in doubt
- * with `absorbed`, or takes where that one stands along with its date.
+ * the merge itself when it is between the two. Each then counts as it stood without that doubt. A doubt about a third is
+ * apart from the crime: whoever has it still confirms the cause or gives the date that the other was waiting for, and that doubt is what is left.
+ * So `kept` takes over the doubt of `absorbed` about a third when it was in doubt with `absorbed` or was waiting for that, unless it has one of its own.
  */
 export function merge(kept: DedupIncident, absorbed: DedupIncident): Merged {
   // Both as they stand once their doubt about each other is settled.
@@ -381,18 +381,18 @@ export function merge(kept: DedupIncident, absorbed: DedupIncident): Merged {
   let standing: Standing = { status: target.status, reviewReason: target.reviewReason, dismissalReason: target.dismissalReason };
   // A report pending only on its own place still confirms the crime it tells.
   const confirms = incoming.status === "confirmed" || (incoming.status === "pending_review" && incoming.reviewReason === "unresolved_location");
-  // It was confirmed but for the doubt about `target`: it settles any other reason, even while `target` is in doubt about a third.
-  const isConfirmedByJoining = incoming.status === "confirmed" && absorbed.status !== "confirmed" && target.reviewReason !== "possible_duplicate";
+  // Nobody doubts the crime of one in doubt about a third either. One whose possible duplicate was dismissed is another matter: see below.
+  const tellsCrime = confirms || (incoming.reviewReason === "possible_duplicate" && incoming.possibleDuplicateOf !== null);
   // Its possible duplicate was dismissed, so the doubt left is whether it is one crime: a confirmed report of it says so.
   if (target.reviewReason === "possible_duplicate" && target.possibleDuplicateOf === null && incoming.status === "confirmed") standing = CONFIRMED;
-  else if (target.status === "pending_review" && (!doubtsDuplicate(target) || isConfirmedByJoining)) {
+  else if (target.status === "pending_review" && (!doubtsDuplicate(target) || (tellsCrime && target.reviewReason !== "possible_duplicate"))) {
     if (confirms) {
       standing = place.location ? CONFIRMED : { status: "pending_review", reviewReason: "unresolved_location", dismissalReason: null };
     }
-    // The date it was waiting for comes with whatever doubt that report still has, and whom it is about.
-    else if (hasUnknownDate(target) && datedByIncoming) {
+    // The date or the cause it was waiting for comes with whatever doubt that report still has, and whom it is about.
+    else if ((hasUnknownDate(target) && datedByIncoming) || (target.reviewReason === "unconfirmed_cause" && tellsCrime)) {
       standing = incoming;
-      possibleDuplicateOf = incoming.possibleDuplicateOf;
+      possibleDuplicateOf ??= incoming.possibleDuplicateOf;
     }
     // A report that gives no date still gives the place that a dated one was waiting for.
     else if (hasUnknownDate(incoming) && target.reviewReason === "unresolved_location" && place.location) standing = CONFIRMED;

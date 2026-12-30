@@ -72,8 +72,11 @@ Si se unen dos **Hechos** que eran posible duplicado uno del otro, la duda queda
 Si el **Hecho** absorbido estaba en duda con un tercero, ese tercero sigue pendiente, ahora como posible duplicado del que queda. El que queda depende de cómo estaba:
 
 - si estaba confirmado, sigue en el mapa y la duda la conserva solo el tercero;
-- si estaba en duda con el absorbido, o si toma de él la fecha que no tenía, también toma su duda, y los dos quedan pendientes;
-- si estaba pendiente por otra cosa, sigue como estaba.
+- si estaba en duda con el absorbido, o si toma de él la fecha que no tenía o la confirmación de la causa, también toma su duda, y los dos quedan pendientes;
+- si ya estaba en duda con otro, conserva la suya;
+- si estaba pendiente por otra cosa que el absorbido no resuelve, sigue como estaba.
+
+Estar en duda con un tercero no impide confirmar la causa de una muerte: si uno de los dos es un homicidio seguro, el que queda ya no está pendiente por la causa, solo por esa duda si la tiene.
 
 El próximo `reprocess` vuelve a comparar al tercero. Cuando la unión la hace una persona (`resolve <id> merge`), el que queda no toma esa duda, y el tercero que estaba en duda con el absorbido queda pendiente para que lo revise una persona, sin apuntar a ninguno.
 
