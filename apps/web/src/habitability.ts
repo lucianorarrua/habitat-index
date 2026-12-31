@@ -89,6 +89,17 @@ export function crossedCellsText({ cells }: Crossed): string {
   return `${count === 0 ? "Ningún hexágono" : countCells(count)} con los dos datos`;
 }
 
+/** How many Cells are out of the crossing: by which datum they lack, and those with hardly any dwellings. */
+export function countOut(cells: Crossed["cells"]) {
+  const lacking = cells.filter(({ status }) => status === "insufficient_data");
+  return {
+    withoutIncidents: lacking.filter(({ incidents, price }) => !incidents && price).length,
+    withoutPrice: lacking.filter(({ incidents, price }) => incidents && !price).length,
+    withoutBoth: lacking.filter(({ incidents, price }) => !incidents && !price).length,
+    nonResidential: cells.filter(({ status }) => status === "non_residential").length,
+  };
+}
+
 /** The Cells for whoever cannot use the map: by combination, each from the lowest price to the highest, and how many are out. */
 export function listCross({ security, housing, cells }: Crossed, priceWeight: number) {
   const both = cells
@@ -100,16 +111,12 @@ export function listCross({ security, housing, cells }: Crossed, priceWeight: nu
       return incidents && price && isPriced(price) && score !== null ? [{ h3: cell.h3, combination: combinationOf(cell), score, securityBand: incidents.band, price }] : [];
     })
     .sort((a, b) => a.price.medianUsdPerM2 - b.price.medianUsdPerM2);
-  const lacking = cells.filter(({ status }) => status === "insufficient_data");
   return {
     groups: COMBINATIONS.map((combination) => ({
       combination,
       cells: both.filter((cell) => cell.combination.incidents === combination.incidents && cell.combination.price === combination.price),
     })),
-    withoutIncidents: lacking.filter(({ incidents, price }) => !incidents && price).length,
-    withoutPrice: lacking.filter(({ incidents, price }) => incidents && !price).length,
-    withoutBoth: lacking.filter(({ incidents, price }) => !incidents && !price).length,
-    nonResidential: cells.filter(({ status }) => status === "non_residential").length,
+    ...countOut(cells),
   };
 }
 

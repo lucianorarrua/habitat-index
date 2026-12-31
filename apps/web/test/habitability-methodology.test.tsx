@@ -1,7 +1,9 @@
 import type { HousingCostLayerExport, SecurityLayerExport } from "@habitat/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { crossOf } from "../src/habitability.ts";
 import { MethodologyArticle } from "../src/methodology-article.tsx";
+import { TopCells } from "../src/top-cells.tsx";
 import type { Load } from "../src/use-export.ts";
 import { housingLayerOf, priced, withoutPrice } from "./housing-fixture.ts";
 import { banded, layerOf, withoutBand } from "./layer-fixture.ts";
@@ -110,6 +112,11 @@ describe("the part of the methodology page about the habitability index", () => 
 
   it("does not call them missing while they load", () => {
     expect(read(ready(SECURITY), LOADING)).not.toMatch(/sin dato|No pudimos/);
+  });
+
+  it("says that the weight also changes the order of the list of the map, which it calls as the map does", () => {
+    expect(read()).toMatch(/También cambia el orden de «Hexágonos con más puntaje»/);
+    expect(readMarkup(<TopCells crossed={crossOf(SECURITY, HOUSING)} priceWeight={50} nameOf={() => null} namesStatus={undefined} chosen={undefined} onSelect={() => {}} />)).toContain("Hexágonos con más puntaje");
   });
 
   it("never judges a place", () => {

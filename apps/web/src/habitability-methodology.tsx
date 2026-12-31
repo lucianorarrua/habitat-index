@@ -61,9 +61,9 @@ export function HabitabilityMethodology({ load, onRetry }: { load: Load<Crossed>
           ))}
         </Table>
         <p>
-          Los tercios se arman con todos los hexágonos que tienen ese dato, aunque les falte el otro. Así el nivel nunca contradice a la Franja: si un
-          hexágono está en una Franja con más hechos que otro, o con un precio más alto, su nivel es igual o más alto. Por eso también algunos
-          colores aparecen más que otros.
+          Los tercios se arman con todos los hexágonos que tienen ese dato, aunque les falte el otro. Por eso algunos colores aparecen más que otros.
+          El nivel sigue el orden de la Franja: si un hexágono está en una Franja con más hechos que otro, o con un precio más alto, su nivel es igual
+          o más alto. Pero son dos divisiones distintas, y una misma Franja puede quedar repartida entre dos niveles.
         </p>
         <p>Tres niveles de hechos por tres de precio dan nueve combinaciones, cada una con su color:</p>
         <div className="text-label">
@@ -93,6 +93,9 @@ export function HabitabilityMethodology({ load, onRetry }: { load: Load<Crossed>
         <p>
           Con «Qué pesa más» se elige cuánto cuenta cada dato. Al entrar, los hechos pesan {initial.incidents} y el precio {initial.price}. Darle más
           peso a uno acerca el puntaje a los puntos de ese dato.
+        </p>
+        <p>
+          También cambia el orden de «Hexágonos con más puntaje», la lista de los diez que tienen el puntaje más alto con el peso elegido.
         </p>
         <p>
           Los colores del mapa salen de los niveles, que no llevan peso: quedan igual con cualquier elección. Tampoco cambian los hexágonos que entran

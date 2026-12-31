@@ -2,7 +2,7 @@ import { type BandScale, bandCount, type CellStatus, dayOf, DWELLING_TYPES, type
 import { cellArea, getHexagonAreaAvg } from "h3-js";
 import { isBanded, weightedSumRange } from "./cells.ts";
 import { formatDay, formatMonth } from "./dates.ts";
-import { type Crossed, listCross } from "./habitability.ts";
+import { countOut, type Crossed, isCrossed } from "./habitability.ts";
 import { isPriced, priceRangeText } from "./housing-cost-layer.ts";
 import { sumRangeText } from "./text.ts";
 
@@ -96,14 +96,14 @@ export function crossValues(crossed: Crossed): CrossValues {
   const priceLevelOf = new Map(cells.map(({ h3, price }) => [h3, price?.level]));
   const sums = security.cells.filter(isBanded).map(({ h3, weightedSum }) => ({ level: incidentLevelOf.get(h3), value: weightedSum }));
   const prices = housing.byDwellingType.all.cells.filter(isPriced).map(({ h3, medianUsdPerM2 }) => ({ level: priceLevelOf.get(h3), value: medianUsdPerM2 }));
-  const { groups, withoutIncidents, withoutPrice, withoutBoth, nonResidential } = listCross(crossed);
+  const { withoutIncidents, withoutPrice, withoutBoth, nonResidential } = countOut(cells);
   return {
     cutoff: months(security.parameters.cutoffMonths),
     month: formatMonth(housing.month),
     incidentLevels: levelRanges(sums, sumRangeText),
     priceLevels: levelRanges(prices, priceRangeText),
     cells: {
-      crossed: twoDecimals.format(groups.reduce((sum, group) => sum + group.cells.length, 0)),
+      crossed: twoDecimals.format(cells.filter(isCrossed).length),
       withoutIncidents: twoDecimals.format(withoutIncidents),
       withoutPrice: twoDecimals.format(withoutPrice),
       withoutBoth: twoDecimals.format(withoutBoth),
