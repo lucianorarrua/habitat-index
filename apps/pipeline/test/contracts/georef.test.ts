@@ -76,6 +76,24 @@ describe("Georef contract (recorded responses)", () => {
     expect(place).toEqual({ point: { longitude: -60.7136799743424, latitude: -31.6264969367511 }, precision: "intersection" });
   });
 
+  // Recorded on 2026-12-28. Georef finds nothing for "Circunvalación Oeste y Mendoza".
+  it("places a corner given by a street near another, at the corner and not along the ring road", async () => {
+    http.serve(query("Circunvalación y Mendoza"), recorded("georef-ring-road-corner.json"));
+
+    const place = await georef.locate({ locationText: "Circunvalación Oeste a la altura de calle Mendoza", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
+
+    expect(place).toEqual({ point: { longitude: -60.7406706805052, latitude: -31.6416789899681 }, precision: "intersection" });
+  });
+
+  it("asks for the street alone when it does not find the corner given by a street near another", async () => {
+    http.serve(query("Sarmiento y Inexistente", "Santo Tomé"), recorded("georef-empty.json"));
+    http.serve(inProvince("Santo Tomé"), recorded("georef-santo-tome-in-santa-fe.json"));
+
+    const place = await georef.locate({ locationText: "Sarmiento, a la altura de Inexistente", neighborhood: null, locality: "Santo Tomé", precision: "intersection" });
+
+    expect(place).toEqual({ point: { longitude: -60.791406878588, latitude: -31.656881521939454 }, precision: "street" });
+  });
+
   it("places an intersection", async () => {
     const place = await georef.locate({ locationText: "Bv. Gálvez y Rivadavia", neighborhood: null, locality: "Santa Fe", precision: "intersection" });
 

@@ -87,6 +87,104 @@ describe("the texts a geocoder is asked for, in order", () => {
   });
 });
 
+// Wordings in stored notes, unless noted.
+describe("a corner worded \"X casi Y\" or \"X a la altura de Y\"", () => {
+  it.each([
+    ["Maipú casi Necochea", "Maipú y Necochea"],
+    ["Balcarce casi Vélez Sarsfield", "Balcarce y Vélez Sarsfield"],
+    ["Rivadavia, casi Lamothe", "Rivadavia y Lamothe"],
+    ["calle Vieiyes, casi Doctor Zavalla", "Vieiyes y Doctor Zavalla"],
+    ["Imprenta Oficial de la Provincia, calle Peñaloza casi Derqui", "Peñaloza y Derqui"],
+    ["calle 4 de Enero, a la altura de Uruguay", "4 de Enero y Uruguay"],
+    ["Av. Freyre a la altura de Obispo Gelabert", "Av. Freyre y Obispo Gelabert"],
+    ["Avenida Blas Parera a la altura de calle Castelli", "Avenida Blas Parera y Castelli"],
+    ["Facundo Zuviría a la altura de la calle Villegas", "Facundo Zuviría y Villegas"],
+    ["Uruguay casi 1° de Mayo", "Uruguay y 1 de Mayo"],
+    ["ruta 1, casi calle Bomsembiante", "ruta 1 y Bomsembiante"],
+    ["autopista Brigadier Estanislao López, a la altura de la avenida de Circunvalación", "autopista Brigadier Estanislao López y avenida de Circunvalación"],
+    ["Circunvalación, a la altura de calle Mendoza, mano hacia el norte", "Circunvalación y Mendoza"],
+    // Georef knows the ring road by no other name than "Circunvalación".
+    ["Circunvalación Oeste a la altura de calle Mendoza", "Circunvalación y Mendoza"],
+    // Not in the notes.
+    ["Rivadavia casi en Salta", "Rivadavia y Salta"],
+    ["Rivadavia casi esquina Salta", "Rivadavia y Salta"],
+    ["Rivadavia casi a la altura de Salta", "Rivadavia y Salta"],
+    ["Rivadavia, a la altura del bulevar Pellegrini", "Rivadavia y bulevar Pellegrini"],
+    ["calle 18 casi calle 35", "calle 18 y calle 35"],
+    ["avenida López y Planes casi Iturraspe", "avenida López Planes y Iturraspe"],
+  ])("%j is asked first as %j", (locationText, corner) => {
+    expect(addressTexts(locationText)[0]).toBe(corner);
+  });
+
+  it("is asked in full before what it is without the corner", () => {
+    expect(addressTexts("cantero central de la avenida Aristóbulo del Valle, a la altura de Ayacucho")).toEqual([
+      "cantero central de la avenida Aristóbulo del Valle y Ayacucho",
+      "avenida Aristóbulo del Valle y Ayacucho",
+      "cantero central de la avenida Aristóbulo del Valle",
+      "avenida Aristóbulo del Valle",
+    ]);
+    expect(addressTexts("Circunvalación Oeste, a la altura de calle Mendoza")).toEqual(["Circunvalación y Mendoza", "Circunvalación Oeste", "Mendoza"]);
+  });
+
+  it.each([
+    // A door number says more than the corner.
+    ["avenida 7 de Marzo al 2300, casi calle Moreno", ["avenida 7 de Marzo 2300"]],
+    ["calle Belgrano al 7400, casi llegando a Javier de la Rosa", ["Belgrano 7400"]],
+    ["avenida Peñaloza al 5300 (casi esquina Derqui)", ["avenida Peñaloza 5300"]],
+    ["Rivadavia casi Salta al 2400", ["Rivadavia casi Salta 2400"]],
+    ["bulevar Gálvez a la altura del 2000", ["bulevar Gálvez a la altura del 2000"]],
+    ["calle Aristóbulo del Valle, a la altura del 2900", ["Aristóbulo del Valle"]],
+    // What follows is no street.
+    ["ruta 19, a la altura del kilómetro 3", ["ruta 19"]],
+    ["Autopista AP-01, a la altura del kilómetro 146, frente al barrio Las Vegas", ["Autopista AP-01"]],
+    ["Circunvalación Oeste, a la altura del barrio Cabal", ["Circunvalación Oeste"]],
+    ["Avenida Circunvalación Oeste, a la altura de barrio Arenales", ["Avenida Circunvalación Oeste"]],
+    ["Avenida Circunvalación Oeste, a la altura de Barrio Arenales", ["Avenida Circunvalación Oeste"]],
+    ["Avenida Circunvalación, a la altura de barrio San Lorenzo y Chalet", ["Avenida Circunvalación"]],
+    ["Circunvalación, a la altura de la casabomba N° 5", ["Circunvalación"]],
+    ["Avenida Circunvalación, a la altura de la Guardia de Seguridad Institucional (GSI)", ["Avenida Circunvalación"]],
+    ["Ruta Nacional 168, a la altura de la Fuente de la Cordialidad", ["Ruta Nacional 168"]],
+    ["Ruta 168, a la altura del boliche \"Alta Vista\"", ["Ruta 168"]],
+    ["Circunvalación Oeste a la altura del predio del Automóvil Club Argentino", ["Circunvalación Oeste a la altura del predio del Automóvil Club Argentino"]],
+    ["autopista Santa Fe-Rosario, a la altura del Club de Campo Colón", ["autopista Santa Fe-Rosario"]],
+    ["Puente Carretero, a la altura del segundo arco", ["Puente Carretero"]],
+    ["Rivadavia, a la altura del Puente Colgante", ["Rivadavia"]],
+    ["pasaje 13, a la altura de la manzana 5", ["pasaje 13"]],
+    ["costa de la laguna Setúbal a la altura de Playa Norte", ["costa de la laguna Setúbal a la altura de Playa Norte"]],
+    ["barrio Cabaña Leiva, en el extremo norte de la ciudad, casi en el límite con Recreo", ["barrio Cabaña Leiva"]],
+    // After a road, a bare name is most often a town's, which nothing here tells from a street's: Los Zorzales is one.
+    ["Ruta 11, a la altura de Recreo", ["Ruta 11"]],
+    ["Ruta 1, a la altura de Los Zorzales", ["Ruta 1"]],
+    ["autopista Rosario-Santa Fe, a la altura de San Lorenzo", ["autopista Rosario-Santa Fe"]],
+    // Not in the notes.
+    ["RN11 a la altura de Recreo", ["RN11 a la altura de Recreo"]],
+    ["Acceso Norte, a la altura de Recreo", ["Acceso Norte"]],
+    ["Rivadavia 2400 en barrio Sur casi Junín", ["Rivadavia 2400 en barrio Sur casi Junín"]],
+    ["Avenida Freyre, a la altura de Sanatorio Mendoza", ["Avenida Freyre"]],
+    ["Avenida Freyre a la altura de Supermercado Mendoza", ["Avenida Freyre a la altura de Supermercado Mendoza"]],
+    ["Avenida Freyre, casi Plazoleta Mendoza", ["Avenida Freyre"]],
+    ["Aristóbulo del Valle, a la altura de Laguna Setúbal", ["Aristóbulo del Valle"]],
+    // Nor is what comes before a street.
+    ["río Coronda, a la altura de calle Jujuy", ["río Coronda", "Jujuy"]],
+    ["Ciclovía a la altura de calle Lavalle", ["Ciclovía a la altura de calle Lavalle", "Lavalle"]],
+    ["vías del ferrocarril a la altura de calle Juan de Garay", ["vías del ferrocarril a la altura de calle Juan de Garay", "Juan de Garay"]],
+    ["a la altura de calle Mendoza, en el acceso al barrio Santa Rosa de Lima", ["a la altura de calle Mendoza", "Mendoza"]],
+    // Two streets are a corner already.
+    ["avenida Peñaloza y French, a la altura del 8200", ["avenida Peñaloza y French"]],
+    ["Centenera y 27 de Enero, a la altura de Pasaje Unidad al 3600", ["Centenera y 27 de Enero", "Pasaje Unidad 3600"]],
+    ["zona de la Costanera, a la altura de bulevar Muttis y avenida 7 Jefes", ["zona de la Costanera", "bulevar Muttis y avenida 7 Jefes"]],
+  ])("is not %j", (locationText, asked) => {
+    expect(addressTexts(locationText)).toEqual(asked);
+  });
+
+  // Mariano Comas is both a neighborhood and a street that crosses Aristóbulo del Valle.
+  it("is not one with the Incident's neighborhood, unless it is named as a street", () => {
+    expect(addressTexts("Aristóbulo del Valle, a la altura de Mariano Comas", "Mariano Comas")).toEqual(["Aristóbulo del Valle"]);
+    expect(addressTexts("Aristóbulo del Valle, a la altura de Mariano Comas", "Candioti Norte")[0]).toBe("Aristóbulo del Valle y Mariano Comas");
+    expect(addressTexts("Aristóbulo del Valle, a la altura de calle Mariano Comas", "Mariano Comas")[0]).toBe("Aristóbulo del Valle y Mariano Comas");
+  });
+});
+
 describe("the two streets of a corner", () => {
   it.each([
     ["López Planes e Iturraspe", ["López Planes", "Iturraspe"]],

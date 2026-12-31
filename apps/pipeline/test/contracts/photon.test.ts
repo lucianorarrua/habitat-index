@@ -30,6 +30,18 @@ describe("Photon contract (recorded responses)", () => {
     expect(place).toEqual({ point: { longitude: -60.7009494, latitude: -31.635982 }, precision: "street" });
   });
 
+  // It knows no corners, so reading one here could only move the Incident to the other street: "Circunvalación" is kilometers long.
+  it("is asked for the streets as they are worded when one is given near another", async () => {
+    const locationText = "Circunvalación Oeste a la altura de calle Mendoza";
+    const nothing = JSON.stringify({ type: "FeatureCollection", features: [] });
+    for (const fields of [{ street: locationText }, { street: "Mendoza" }, {}] as Record<string, string>[]) http.serve(query(fields), nothing);
+    http.requests.length = 0;
+
+    await photon.locate({ locationText, neighborhood: null, locality: "Santa Fe", precision: "intersection" });
+
+    expect(http.requests).toEqual([query({ street: locationText }), query({ street: "Mendoza" }), query({})]);
+  });
+
   it("places a neighborhood", async () => {
     const place = await photon.locate({ locationText: "barrio Candioti Norte", neighborhood: "Candioti Norte", locality: "Santa Fe", precision: "neighborhood" });
 
