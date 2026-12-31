@@ -3,7 +3,16 @@ import { cellToBoundary, isValidCell } from "h3-js";
 import type { BandLook } from "./bands.ts";
 
 /** What tells how a Cell is painted, in any Layer. */
-export type GroundCell = { h3: string; status: CellStatus; band: number | null };
+export type GroundCell = {
+  h3: string;
+  status: CellStatus;
+  band: number | null;
+  /** How many Incidents are in the Cell itself; only the security Layer has them. */
+  ownIncidentCount?: number;
+};
+
+/** Whether a Cell without enough data to be compared has, even so, some Incident in it. */
+export const lacksDataWithIncidents = ({ status, ownIncidentCount = 0 }: GroundCell): boolean => status === "insufficient_data" && ownIncidentCount > 0;
 
 /** What the map and the panels need of any Layer (Capa), whatever its index is. */
 export type GroundLayer = {
@@ -18,8 +27,8 @@ export function checkCells({ cells }: Pick<GroundLayer, "cells">) {
   if (unknown) throw new Error(`The Layer names ${unknown.h3}, which is not an H3 cell`);
 }
 
-/** Only a Cell with a Band has a colour; the one with insufficient data is hatched. */
-export type CellProperties = { status: "banded"; color: string } | { status: "insufficient_data" };
+/** Only a Cell with a Band has a colour; the one with insufficient data is hatched, and crossed when some Incident is in it. */
+export type CellProperties = { status: "banded"; color: string } | { status: "insufficient_data"; hatch: "plain" | "crossed" };
 export type CellFeatures = {
   type: "FeatureCollection";
   features: { type: "Feature"; geometry: { type: "Polygon"; coordinates: [number, number][][] }; properties: CellProperties }[];
@@ -33,9 +42,11 @@ export function cellFeatures({ cells, parameters }: GroundLayer, look: BandLook)
   const bands = bandCount(parameters.bandScale);
   return {
     type: "FeatureCollection",
-    features: cells.flatMap(({ h3, status, band }) => {
+    features: cells.flatMap((cell) => {
+      const { h3, status, band } = cell;
       if (status === "non_residential") return [];
-      const properties: CellProperties = band !== null ? { status: "banded", color: look.color(band, bands) } : { status: "insufficient_data" };
+      const properties: CellProperties =
+        band !== null ? { status: "banded", color: look.color(band, bands) } : { status: "insufficient_data", hatch: lacksDataWithIncidents(cell) ? "crossed" : "plain" };
       return [{ type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [ringOf(h3)] }, properties }];
     }),
   };

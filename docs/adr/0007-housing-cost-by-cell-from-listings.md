@@ -19,7 +19,7 @@ El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, seg
 | Precio | USD por m² **cubierto**. Sin superficie cubierta, el aviso no cuenta: dividir por la total incluye el terreno |
 | Repetidos | mismo lugar, precio y superficie cuentan una vez |
 | Valores imposibles | fuera de 100 a 6.000 USD/m² no cuentan |
-| Celdas y suavizado | los de la capa de seguridad: resolución 8 y un anillo de vecinas con peso 0,5 |
+| Celdas y suavizado | los de la capa de seguridad: resolución 9 y tres anillos de vecinas, con pesos 0,7, 0,5 y 0,25 |
 | Valor de la Celda | mediana ponderada por el peso del anillo |
 | Mínimo de datos | 5 avisos ponderados |
 | **Franjas** | quintiles entre las Celdas con precio, por separado para todas, casas y departamentos, de la 1, el precio más alto, a la 5, el más bajo |
@@ -33,6 +33,8 @@ El mínimo y los topes son **provisorios**. Se eligieron con una muestra del 202
 | 3 | 169 (86) | 161 (84) | 83 (55) |
 | **5** | **138 (76)** | **131 (75)** | **63 (46)** |
 | 8 | 111 (67) | 94 (61) | 51 (40) |
+
+La tabla es de cuando las Celdas eran de resolución 8 con un solo anillo, antes del cambio del 2026-12-30 ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)). Con las de ahora no se volvió a medir.
 
 **La muestra de Santa Fe está incompleta**: la web del buscador respondió 410 en la página 21, después de unos 1.030 avisos de todo tipo, incluidos terrenos y cocheras. Además puede estar sesgada, porque se ven los avisos que el buscador ordena primero. Por eso no se publica: hasta tener una lectura completa, el sitio sale solo con la capa de seguridad.
 

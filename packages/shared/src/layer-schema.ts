@@ -6,12 +6,21 @@ export const MAX_BANDS = 5;
 const TOO_MANY_BANDS = `there cannot be more than ${MAX_BANDS} Bands, or their colours could not be told apart`;
 
 /**
- * How the values of a Layer are split into Bands (Franjas): in as many quantiles as `count`, or at fixed `cuts` of the
- * value, in ascending order, which make one Band more than there are cuts. A value equal to a cut falls in the
- * lower of the two Bands. Either way there are `MAX_BANDS` at the most.
+ * How the values of a Layer are split into Bands (Franjas): in as many quantiles as `count`; in the `shares` of its Cells,
+ * in whole percentages, that each Band takes, from band 1 on; or at fixed `cuts` of the value, in ascending order, which
+ * make one Band more than there are cuts. A value equal to a cut falls in the lower of the two Bands. Whatever the kind,
+ * there are `MAX_BANDS` at the most.
  */
 export const bandScaleSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("quantiles"), count: z.int().min(2).max(MAX_BANDS, TOO_MANY_BANDS) }),
+  z.object({
+    kind: z.literal("shares"),
+    shares: z
+      .array(z.int().positive())
+      .min(2)
+      .max(MAX_BANDS, TOO_MANY_BANDS)
+      .refine((shares) => shares.reduce((sum, share) => sum + share, 0) === 100, "the shares must add up to 100"),
+  }),
   z.object({
     kind: z.literal("cuts"),
     cuts: z
@@ -25,14 +34,17 @@ export const bandScaleSchema = z.discriminatedUnion("kind", [
 export type BandScale = z.infer<typeof bandScaleSchema>;
 
 /** How many Bands a scale has. They go from 1, that of the highest values, to this number, that of the lowest. */
-export const bandCount = (scale: BandScale): number => (scale.kind === "quantiles" ? scale.count : scale.cuts.length + 1);
+export function bandCount(scale: BandScale): number {
+  if (scale.kind === "quantiles") return scale.count;
+  return scale.kind === "shares" ? scale.shares.length : scale.cuts.length + 1;
+}
 
 /** The H3 index of a Cell (Celda). Its shape is not exported: it follows from it. */
 export const cellIndexSchema = z.string().regex(/^[0-9a-f]{15}$/);
 
 /** What an urban area configures of the Cells of any Layer, and of how the data around each one counts in it. */
 export const layerGridParameters = {
-  /** Size of the Cells, as an H3 resolution: 8 is about 0.7 km². */
+  /** Size of the Cells, as an H3 resolution: 9 is about 0.1 km². */
   h3Resolution: z.int().min(0).max(15),
   /** What a data point weighs in the Cells around its own, one weight per ring, the nearest first. In its own it weighs 1. */
   neighborRingWeights: z.array(z.number().positive().max(1)),

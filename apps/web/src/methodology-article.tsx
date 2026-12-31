@@ -3,14 +3,15 @@ import type { ReactNode } from "react";
 import { SEVERITY_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { ExternalLink } from "./external-link.tsx";
-import { HATCHED_SAMPLE } from "./ground.ts";
+import { CROSSED_SAMPLE, HATCHED_SAMPLE } from "./ground.ts";
 import { HOUSING_TITLE, HousingMethodology } from "./housing-methodology.tsx";
 import { SecurityScale } from "./layer-legend.tsx";
 import { HOUSING_PART, SECURITY_PART } from "./methodology-link.tsx";
 import { Limit, MissingValues, missingText, Parameter, Part, Section, Source, Subheading, Table, TableCell, Unbanded } from "./methodology-parts.tsx";
-import { cutsText, exampleWeights, formatWeight, layerValues } from "./methodology.ts";
+import { exampleWeights, formatWeight, layerValues, splitText } from "./methodology.ts";
 import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
 import { SeverityScale } from "./severity-scale.tsx";
+import { UNCOMPARED_INCIDENTS_TEXT } from "./text.ts";
 import type { Load } from "./use-export.ts";
 
 type SecurityProps = { layer: Load<SecurityLayerExport>; area: Load<UrbanAreaExport>; onRetry: () => void };
@@ -60,8 +61,9 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
   const values = data && layerValues(data);
   const parameters = data?.parameters;
   const missing = missingText(layer);
-  const cuts = parameters?.bandScale.kind === "cuts" ? parameters.bandScale.cuts : undefined;
   // While the values are missing, the page explains the usual case.
+  const isRelative = parameters?.bandScale.kind !== "cuts";
+  const countsByNeighborhood = parameters?.neighborhoodRadiusMeters !== 0;
   const countsNeighbors = parameters?.neighborRingWeights.length !== 0;
   const census = data?.sources.find(({ id }) => id === CENSUS_SOURCE.id);
   const otherSources = data?.sources.filter((source) => source !== census) ?? [];
@@ -87,12 +89,21 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
           Cuentan los que se pudieron ubicar en una dirección, una esquina o una calle. Si solo se conoce la calle, el Hecho cuenta en un punto
           de ella, que puede no ser el lugar exacto.
         </p>
+        {countsByNeighborhood && (
+          <p>
+            <strong>Los ubicados solo por Barrio</strong> también cuentan, pero no se sabe en qué parte del barrio pasaron. Por eso cada uno se
+            reparte en partes iguales entre los hexágonos cercanos al punto del barrio ({values?.neighborhoodRadius ?? missing} a la redonda). En
+            total pesa lo mismo que cualquier otro. Es una aproximación: no tenemos los límites de los barrios.
+          </p>
+        )}
         <p>No cuentan:</p>
         <ul className="flex list-disc flex-col gap-2 pl-5">
-          <li>
-            <strong>Los ubicados solo por Barrio.</strong> No se sabe en qué parte del barrio pasaron. Se pueden leer en el mapa, en «Ver los que
-            no tienen marcador».
-          </li>
+          {!countsByNeighborhood && (
+            <li>
+              <strong>Los ubicados solo por Barrio.</strong> No se sabe en qué parte del barrio pasaron. Se pueden leer en el mapa, en «Ver los que
+              no tienen marcador».
+            </li>
+          )}
           <li>
             <strong>Los pendientes de revisión.</strong> Son los que tienen una duda sin resolver: una muerte que pudo ser un accidente, un
             posible repetido, una fecha o un lugar que no se conocen. Tampoco aparecen en el mapa.
@@ -156,10 +167,7 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
 
       <Section title="Qué es una Franja">
         <p>
-          {cuts
-            ? `Los hexágonos se reparten en grupos según cortes fijos de la Suma ponderada: ${cutsText(cuts)}.`
-            : "Los hexágonos se ordenan por su Suma ponderada y se reparten en grupos con la misma cantidad de hexágonos, o casi."}{" "}
-          Cada grupo es una <strong>Franja</strong> y tiene un color. Va al revés que la suma: la Franja 1 reúne las sumas más altas, y la última,
+          {splitText(parameters?.bandScale)} Cada grupo es una <strong>Franja</strong> y tiene un color. Va al revés que la suma: la Franja 1 reúne las sumas más altas, y la última,
           las más bajas. Dos hexágonos con la misma suma llevan siempre la misma Franja.
         </p>
         {parameters ? (
@@ -171,7 +179,7 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
         )}
         <p>
           La Franja es <strong>relativa</strong>: compara partes de Gran Santa Fe entre sí, no con otra ciudad ni con un nivel ideal.
-          {!cuts &&
+          {isRelative &&
             " Aunque en toda la ciudad pasara mucho menos, igual habría hexágonos en la Franja 1. Y un hexágono puede cambiar de Franja sin que haya pasado nada nuevo ahí, porque cambiaron los demás."}
         </p>
         <p>
@@ -189,6 +197,10 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
           No hay suficientes hechos publicados cerca para comparar. Para decidirlo se suma el Peso por antigüedad × cercanía de cada Hecho, sin su
           Gravedad. Si el total no llega al mínimo ({values?.minData ?? missing}), el hexágono queda sin Franja y se ve rayado. Como referencia,
           un Hecho de hoy en el mismo hexágono suma 1. No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado.
+        </Unbanded>
+        <Unbanded title={UNCOMPARED_INCIDENTS_TEXT} sample={CROSSED_SAMPLE}>
+          Es un hexágono con datos insuficientes en el que pasó al menos uno de los Hechos que cuentan, no solo cerca. Tampoco lleva Franja, porque el
+          mínimo es el mismo para todos. En el mapa se ve con el rayado cruzado, para que no parezca que ahí no se publicó nada.
         </Unbanded>
         <Unbanded title="Celda no residencial">
           Casi no hay viviendas, como en las islas, los bañados y el campo. El censo cuenta las viviendas por <strong>Radio censal</strong>, una
@@ -223,8 +235,7 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
 
       <Section title="Los valores que usamos">
         <p>
-          Son <strong>provisorios</strong>: los elegimos para empezar y pueden cambiar a medida que los probemos con más datos. La tabla sale del
-          mismo archivo que colorea el mapa, así que muestra siempre los que están en uso.
+          Los elegimos nosotros, probándolos sobre el mapa con dos años de Hechos, y <strong>pueden cambiar</strong>. La tabla sale del mismo archivo que colorea el mapa, así que muestra siempre los que están en uso.
         </p>
         <Table caption="Parámetros del índice" head={["Parámetro", "Valor"]}>
           <Parameter name="Tamaño del hexágono" value={values?.cellArea ?? missing}>
@@ -244,6 +255,9 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
           </Parameter>
           <Parameter name="Franjas" value={values?.bands ?? missing}>
             Cuántas son y cómo se reparten.
+          </Parameter>
+          <Parameter name="Ubicados solo por Barrio" value={values ? (values.neighborhoodRadius ?? "No cuentan") : missing}>
+            Hasta qué distancia del punto del barrio se reparte cada uno.
           </Parameter>
           <Parameter name="Mínimo de viviendas" value={values?.minDwellings ?? missing}>
             Con menos, el hexágono es no residencial.

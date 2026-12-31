@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Tells whether the workstation can take another review session.
+#   workstation check   print the readings; exit 0 when a launch is safe, 1 when not
+#   workstation watch   print one line on each alarm and each recovery, forever
+# Swap counts only when nearly full: pages parked there without pressure cost nothing.
+set -euo pipefail
+export LC_ALL=C
+proc="${WORKSTATION_PROC:-/proc}"
+
+read_state() {
+  read -r avail swap_free swap_total < <(awk '
+    /^MemAvailable:/ {a=$2} /^SwapFree:/ {f=$2} /^SwapTotal:/ {t=$2}
+    END {print int(a/1024), int(f/1024), int(t/1024)}' "$proc/meminfo")
+  pressure=$(awk '/^some/ {sub("avg10=", "", $2); print int($2)}' "$proc/pressure/memory")
+  load=$(awk '{print int($1)}' "$proc/loadavg")
+  readings="available=${avail}MB swap_free=${swap_free}MB pressure=${pressure} load=${load}"
+}
+
+swap_nearly_full() { ((swap_total > 0 && swap_free < 1024)); }
+safe() { ((avail >= 12288 && pressure < 5 && load < $(nproc))) && ! swap_nearly_full; }
+alarming() { ((avail < 8192 || pressure >= 10)) || swap_nearly_full; }
+
+case "${1:-}" in
+  check)
+    read_state
+    if safe; then echo "SAFE $readings"; else echo "WAIT $readings"; exit 1; fi
+    ;;
+  watch)
+    state=ok
+    while true; do
+      read_state
+      if [[ $state == ok ]] && alarming; then
+        state=alarm; echo "ALARM $readings"
+      elif [[ $state == alarm ]] && safe; then
+        state=ok; echo "RECOVERED $readings"
+      fi
+      sleep "${WORKSTATION_INTERVAL:-5}"
+    done
+    ;;
+  *) echo "usage: workstation check|watch" >&2; exit 64 ;;
+esac

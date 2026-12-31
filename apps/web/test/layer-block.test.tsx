@@ -27,6 +27,10 @@ describe("the block of the Layer", () => {
     expect(text).toContain("Datos insuficientes");
   });
 
+  it("tells apart the Cells with Incidents but not enough data", () => {
+    expect(read(block(READY))).toContain("Datos insuficientes | Hubo hechos, faltan datos para compararlo | Sin marca: casi no hay viviendas |");
+  });
+
   it("says nothing of dates when they are the same", () => {
     expect(read(block(READY))).not.toContain("fecha");
   });

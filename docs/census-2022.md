@@ -25,7 +25,7 @@ CC-BY pide además indicar los cambios: acá se eligieron los radios que tocan e
 
 ## Celdas no residenciales
 
-Las viviendas de cada radio se reparten de forma pareja sobre su superficie. Una **Celda** es no residencial si la parte que cae dentro del polígono del núcleo tiene menos de `minDwellingsPerKm2` viviendas por km² (10 en Gran Santa Fe). No se pide que tenga cero porque todos los radios del núcleo tienen alguna: en las islas hay entre 0,3 y 4 por km²; en el borde urbano, más de 35. A resolución 8 quedan 482 de las 810 Celdas.
+Las viviendas de cada radio se reparten de forma pareja sobre su superficie. Una **Celda** es no residencial si la parte que cae dentro del polígono del núcleo tiene menos de `minDwellingsPerKm2` viviendas por km² (10 en Gran Santa Fe). No se pide que tenga cero porque todos los radios del núcleo tienen alguna: en las islas hay entre 0,3 y 4 por km²; en el borde urbano, más de 35. A resolución 9 quedan 3.348 de las 5.296 Celdas.
 
 La superficie del núcleo que no cubre ningún radio cuenta como 0 viviendas, a propósito: el censo no registra ninguna ahí. Esa superficie igual entra en el cálculo, así que baja la densidad de la Celda.
 
