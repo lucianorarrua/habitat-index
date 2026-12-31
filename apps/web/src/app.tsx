@@ -1,6 +1,6 @@
 import { type DwellingType, type ExportedIncident, type HousingCostLayerExport, isPrecise, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Attribution } from "./attribution.tsx";
+import { Attribution, FoldedAttribution } from "./attribution.tsx";
 import { CompactLegend } from "./band-row.tsx";
 import { PRICE_BANDS, SECURITY_BANDS } from "./bands.ts";
 import { CellList } from "./cell-list.tsx";
@@ -306,7 +306,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const layerMismatch = layer.status === "ready" ? layerMismatchMessage(layer.data, generatedAt) : undefined;
   const layerSources = crossed ? sourcesOfBoth(crossed) : ((showsPrices ? prices : security)?.sources ?? []);
   const sources = [...(area.status === "ready" ? [area.data.source] : []), ...layerSources];
-  const attribution = <Attribution sources={sources} layer={shownLayer} prices={prices ?? crossed?.housing} />;
+  const credits = { sources, layer: shownLayer, prices: prices ?? crossed?.housing };
   const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
   const layerStatus = layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE;
   /** The Cells of the other Layers take their names from the Incidents that count in the security index. */
@@ -554,9 +554,9 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
             onClose={closePanel}
           />
         )}
-        <div className="hidden desktop:block">{attribution}</div>
+        <Attribution {...credits} />
       </main>
-      <div className="desktop:hidden">{attribution}</div>
+      <FoldedAttribution {...credits} />
 
       <Sheet ref={filterDialog} title={texts.sheet} tone="shell" onClose={onFiltersClosed} footer={isReady && showsMarks && showsSecurity ? `Ver ${countIncidents(visible.length)}` : "Volver al mapa"}>
         {controls}

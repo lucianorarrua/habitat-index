@@ -76,8 +76,8 @@ function roomOf(map: maplibregl.Map): Room {
 
 /**
  * Keeps every place where it was on the screen when another Layer (Capa) takes the map more or less room, as on a phone,
- * where the credits of each one take their own lines. Until the visitor changes the Layer, the credits that arrive only
- * make the first view smaller. Returns whether the last change of size was one of these, which `useKeptInView` leaves alone.
+ * where the summary of each one takes its own lines. Until the visitor changes the Layer, a summary that arrives only
+ * makes the first view smaller. Returns whether the last change of size was one of these, which `useKeptInView` leaves alone.
  */
 export function useStillOnLayerChange(map: maplibregl.Map | undefined, layerName: string): RefObject<boolean> {
   const firstLayer = useRef(layerName);

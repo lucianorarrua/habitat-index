@@ -514,7 +514,10 @@ Van en el bloque «Hechos en el mapa», así que se ven solo con Seguridad elegi
 Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media (los barrios, desde que abre el mapa, y corridos si una marca los taparía), y los del agua, un tono azulado (#4a6268). Con cualquier Capa a la vista, los rótulos de calles y barrios pasan a Tinta con un borde Cemento claro de 1,7px: en Tinta media se pierden sobre las Franjas oscuras.
 
 ### Atribución
-Siempre a la vista, nunca plegada detrás de un ícono.
+- **En el escritorio,** el texto completo, siempre a la vista en la esquina de abajo a la derecha del mapa.
+- **En el celular y la tableta,** una sola línea debajo del mapa, igual en todas las Capas: «© OpenStreetMap · OpenMapTiles · Fuentes». Los dos primeros enlazan a sus páginas y se ven siempre. «Fuentes» abre una hoja con el texto completo, el mismo del escritorio, en Body. La línea mide 44px de alto, para que cada control se pueda tocar, y el foco va por dentro, porque por fuera lo cortaría el borde de la pantalla. Nunca se pliega detrás de un ícono. Lo decidió el mantenedor el 31/12/2026 (#102): el texto completo ocupaba entre cuatro y siete renglones y le sacaba lugar al mapa.
+
+**El texto completo**
 - **Siempre:** OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre, la fuente del polígono del núcleo y las que liste la Capa exportada, como la del censo.
 - **Con Seguridad,** además, Georef (CC-BY 4.0).
 - **Con Costo de vivienda,** primero, «Precios: avisos publicados en un buscador inmobiliario, diciembre de 2026». No lleva enlace.
