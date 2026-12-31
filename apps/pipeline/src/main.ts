@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { connect, migrate } from "@habitat/db";
 import { type CellStatus, DWELLING_TYPES, EXPORT_WINDOW_MONTHS } from "@habitat/shared";
 import { PgBoss } from "pg-boss";
+import { assessmentText } from "./assessment-text.ts";
 import { backfillLock } from "./backfill-lock.ts";
 import { expectedErrorMessage, UsageError } from "./cli-errors.ts";
 import { createPipeline } from "./composition.ts";
@@ -12,6 +13,7 @@ import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, type Geocoder, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { housingCostReportText } from "./layers/index.ts";
 import { listingsMinimumText } from "./listings-minimum-text.ts";
+import { placementText } from "./placement-text.ts";
 import { scanReportText } from "./scan-report-text.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
 import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom, photonServerFrom } from "./settings.ts";
@@ -144,16 +146,20 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     await commands.seed!();
     await commands.export!();
   },
-  /** Loads the configured Sources, schedules their periodic scans and works the stage jobs until stopped. */
-  async worker() {
-    await pipeline.loadSources(GRAN_SANTA_FE_SOURCES);
-    await startJobs();
-    await pipeline.scheduleScans();
-    await pipeline.scheduleAssessmentSweep();
-    console.log("Pipeline worker running; Ctrl+C stops it.");
-    await untilStopped();
-    await jobs.stop({ graceful: true });
-  },
+  /**
+   * Loads the configured Sources, schedules their periodic scans and works the stage jobs until stopped. Not while a
+   * backfill, a reprocess or a refresh runs, nor two at once: only one process may deduplicate.
+   */
+  worker: () =>
+    lock.run(async () => {
+      await pipeline.loadSources(GRAN_SANTA_FE_SOURCES);
+      await startJobs();
+      await pipeline.scheduleScans();
+      await pipeline.scheduleAssessmentSweep();
+      console.log("Pipeline worker running; Ctrl+C stops it.");
+      await untilStopped();
+      await jobs.stop({ graceful: true });
+    }),
   /** Scans one feed, or every configured feed, once and stores what it finds. It says which did not reach the end, to scan them again. */
   async scan(feedUrl?: string) {
     await startJobs();
@@ -173,13 +179,8 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   async assess(limit = "50") {
     // pg-boss is started only to read which Publications a job holds; this process works no jobs.
     await jobs.start();
-    const { assessed, deferred } = await pipeline.assessPending(Number(limit)).finally(() => jobs.stop({ graceful: true }));
-    const count = (outcome: string) => assessed.filter((a) => a.outcome === outcome).length;
-    console.log(
-      `Assessed ${assessed.length}: ${count("extracted")} with Incidents, ` +
-        `${count("discarded")} discarded, ${count("filtered_out")} filtered out.`,
-    );
-    if (deferred.length > 0) console.log(`${deferred.length} deferred: the month's model budget is spent.`);
+    const summary = await pipeline.assessPending(Number(limit)).finally(() => jobs.stop({ graceful: true }));
+    console.log(assessmentText(summary));
     await commands.place!();
     console.table(await pipeline.spendByStage());
   },
@@ -224,13 +225,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   },
   /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down, and exports. */
   async place() {
-    const { geocoding, deduplication } = await pipeline.placeIncidents();
-    console.log(
-      `Geocoded: ${geocoding.placed} placed, ${geocoding.unresolved} unresolved, ${geocoding.dismissed} dismissed, ` +
-        `${geocoding.deferred} waiting for a geocoder that is down. ` +
-        `Deduplicated: ${deduplication.compared} compared, ${deduplication.merged} merged, ` +
-        `${deduplication.possibleDuplicates} possible duplicates.`,
-    );
+    console.log(placementText(await pipeline.placeIncidents()));
     await commands.export!();
   },
   /** Lists the Incidents pending review, with what made them pending. */

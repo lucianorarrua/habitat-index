@@ -38,10 +38,10 @@ class ClaudeTimeout extends LlmHalt {}
 
 /** Runs the `claude` installed on this machine, away from any project's files. It retries API failures by itself. */
 export const spawnClaude =
-  ({ command = "claude", timeoutMs = 10 * 60_000 } = {}): ClaudeRunner =>
+  ({ command = "claude", timeoutMs = 10 * 60_000, env = process.env } = {}): ClaudeRunner =>
   ({ args, input }) =>
     new Promise((resolve, reject) => {
-      const child = spawn(command, args, { cwd: tmpdir(), env: subscriptionEnv(process.env) });
+      const child = spawn(command, args, { cwd: tmpdir(), env: subscriptionEnv(env) });
       let stdout = "";
       let stderr = "";
       let timedOut = false;
@@ -82,25 +82,33 @@ function offSubscription({ code, stdout, stderr }: ClaudeAnswer): string | undef
 }
 
 /**
- * The runner that makes sure, once and before its first call, that Claude Code is signed in with a subscription and
- * holds no API key: the environment cannot rule out the key `/login` keeps for a Console account, which bills the API.
+ * Makes sure that Claude Code is signed in with a subscription and holds no API key: the environment cannot rule out the
+ * key `/login` keeps for a Console account, which bills the API. It uses none of the subscription.
  */
+export async function checkSubscription(run: ClaudeRunner): Promise<void> {
+  const reason = await run({ args: ["auth", "status"], input: "" }).then(offSubscription, (error: unknown) => {
+    if (error instanceof ClaudeTimeout) return "`claude auth status` did not answer";
+    throw error;
+  });
+  if (reason) {
+    throw new LlmHalt(`Cannot tell that Claude Code would use a subscription: ${reason}. Run \`claude\`, then /logout and /login with the subscription's account.`);
+  }
+}
+
+/** The runner that makes that check (see `checkSubscription`) once, before its first call. */
 export function onSubscription(run: ClaudeRunner): ClaudeRunner {
-  const check = async () => {
-    const reason = await run({ args: ["auth", "status"], input: "" }).then(offSubscription, (error: unknown) => {
-      if (error instanceof ClaudeTimeout) return "`claude auth status` did not answer";
-      throw error;
-    });
-    if (reason) {
-      throw new LlmHalt(`Cannot tell that Claude Code would use a subscription: ${reason}. Run \`claude\`, then /logout and /login with the subscription's account.`);
-    }
-  };
   let checked: Promise<void> | undefined;
   return async (call) => {
-    await (checked ??= check());
+    await (checked ??= checkSubscription(run));
     return run(call);
   };
 }
+
+/** What a stage stops with when Claude Code answers no more, on `key`, for the reason it gives. */
+export const claudeStoppedText = (key: string, reason: string): string => `Claude Code stopped answering, on ${key}: ${reason}`;
+
+/** Reads back, from all that a command printed, what Claude Code said of the subscription's limit, when that is what stopped it. */
+export const claudeLimitFrom = (output: string): string | undefined => new RegExp(claudeStoppedText(".*?", "(.*\\blimit\\b.*)")).exec(output)?.[1]?.trim();
 
 /** What `claude -p --output-format json` prints. */
 type ClaudeResult = {
@@ -192,7 +200,7 @@ export function claudeCodeModels({ model, run = onSubscription(spawnClaude()), c
       const reason = unanswerable(result);
       if (reason) throw new LlmUnusableAnswer(`${model} ${reason} on ${key}.`, usage);
       // A call the limit or a missing login turned away used no model.
-      if (result.is_error) throw new LlmHalt(`Claude Code stopped answering, on ${key}: ${result.result || result.subtype}`, models.length > 0 ? usage : undefined);
+      if (result.is_error) throw new LlmHalt(claudeStoppedText(key, result.result || result.subtype), models.length > 0 ? usage : undefined);
       verified = true;
       return { answer: result.structured_output!, usage };
     });

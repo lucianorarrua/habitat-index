@@ -12,3 +12,10 @@ export function scanReportText(feeds: FeedScanReport[]): string {
   }
   return lines.join("\n");
 }
+
+/** Reads back, from all that `scan` printed, how the scan of each feed ended. Of an error with several lines, only the first. */
+export function scanReportFrom(output: string): FeedScanReport[] {
+  return [...output.matchAll(/^(reached_end|stopped_short|failed) +(\S+)(?: \((.*?)\)?)?$/gm)].map(([, outcome, feedUrl, error]) =>
+    outcome === "failed" ? { feedUrl: feedUrl!, outcome, error: error ?? "" } : { feedUrl: feedUrl!, outcome: outcome as "reached_end" | "stopped_short" },
+  );
+}

@@ -2,9 +2,36 @@
 
 Paso a paso para traer datos nuevos y volver a publicar el mapa en <https://lucianorarrua.github.io/habitat-index/>. El detalle de cada comando está en el [README](../README.md#desarrollo).
 
-- [A. Actualización habitual](#a-actualización-habitual): las Publicaciones desde el 2026-12-01.
+- [Con un solo comando](#con-un-solo-comando): `pnpm refresh`, para el día a día.
+- [A. Actualización habitual](#a-actualización-habitual): lo mismo, paso a paso y a mano.
 - [B. Carga histórica de 24 meses](#b-carga-histórica-de-24-meses): una sola vez, para [#11](https://github.com/lucianorarrua/habitat-index/issues/11).
 - [C. Precios de vivienda](#c-precios-de-vivienda): una vez por mes.
+
+## Con un solo comando
+
+En el checkout principal, en `main` y sin cambios ni commits sin subir, con la base levantada (`docker compose --profile local start db`) y el `worker` frenado:
+
+```sh
+pnpm refresh
+```
+
+Trae `main`, hace el backup, corre `setup`, busca las Publicaciones nuevas, las procesa con los modelos de `.env.local`, actualiza los precios si les toca, muestra un resumen y publica. Al empezar muestra el modelo de cada etapa y pregunta si tiene que consultar antes de publicar (`ask`) o seguir solo hasta el final (`auto`). Con estas opciones no pregunta:
+
+- `--ask` o `--auto`: la respuesta a esa pregunta. Sin una terminal donde preguntar, solo corre con `--auto`.
+- `--prices` actualiza los precios aunque no les toque, y `--no-prices` los deja como están.
+
+Lo que conviene saber:
+
+- **Si algo falla, se corta, dice en qué paso y no publica.** Al volver a correrlo, sigue desde lo que ya estaba hecho. Hay dos excepciones que no lo cortan, y el resumen las dice: un feed que no se pudo escanear, que deja quieta la fecha de los Hechos, y los precios. También dice cuántas Publicaciones faltan porque no se pudo leer su página, y cuántas no pudo responder el modelo, que no se reintentan.
+- **Se lo puede frenar con Ctrl+C.** Espera a que termine lo que está corriendo antes de soltar el bloqueo. Si tarda, un segundo Ctrl+C se lo pide de nuevo.
+- **Si se llega al límite de la suscripción de Claude,** se corta y no publica: hay que volver a correrlo cuando se renueve.
+- **Precios:** se actualizan cuando los de este checkout se leyeron hace más de 15 días. Los avisos los trae el programa de `LISTINGS_COMMAND`, en `.env.local`: recibe la ruta del archivo a escribir ([formato](housing-listings-file.md)) y termina con 0 si lo escribió. Puede tardar unos minutos, y sus mensajes se ven en la terminal. Al empezar avisa si parece que no está o que no se puede ejecutar, pero igual lo intenta. Si falta o falla, se publican igual los Hechos, con los precios anteriores mientras [no hayan vencido](#cuándo-vencen-los-precios). Los que ya no se pueden publicar quedan aparte, en `.ignore/refresh/`. En ese caso, si no hay otros nuevos y los publicados tienen precios, `--auto` no publica, tampoco en las corridas siguientes, hasta que se publique una vez sin precios con `--ask` o se consigan precios nuevos.
+- **Si el resultado es raro,** con `--auto` no publica y termina con error. Con `--ask` lo avisa antes de preguntar. Es raro que haya más de un 10 % menos de Hechos o de Celdas con precio que en lo publicado, que los Hechos o los precios sean de una fecha anterior a la publicada, o que no se haya podido escanear ningún feed.
+- **Backups:** van a `.ignore/backups/`, con un nombre que empieza con `refresh-`. Cada uno tarda unos 5 minutos y ocupa cerca de 2 GB. Quedan los últimos 5 y el primero de cada mes. Los demás se borran después de comprobar que el nuevo se puede leer entero. Los archivos con otro nombre no se tocan. Para volver a uno, [abajo](#backup-de-la-base).
+- **No corre dos veces a la vez,** ni junto con el `worker`, `backfill` o `reprocess`.
+- **Los pendientes de revisar** no los resuelve: dice cuántos hay, y se resuelven con el [paso 4](#a-actualización-habitual) de los pasos a mano.
+
+Lo que sigue son los pasos a mano, para hacer solo una parte o para cuando el comando no alcanza.
 
 ## Antes de empezar
 
@@ -52,7 +79,7 @@ mkdir -p ~/habitat-backups
 docker compose --profile local exec -T db pg_dump -U habitat -Fc habitat > ~/habitat-backups/habitat-$(date +%F-%H%M).dump
 ```
 
-Para volver a un backup, con el `worker` frenado. **Borra la base actual** y la reemplaza por la del archivo:
+Los que hace `pnpm refresh` están en `.ignore/backups/`. Para volver a un backup, con el `worker` frenado. **Borra la base actual** y la reemplaza por la del archivo:
 
 ```sh
 docker compose --profile local exec -T db dropdb -U habitat --force habitat
@@ -176,7 +203,7 @@ Si termina con algún `failure`, o avisa de una sección que falta, resolverlo a
 
    Está completo cuando el `scannedUntil` de LT10 deja de avanzar de a 300, los sitemaps tienen fecha y `publications` ya no crece. Si `undated` no es 0, hay notas viejas guardadas sin fecha, que `backfill` no procesa: ver «Carga histórica» en el README antes de seguir.
 
-6. **Frenar el `worker`** con Ctrl+C. No puede correr a la vez que `backfill`.
+6. **Frenar el `worker`** con Ctrl+C. No puede correr a la vez que `backfill`, que mientras tanto no arranca.
 
 7. **Prender el [Photon local](#photon-local-para-los-trabajos-grandes) y procesar primero 100:**
 

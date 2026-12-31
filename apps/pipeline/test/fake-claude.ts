@@ -16,7 +16,8 @@ export const NOT_LOGGED_IN = recorded("not-logged-in");
  */
 export const failing = (result: string, rest: object = {}) => ({ ...NOT_LOGGED_IN, api_error: undefined, result, ...rest });
 
-export const LIMIT_REACHED = failing("You've hit your session limit · resets 3:45pm", { api_error_status: 429 });
+export const LIMIT_TEXT = "You've hit your session limit · resets 3:45pm";
+export const LIMIT_REACHED = failing(LIMIT_TEXT, { api_error_status: 429 });
 
 /** The recorded success, answering `answer` instead. */
 export const answering = (answer: unknown) => ({ ...CLASSIFIED, structured_output: answer, result: JSON.stringify(answer) });
