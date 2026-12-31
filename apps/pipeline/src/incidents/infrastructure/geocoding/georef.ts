@@ -147,7 +147,7 @@ export function georefGeocoder({ http, province, defaultLocality, cities = [], b
     name: "georef",
     async locate({ locationText, neighborhood, locality, precision }) {
       if (!locationText || !STREET_PLACES.has(precision)) return null;
-      for (const direccion of addressTexts(locationText)) {
+      for (const direccion of addressTexts(locationText, neighborhood)) {
         let answer = await ask("direcciones", { direccion, localidad_censal: locality ?? defaultLocality, provincia: province, max: "1" });
         if (answer?.total === 0 && locality && !samePlaceName(locality, defaultLocality)) {
           const town = await townElsewhere(locality);

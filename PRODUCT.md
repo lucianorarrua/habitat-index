@@ -21,7 +21,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 ## Operating Context
 
 - Los datos son archivos estáticos por **Núcleo urbano** que exporta el pipeline: el mapa muestra la última exportación, no tiempo real (ADR 0003).
-- Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador. El que se conoce por la calle cuenta para el Índice de seguridad; el que se conoce solo por el Barrio, no.
+- Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador. Los dos cuentan para el Índice de seguridad: el que se conoce solo por el Barrio, repartido entre las Celdas cercanas a su punto.
 - La mayor parte del mapa queda sin **Franja**: son **Celdas** con datos insuficientes o no residenciales.
 - Los Hechos pendientes de revisión no se exportan.
 - Los precios salen de los avisos publicados en un buscador inmobiliario, activos el día de la corrida, una vez por mes (ADR 0007). No se publica ningún aviso, solo la mediana y la cantidad por Celda.
@@ -29,7 +29,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 ## Capabilities and Constraints
 
 - Primera UI (#10): mapa, marcadores, detalle, atribución, y filtros por período y por tipo de delito. Los filtros los sumó el mantenedor al alcance del ticket.
-- Capa del Índice de seguridad (spec #2), con el diseño acordado en #46: Celdas coloreadas por Franja, Zonas, paneles de Celda, de Zona y de Barrio, y una página pública de metodología. El tamaño de la Celda, el peso de las vecinas y el mínimo de datos se eligieron con datos reales (#45) y se revisan después de la carga histórica (#11); la vida media, el corte y las Franjas son valores iniciales, también provisorios.
+- Capa del Índice de seguridad (spec #2), con el diseño acordado en #46: Celdas coloreadas por Franja, Zonas, paneles de Celda, de Zona y de Barrio, y una página pública de metodología. Sus valores se eligieron sobre el mapa con los 24 meses de la carga histórica (#11, ADR 0001).
 - La Franja compara dentro del núcleo, con los Hechos de 24 meses. Los filtros no la cambian.
 - Capa del Índice de costo de vivienda (spec #3), ya construida, pero sin publicar hasta tener avisos reales: Celdas coloreadas por Franja, con todas las viviendas por defecto y la opción de ver solo casas o solo departamentos, con Zonas, paneles, lista y su parte de la metodología. Se ve una Capa por vez, y con la de costo no se ven los Hechos. El mínimo de avisos es provisorio.
 - Capa «Habitabilidad» (spec #4): cruza en cada Celda los Hechos y el precio de todas las viviendas, con tres niveles por dato y nueve colores. La web la calcula con las dos Capas exportadas, así que aparece solo si hay precios. Describe los dos datos y no recomienda lugares.

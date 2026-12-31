@@ -67,7 +67,7 @@ _Avoid_: Franja (es otra división de los mismos valores)
 _Code_: Level
 
 **Franja**:
-Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. En seguridad van de la 1, la menos segura, a la más alta (la 5), la más segura; en costo, de la 1, la de precio más alto, a la 5, la de precio más bajo; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
+Rango de valores de un **Índice** que comparte un mismo color en el mapa; cuántas son y cómo se reparten las **Celdas** entre ellas se configura por núcleo y por **Capa**. En Gran Santa Fe son cinco: en seguridad, la 1 es el 10 % con la **Suma ponderada** más alta, la 2 el 15 % que sigue y las otras tres un 25 % cada una; en costo son quintiles. En seguridad van de la 1, la menos segura, a la más alta (la 5), la más segura; en costo, de la 1, la de precio más alto, a la 5, la de precio más bajo; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
 _Avoid_: Nivel, categoría, bucket
 _Code_: Band
 

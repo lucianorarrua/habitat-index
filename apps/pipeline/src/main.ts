@@ -11,6 +11,7 @@ import { geocodersFor, geocodingServices } from "./geocoders.ts";
 import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, type Geocoder, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { housingCostReportText } from "./layers/index.ts";
+import { listingsMinimumText } from "./listings-minimum-text.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
 import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom, photonServerFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
@@ -124,6 +125,15 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     const withPrice = DWELLING_TYPES.map((type) => `${layer.byDwellingType[type].cells.filter(({ status }) => status === "banded").length} (${type})`);
     console.log(`Exported the housing cost Layer of ${layer.month} to ${EXPORT_DIRECTORY}. Cells with a price: ${withPrice.join(", ")}.`);
     if (layer.listingSource === "synthetic") console.warn("These listings are made up: the web says so, and publish:pages refuses this Layer.");
+  },
+  /**
+   * Measures, over the same file that `housing-cost` takes, which minimum of listings gives stable prices, with the
+   * criterion of ADR 0007. It only reads: the Layer and the configured minimum stay as they are.
+   */
+  async "analyze-housing-cost"(...args: string[]) {
+    const [file] = args;
+    if (!file || args.length > 1) throw new UsageError("Usage: analyze-housing-cost <listings.json>");
+    console.log(listingsMinimumText(await pipeline.analyzeListingsMinimum(GRAN_SANTA_FE.slug, operatorPath(file))));
   },
   async setup() {
     await commands.migrate!();

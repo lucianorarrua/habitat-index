@@ -31,6 +31,7 @@ export const layerOf = (cells: SecurityCell[], { parameters, ...changes }: Chang
     halfLifeMonths: 12,
     cutoffMonths: 24,
     bandScale: { kind: "quantiles", count: 5 },
+    neighborhoodRadiusMeters: 800,
     ...parameters,
   },
   sources: [],

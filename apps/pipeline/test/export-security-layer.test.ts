@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, sql } from "@habitat/db";
 import { type CrimeType, incidentExportSchema, type SecurityIndexParameters, securityLayerExportSchema } from "@habitat/shared";
-import { cellToBoundary, cellToLatLng, getResolution, gridDistance, gridDisk, gridRing, latLngToCell } from "h3-js";
+import { cellToBoundary, cellToLatLng, cellToVertexes, getResolution, gridDistance, gridDisk, gridRing, latLngToCell, vertexToLatLng } from "h3-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { CensusNotLoaded, InvalidLayerParameters } from "../src/layers/index.ts";
 import { type Census, type CensusTract, GRAN_SANTA_FE, GRAN_SANTA_FE_CENSUS } from "../src/urban-areas/index.ts";
@@ -69,6 +69,7 @@ beforeEach(async () => {
     cutoffMonths: 24,
     bandScale: { kind: "quantiles", count: 5 },
     minDwellingsPerKm2: 10,
+    neighborhoodRadiusMeters: 0,
   };
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
   // Unless a test loads another census.
@@ -106,7 +107,7 @@ describe("export the security Layer", () => {
 
     const { layer } = await exportLayer();
 
-    expect(layer).toMatchObject({ version: 2, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters });
+    expect(layer).toMatchObject({ version: 3, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), parameters });
     expect(layer.sources).toEqual([{ id: "census", name: "Census", attribution: "Whoever made it", version: "1.3.1" }]);
     expect((await read("incidents.json")).generatedAt).toBe(layer.generatedAt);
   });
@@ -137,7 +138,7 @@ describe("export the security Layer", () => {
   });
 
   describe("which Incidents count", () => {
-    it("leaves out those known only by neighborhood, though they are exported, and the pending and dismissed ones", async () => {
+    it("with no radius, leaves out those known only by neighborhood, though they are exported, and always the pending and dismissed ones", async () => {
       await given([
         { at: DOWNTOWN, precision: "address" },
         { at: DOWNTOWN, precision: "intersection", type: "hurto" },
@@ -153,6 +154,24 @@ describe("export the security Layer", () => {
       expect((await read("incidents.json")).incidents).toHaveLength(4);
       // 4 + 2 + 2.
       expect(cell(DOWNTOWN)).toMatchObject({ incidentCount: 3, weightedSum: 8 });
+    });
+
+    it("with a radius, spreads those known only by neighborhood over the Cells around, without saying that they are in any", async () => {
+      // A corner of the downtown Cell: the nearest centers, about 500 m away, are those of the three Cells that share it.
+      const corner = cellToVertexes(DOWNTOWN)[0]!;
+      const [latitude, longitude] = vertexToLatLng(corner);
+      const around = gridDisk(DOWNTOWN, 1).filter((h3) => cellToVertexes(h3).includes(corner));
+      await given([{ at: [longitude, latitude], precision: "neighborhood", type: "robo_con_arma" }, { at: DOWNTOWN }]);
+      parameters.neighborhoodRadiusMeters = 700;
+      parameters.neighborRingWeights = [];
+      parameters.minWeightedData = 0.33;
+
+      const { cells, cell } = await exportLayer();
+
+      expect(around).toHaveLength(3);
+      expect([...cells.values()].filter((c) => c.incidentCount > 0).map((c) => c.h3).sort()).toEqual(around.sort());
+      for (const h3 of around.filter((h3) => h3 !== DOWNTOWN)) expect(cell(h3)).toMatchObject({ weightedSum: 2, incidentCount: 1, ownIncidentCount: 0 });
+      expect(cell(DOWNTOWN)).toMatchObject({ weightedSum: 6, incidentCount: 2, ownIncidentCount: 1 });
     });
 
     it("leaves out one of the type otro that a reviewer confirmed: it has no severity", async () => {
@@ -343,6 +362,25 @@ describe("export the security Layer", () => {
       expect(await bandsWith(["homicidio", "danos", "robo", "robo_con_arma"])).toEqual([[10, 1], [1, 2], [4, 2], [6, 1]]);
     });
 
+    it("can take a share of the Cells each, from the least safe on", async () => {
+      parameters.bandScale = { kind: "shares", shares: [20, 40, 40] };
+
+      expect(await bandsWith(["homicidio", "danos", "robo", "hurto", "robo_con_arma"])).toEqual([[10, 1], [1, 3], [4, 2], [2, 3], [6, 2]]);
+    });
+
+    it("two Cells with the same sum share a Band also with shares", async () => {
+      parameters.bandScale = { kind: "shares", shares: [20, 30, 50] };
+
+      // The middle of the four is at 40 % from the lowest sum: in the half of band 3.
+      expect(await bandsWith(["robo", "robo", "robo", "robo", "homicidio"])).toEqual([[4, 3], [4, 3], [4, 3], [4, 3], [10, 1]]);
+    });
+
+    it("refuses shares that do not add up to 100", async () => {
+      parameters.bandScale = { kind: "shares", shares: [10, 15, 25] };
+
+      await expect(pipeline.exportIncidentsAndLayer("gran-santa-fe")).rejects.toThrow(/bandScale\.shares: the shares must add up to 100/);
+    });
+
     it("can be fixed cuts of the weighted sum, a sum equal to a cut falling on its less safe side", async () => {
       parameters.bandScale = { kind: "cuts", cuts: [2, 6] };
 
@@ -351,6 +389,7 @@ describe("export the security Layer", () => {
 
     it.each<[string, SecurityIndexParameters["bandScale"], RegExp]>([
       ["quantiles", { kind: "quantiles", count: 6 }, /bandScale\.count: there cannot be more than 5 Bands/],
+      ["shares", { kind: "shares", shares: [10, 10, 20, 20, 20, 20] }, /bandScale\.shares: there cannot be more than 5 Bands/],
       ["cuts", { kind: "cuts", cuts: [1, 2, 3, 4, 5] }, /bandScale\.cuts: there cannot be more than 5 Bands/],
     ])("are 5 at the most: a scale of %s that makes 6 is refused, saying so, and no Layer is written", async (_kind, bandScale, message) => {
       parameters.bandScale = bandScale;
@@ -557,8 +596,8 @@ describe("export the security Layer", () => {
     });
 
     // The figure comes from issue #44, measured apart from this code: "around 480 of the 810".
-    it("are around 480 of the 810 of Gran Santa Fe, with its census and its configuration", async () => {
-      parameters = GRAN_SANTA_FE.securityIndex;
+    it("are around 480 of the 810 of Gran Santa Fe at resolution 8, with its census and its threshold", async () => {
+      parameters = { ...GRAN_SANTA_FE.securityIndex, h3Resolution: 8 };
       await pipeline.loadCensus("gran-santa-fe", GRAN_SANTA_FE_CENSUS);
 
       const { layer, cell } = await exportLayer();

@@ -40,7 +40,7 @@ function publish(work: string, source: string) {
   const absent = [...PAGES, ...DATA].filter((file) => !files.includes(file));
   if (absent.length > 0) throw new Error(`The build left out ${absent.join(", ")}.`);
   // Again, over what is about to be pushed: an export may have run while the web was being built.
-  checkData(site);
+  checkData(site, new Date().toISOString());
   const unexpected = files.filter((file) => !isExpected(file));
   if (unexpected.length > 0) throw new Error(`The build has files that are not part of the web, so nothing was published: ${unexpected.join(", ")}`);
 
@@ -66,7 +66,7 @@ function publish(work: string, source: string) {
 const work = mkdtempSync(join(tmpdir(), "habitat-pages-"));
 try {
   const source = sourceCommit();
-  for (const { file, exportedOn } of checkData(join(WEB, "public"))) console.log(`${file}: exported on ${exportedOn}`);
+  for (const { file, exportedOn } of checkData(join(WEB, "public"), new Date().toISOString())) console.log(`${file}: exported on ${exportedOn}`);
   await build({ root: WEB, base: BASE, build: { outDir: join(work, "site"), emptyOutDir: true } });
   publish(work, source);
 } catch (error) {

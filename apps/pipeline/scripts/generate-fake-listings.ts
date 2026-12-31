@@ -10,7 +10,7 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { dayOf } from "@habitat/shared";
-import { LISTINGS_FILE_VERSION } from "../src/layers/index.ts";
+import { LISTINGS_FILE_VERSION, randomFrom } from "../src/layers/index.ts";
 
 /** Where they are, each with how many and how far they spread, in degrees. The first one is the dearest. */
 const CLUSTERS = [
@@ -19,17 +19,6 @@ const CLUSTERS = [
   { center: [-60.765, -31.665], count: 160, spread: 0.01 },
 ] as const;
 const [PEAK] = CLUSTERS;
-
-/** A small generator of numbers from 0 to 1 that starts always at the same place (mulberry32). */
-function randomFrom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
 
 const random = randomFrom(3);
 /** From -1 to 1, more often near 0. */

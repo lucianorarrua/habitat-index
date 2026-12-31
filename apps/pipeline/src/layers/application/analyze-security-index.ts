@@ -1,15 +1,14 @@
 import { CRIME_TYPE_CODES, CRIME_TYPES, type CrimeType, type IncidentExport, type SecurityIndexParameters, TAXONOMY_VERSION } from "@habitat/shared";
-import { spreadOver } from "../domain/grid.ts";
 import type { LayerAreaRepository } from "../domain/ports.ts";
 import { ageWeight, type ComputedCell, type WeightedIncident } from "../domain/security-index.ts";
-import { isPlacedByNeighborhood, securityIndexInputs } from "./export-security-layer.ts";
+import { countedIncidents, isPlacedByNeighborhood, securityIndexInputs } from "./export-security-layer.ts";
 
-/** How far a Cell's center may be from the point of an Incident known only by neighborhood to take a part of it. */
+/** The radius tried on the Incidents known only by neighborhood when the index leaves them out. */
 export const NEIGHBORHOOD_RADIUS_METERS = 800;
 
 /** What a trial changes in the Cells that have a Band today. */
 export type BandChanges = {
-  /** How many get another Band. */
+  /** How many get another Band. One left with no Band is not among them. */
   cells: number;
   /** What percentage they are of the Cells with a Band; null when there is none. */
   percent: number | null;
@@ -25,7 +24,7 @@ export type SecurityIndexAnalysis = {
   urbanArea: string;
   generatedAt: string;
   incidents: {
-    /** Those that enter the index plus those that would, known only by neighborhood. */
+    /** Those that enter the index plus those known only by neighborhood, whether they enter it or not. */
     measured: number;
     /** The days of the first and the last one measured; null when there is none. */
     from: string | null;
@@ -34,12 +33,13 @@ export type SecurityIndexAnalysis = {
     weighNothing: number;
   };
   parameters: SecurityIndexParameters;
+  /** The radius tried on the Incidents known only by neighborhood instead of the configured one; 0 leaves them out. */
   neighborhoodRadiusMeters: number;
   /** The version of the taxonomy that the severities belong to. */
   taxonomyVersion: number;
   cells: { total: number; banded: number };
-  /** The Incidents known only by neighborhood, and what spreading them over the Cells around their point would change. */
-  neighborhood: { incidents: number; percent: number | null; cellsGainingBand: number; changes: BandChanges; note: string };
+  /** The Incidents known only by neighborhood, and what counting them with the radius tried would change. */
+  neighborhood: { incidents: number; percent: number | null; cellsGainingBand: number; cellsLosingBand: number; changes: BandChanges; note: string };
   sensitivity: {
     /** Every intermediate severity moved at once. */
     allTogether: SeverityTrials;
@@ -64,7 +64,8 @@ function changesBetween(before: ComputedCell[], after: ComputedCell[]): BandChan
   const banded = before.filter(({ status }) => status === "banded");
   const byShift = new Map<number, number>();
   for (const { h3, band } of banded) {
-    const shift = bandAfter.get(h3)! - band!;
+    const after = bandAfter.get(h3) ?? band!;
+    const shift = after - band!;
     if (shift !== 0) byShift.set(shift, (byShift.get(shift) ?? 0) + 1);
   }
   const shifts = [...byShift].map(([bands, cells]) => ({ bands, cells })).sort((a, b) => a.bands - b.bands);
@@ -76,31 +77,31 @@ const cellsMoved = ({ up, down }: SeverityTrials): number => up.cells + down.cel
 const bandsMoved = ({ up, down }: SeverityTrials): number => [...up.shifts, ...down.shifts].reduce((sum, { bands, cells }) => sum + Math.abs(bands) * cells, 0);
 
 /**
- * Measures, over an Incidents export, what the security index leaves to decide: what including the Incidents known
- * only by neighborhood would change, and how much the map depends on each severity (Gravedad). It computes the index as
- * the exported Layer does and writes nothing.
+ * Measures, over an Incidents export, two choices of the security index: how the Incidents known only by neighborhood
+ * count, and how much the map depends on each severity (Gravedad). For the first it tries another radius, by default
+ * leaving them out when they count and counting them when they do not. It computes the index as the exported Layer does
+ * and writes nothing.
  */
 export const analyzeSecurityIndex =
   (areas: LayerAreaRepository, configured: SecurityIndexParameters) =>
-  async (incidentExport: IncidentExport, { radiusMeters = NEIGHBORHOOD_RADIUS_METERS }: { radiusMeters?: number } = {}): Promise<SecurityIndexAnalysis> => {
+  async (incidentExport: IncidentExport, { radiusMeters }: { radiusMeters?: number } = {}): Promise<SecurityIndexAnalysis> => {
     const { urbanArea, generatedAt, incidents: exported } = incidentExport;
     const { parameters, counted, grid, compute } = await securityIndexInputs(areas, configured)(incidentExport);
     const weighs = ({ occurredOn }: WeightedIncident) => ageWeight(occurredOn, generatedAt, parameters) > 0;
-    const spread = exported
-      .filter(isPlacedByNeighborhood)
-      .flatMap(({ id, crimeType, occurredOn, coordinates: [longitude, latitude] }): WeightedIncident[] => {
-        const { severity } = CRIME_TYPES[crimeType];
-        if (severity === null) return [];
-        return [{ id, severity, occurredOn, placedIn: spreadOver(grid.cells, { longitude, latitude }, radiusMeters, parameters.h3Resolution) }];
-      })
-      .filter(weighs);
+    const triedRadius = radiusMeters ?? (parameters.neighborhoodRadiusMeters === 0 ? NEIGHBORHOOD_RADIUS_METERS : 0);
+    const withRadius = (neighborhoodRadiusMeters: number) => countedIncidents(exported, grid.cells, { ...parameters, neighborhoodRadiusMeters });
+    const byNeighborhood = new Set(exported.filter(isPlacedByNeighborhood).map(({ id }) => id));
     const indexed = counted.filter(weighs);
-    const measured = [...indexed, ...spread];
-    const days = measured.map(({ occurredOn }) => occurredOn).sort();
+    // How they are placed is not looked at here, so any radius that counts them does.
+    const known = withRadius(parameters.neighborhoodRadiusMeters || triedRadius).filter(weighs);
+    const neighborhoodOnly = known.filter(({ id }) => byNeighborhood.has(id));
+    const days = known.map(({ occurredOn }) => occurredOn).sort();
 
     const today = compute(counted);
-    const banded = new Set(today.filter(({ status }) => status === "banded").map(({ h3 }) => h3));
-    const withSpread = compute([...counted, ...spread]);
+    const isBanded = ({ status }: ComputedCell) => status === "banded";
+    const banded = new Set(today.filter(isBanded).map(({ h3 }) => h3));
+    const tried = compute(withRadius(triedRadius));
+    const bandedWhenTried = new Set(tried.filter(isBanded).map(({ h3 }) => h3));
 
     const typeOf = new Map(exported.map(({ id, crimeType }) => [id, crimeType]));
     const trials = (moved: ReadonlySet<CrimeType>): SeverityTrials => {
@@ -112,16 +113,17 @@ export const analyzeSecurityIndex =
     return {
       urbanArea,
       generatedAt,
-      incidents: { measured: measured.length, from: days[0] ?? null, to: days.at(-1) ?? null, weighNothing: exported.length - measured.length },
+      incidents: { measured: known.length, from: days[0] ?? null, to: days.at(-1) ?? null, weighNothing: exported.length - known.length },
       parameters,
-      neighborhoodRadiusMeters: radiusMeters,
+      neighborhoodRadiusMeters: triedRadius,
       taxonomyVersion: TAXONOMY_VERSION,
       cells: { total: today.length, banded: banded.size },
       neighborhood: {
-        incidents: spread.length,
-        percent: percentOf(spread.length, measured.length),
-        cellsGainingBand: withSpread.filter(({ h3, status }) => status === "banded" && !banded.has(h3)).length,
-        changes: changesBetween(today, withSpread),
+        incidents: neighborhoodOnly.length,
+        percent: percentOf(neighborhoodOnly.length, known.length),
+        cellsGainingBand: [...bandedWhenTried].filter((h3) => !banded.has(h3)).length,
+        cellsLosingBand: [...banded].filter((h3) => !bandedWhenTried.has(h3)).length,
+        changes: changesBetween(today, tried),
         note: NEIGHBORHOOD_NOTE,
       },
       sensitivity: {

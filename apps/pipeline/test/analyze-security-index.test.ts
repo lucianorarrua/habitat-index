@@ -62,6 +62,7 @@ beforeEach(async () => {
     cutoffMonths: 24,
     bandScale: { kind: "cuts", cuts: [4, 6] },
     minDwellingsPerKm2: 10,
+    neighborhoodRadiusMeters: 0,
   };
   await pipeline.loadUrbanArea(GRAN_SANTA_FE);
   // Unless a test loads another census.
@@ -147,6 +148,20 @@ describe("analyze the security index", () => {
 
       expect(cells).toEqual({ total: 810, banded: 1 });
       expect(neighborhood).toMatchObject({ incidents: 2, cellsGainingBand: 1 });
+    });
+
+    it("when they already count, tells what leaving them out would change", async () => {
+      parameters.neighborhoodRadiusMeters = 700;
+      const [a] = AT_CORNER as [string];
+      // The first Cell has 4 of its own and a third of 10: only without it is it in a safer Band. The other two have nothing else.
+      await given([{ at: a }, placedByNeighborhood(CORNER, "homicidio")]);
+      parameters.minWeightedData = 0.33;
+
+      const report = await analyze();
+
+      expect(report).toMatchObject({ incidents: { measured: 2 }, cells: { banded: 3 }, neighborhoodRadiusMeters: 0 });
+      expect(report.neighborhood).toMatchObject({ incidents: 1, percent: 50, cellsGainingBand: 0, cellsLosingBand: 2, changes: { cells: 1, shifts: [{ bands: 1, cells: 1 }] } });
+      expect(securityAnalysisText(report)).toContain("Now spread over 700 m. If left out: 0 Cells gain a Band and 2 lose it.");
     });
 
     it("one spread adds the same in all as one that is not, its neighbors included", () => {
