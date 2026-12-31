@@ -24,6 +24,7 @@ export const housingLayerOf = (all: HousingCostCell[], byType: Partial<Record<Ex
     urbanArea: "gran-santa-fe",
     generatedAt: "2026-12-26T16:18:24.347Z",
     month: "2026-12",
+    readOn: `${changes.month ?? "2026-12"}-26`,
     listingSource: "property_search",
     parameters: {
       h3Resolution: 8,

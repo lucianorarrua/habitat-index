@@ -72,6 +72,32 @@ describe("LT10 ID walk reader contract (recorded responses)", () => {
     expect(scannedUntil).toBe("515320");
   });
 
+  it("tells whether it reached the newest note or stopped at its limit", async () => {
+    expect(await reader.read(feed, null)).toMatchObject({ reachedEnd: true });
+    expect(await reader.read({ ...feed, batchSize: 2 }, null)).toMatchObject({ reachedEnd: false });
+    // The limit falls among the misses: there may be a note right after.
+    expect(await reader.read({ ...feed, batchSize: 4 }, null)).toMatchObject({ reachedEnd: false });
+    expect(await reader.read({ ...feed, batchSize: 5 }, null)).toMatchObject({ reachedEnd: true });
+  });
+
+  it("fails when none of the pages it finds is a note, but not for a single odd one", async () => {
+    http.serve(note(515320), "<html><title>LT10</title></html>");
+    expect(await reader.read(feed, null)).toMatchObject({ scannedUntil: null, reachedEnd: true });
+
+    http.serve(note(515321), "<html><title>LT10</title></html>");
+    await expect(reader.read(feed, null)).rejects.toThrow(/none of the 2 pages/);
+
+    http.serve(note(515322), recorded("lt10-note-515320.html"));
+    expect(await reader.read(feed, null)).toMatchObject({ scannedUntil: "515322" });
+  });
+
+  it("keeps the mark at the last real note when pages that are not notes follow it, and fails while they go on", async () => {
+    for (let id = 515321; id <= 515330; id++) http.serve(note(id), "<html><title>LT10</title></html>");
+
+    expect(await reader.read(feed, null)).toMatchObject({ scannedUntil: "515320", reachedEnd: false });
+    await expect(reader.read(feed, "515320")).rejects.toThrow(/none of the 10 pages from ID 515321 on is a note/);
+  });
+
   it("keeps the mark when it finds nothing new", async () => {
     const { discovered, scannedUntil } = await reader.read(feed, "515320");
 
@@ -83,8 +109,6 @@ describe("LT10 ID walk reader contract (recorded responses)", () => {
     // A note 100 IDs further on means 515321-515323 were deleted, not yet to be published.
     http.serve(note(515423), recorded("lt10-note-515320.html"));
 
-    const { scannedUntil } = await reader.read(feed, "515320");
-
-    expect(scannedUntil).toBe("515323");
+    expect(await reader.read(feed, "515320")).toMatchObject({ scannedUntil: "515323", reachedEnd: false });
   });
 });

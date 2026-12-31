@@ -80,7 +80,7 @@ describe("a Layer next to the Incidents", () => {
   });
 
   it.each(["2026-12-24T16:18:24.347Z", "2026-12-23T20:00:00.000Z"])("says its own date when the Incidents are of another export, %s", (incidentsGeneratedAt) => {
-    expect(layerMismatchMessage(layer, incidentsGeneratedAt)).toBe("El índice no se actualizó junto con los hechos: usa datos al 23/12/2026.");
+    expect(layerMismatchMessage(layer, incidentsGeneratedAt)).toBe("El índice no se actualizó junto con los hechos: se calculó el 23/12/2026.");
   });
 });
 

@@ -39,7 +39,7 @@ describe("the values of the methodology page", () => {
     expect(text).toMatch(/Franjas [^|]*\| 5, con la misma cantidad de hexágonos, o casi/);
     expect(text).toMatch(/Mínimo de viviendas [^|]*\| 10 por km²/);
     expect(text).toContain("va de 7,2 a 50,1");
-    expect(text).toContain("Fecha de los datos: 24/12/2026");
+    expect(text).toContain("Fecha del cálculo: 24/12/2026");
   });
 
   it("never call 0 a weighted sum that is not, as the panels do not", () => {

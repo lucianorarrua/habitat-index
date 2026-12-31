@@ -63,6 +63,14 @@ export function drizzleAssessmentRepository(db: Db): AssessmentRepository {
       return rows.map(toText);
     },
 
+    async countPending(from) {
+      const [row] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(publications)
+        .where(from ? sql`${notAssessed} AND ${currentFrom(from)}` : notAssessed);
+      return row?.count ?? 0;
+    },
+
     async isCurrent(url, from) {
       const rows = await db.select({ id: publications.id }).from(publications).where(sql`${publications.url} = ${url} AND ${currentFrom(from)}`);
       return rows.length > 0;

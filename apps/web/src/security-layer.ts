@@ -15,7 +15,7 @@ export const LAYER_LOAD_ERROR_MESSAGE = "No pudimos cargar el índice.";
 export const layerMismatchMessage = ({ generatedAt }: SecurityLayerExport, incidentsGeneratedAt: string | undefined): string | undefined =>
   incidentsGeneratedAt === undefined || incidentsGeneratedAt === generatedAt
     ? undefined
-    : `El índice no se actualizó junto con los hechos: usa datos al ${formatDay(dayOf(generatedAt))}.`;
+    : `El índice no se actualizó junto con los hechos: se calculó el ${formatDay(dayOf(generatedAt))}.`;
 
 /** Validates the content of a security Layer's file against the shared schema, and that its Cells exist. */
 export function parseSecurityLayer(content: unknown): SecurityLayerExport {

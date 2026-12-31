@@ -81,13 +81,23 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
    LLM_FILTER= LLM_CLASSIFIER= LLM_EXTRACTOR= LLM_DEDUPLICATOR= ANTHROPIC_API_KEY= pnpm -F @habitat/pipeline pipeline scan
    ```
 
-   De LT10 recorre hasta 300 IDs por corrida, unos tres días. Si pasó más tiempo, repetir solo ese feed, con las mismas variables vacías adelante: `scan 'https://www.lt10.com.ar/noticia/{id}--x'`, hasta que su `scannedUntil` deje de avanzar en `pnpm -F @habitat/pipeline pipeline backfill summary`, que solo lee.
+   Al final dice cómo terminó cada feed:
 
-3. **Procesarlas de a 20,** y repetir hasta que diga `Assessed 0` (si además dice `deferred`, no terminó: se gastó el techo mensual):
+   - `reached_end`: se leyó hasta lo último publicado.
+   - `stopped_short`: frenó en su tope y puede quedar más. Pasa con LT10, que recorre hasta 300 IDs por corrida, unos tres días.
+   - `failed`: falló, y dice por qué.
+
+   Debajo están los comandos para repetir los que no llegaron al final, por ejemplo `scan 'https://www.lt10.com.ar/noticia/{id}--x'`. Correrlos con las mismas variables vacías adelante, hasta que cada uno diga `reached_end`.
+
+   La fecha de un feed es la del comienzo de su último escaneo que llegó al final, aunque no haya encontrado nada. Uno que frena antes o falla no la mueve. La web dice «Hechos al…» con la del feed más atrasado, y no la muestra mientras a alguno le falte, por ejemplo a uno recién agregado. Para ver la de cada uno, `lastScannedAt` en `pnpm -F @habitat/pipeline pipeline backfill summary`, que solo lee.
+
+3. **Procesarlas de a 20,** y repetir hasta que diga `Assessed 0`, antes de publicar (si además dice `deferred`, no terminó: se gastó el techo mensual):
 
    ```sh
    pnpm -F @habitat/pipeline pipeline assess 20
    ```
+
+   La fecha de los Hechos dice hasta cuándo se buscaron las Publicaciones, no que ya estén procesadas: si quedan sin procesar, el mapa muestra una fecha al día a la que le faltan Hechos. Por eso cada exportación avisa cuántas Publicaciones actuales faltan (`current Publications are not assessed yet`).
 
    Con `claude-code:` usa la suscripción de Claude: conviene mirar `/usage` entre tandas. Al terminar, cada corrida ubica los Hechos, une los duplicados y exporta. Si frena antes, por ejemplo por el límite de la suscripción, no llega a hacerlo: hay que volver a correrla cuando se renueve o, para publicar lo que ya se extrajo, correr `pnpm -F @habitat/pipeline pipeline place`, que también usa el modelo para los duplicados.
 
@@ -112,11 +122,13 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
    pnpm publish:pages
    ```
 
-   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si está pero los precios [vencieron](#cuándo-vencen-los-precios) o se calcularon con otra grilla que la Capa de seguridad, no publica nada. Si nada cambió desde la última vez, lo dice y no sube nada.
+   Muestra, además de `scannedOn` y `readOn`, que son las fechas que se ven en la web, la de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si está pero los precios [vencieron](#cuándo-vencen-los-precios) o se calcularon con otra grilla que la Capa de seguridad, no publica nada. Si nada cambió desde la última vez, lo dice y no sube nada.
+
+   Si el error dice `it was exported in another format`, el archivo es de una versión anterior: el mismo mensaje da el comando para volver a exportarlo. El de los precios necesita otra vez el archivo de avisos.
 
    Si una exportación se cortó de golpe y dejó un archivo `.tmp` en `apps/web/public/data/`, se puede borrar: con un archivo que no espera, no publica.
 
-7. **Abrir <https://lucianorarrua.github.io/habitat-index/>** uno o dos minutos después y mirar la fecha de «Datos al…» en el panel de filtros.
+7. **Abrir <https://lucianorarrua.github.io/habitat-index/>** uno o dos minutos después y mirar las fechas debajo del nombre, «Hechos al 31 dic · Precios al 31 dic»: hasta qué día se buscaron los Hechos y qué día se leyeron los avisos. Volver a exportar no las cambia. En los archivos son `scannedOn`, de `incidents.json`, y `readOn`, de `housing-cost-layer.json`.
 
 ### Qué pasa con lo publicado antes
 
@@ -146,7 +158,7 @@ Si termina con algún `failure`, o avisa de una sección que falta, resolverlo a
    docker compose --profile local exec -T db psql -U habitat -c "update feed set scanned_until = null where url like '%sitemap%' or url like '%elsantotomesino%' or url like '%{id}%'"
    ```
 
-   Con las Fuentes de hoy responde `UPDATE 7`.
+   Con las Fuentes de hoy responde `UPDATE 7`. No toca la fecha del último escaneo: la de LT10 queda quieta hasta que el recorrido llega al final, pero los demás feeds la mueven en su primer escaneo.
 
 4. **Dejar corriendo el `worker` cerca de un día y medio,** con la computadora encendida:
 
@@ -216,7 +228,7 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
 
    Si recomienda otro que el actual, se configura en `housingCost`, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`. Cambiarlo va por PR, y después se repite el paso 2.
 
-4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, elegir «Costo de vivienda» y mirar el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
+4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, mirar la fecha de «Precios al…» y, con «Costo de vivienda», el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
 
 ### Cuándo vencen los precios
 

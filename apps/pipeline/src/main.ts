@@ -12,6 +12,7 @@ import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, type Geocoder, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { housingCostReportText } from "./layers/index.ts";
 import { listingsMinimumText } from "./listings-minimum-text.ts";
+import { scanReportText } from "./scan-report-text.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
 import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom, photonServerFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
@@ -93,8 +94,11 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * does not keep them stale; the urban area export still fails the command in that case.
    */
   async export() {
-    const { incidents, olderThanWindow, securityLayer } = await pipeline.exportIncidentsAndLayer(GRAN_SANTA_FE.slug);
+    const { incidents, scannedOn, olderThanWindow, securityLayer } = await pipeline.exportIncidentsAndLayer(GRAN_SANTA_FE.slug);
     console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
+    console.log(scannedOn ? `Every feed was scanned up to ${scannedOn}.` : "Some feed has no scan that reached the end, so the web will not say up to when the Incidents are: run scan.");
+    const pending = await pipeline.countPendingPublications();
+    if (pending > 0) console.warn(`${pending} current Publications are not assessed yet, so their Incidents are missing from the map: run assess until it says "Assessed 0" before publishing.`);
     const cellsThatAre = (status: CellStatus) => securityLayer.cells.filter((cell) => cell.status === status).length;
     console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${cellsThatAre("banded")} with a Band and ${cellsThatAre("non_residential")} non-residential`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
@@ -150,13 +154,12 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     await untilStopped();
     await jobs.stop({ graceful: true });
   },
-  /** Scans one feed, or every configured feed, once and stores what it finds. */
+  /** Scans one feed, or every configured feed, once and stores what it finds. It says which did not reach the end, to scan them again. */
   async scan(feedUrl?: string) {
     await startJobs();
-    const feedUrls = feedUrl ? [feedUrl] : (await pipeline.feeds()).map((feed) => feed.url);
-    for (const url of feedUrls) await pipeline.requestScan(url);
-    const { processed, failed } = await pipeline.drainJobs();
+    const { processed, failed, feeds } = await pipeline.scanNow(feedUrl ? [feedUrl] : undefined);
     console.log(`Ran ${processed} jobs, ${failed} failed.`);
+    console.log(scanReportText(feeds));
     await jobs.stop({ graceful: true });
   },
   /**
@@ -185,7 +188,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
    * then geocodes, deduplicates, exports and prints what the run used and a summary per Source. It goes on from
    * where it stopped when run again. `backfill 2026-11-01` takes only what was published from that day on, and
    * `backfill max 20`, at most that many Publications; both go together, in that order. `backfill summary` only
-   * prints the summary and how far each feed was scanned. Run it with the worker stopped: two processes must not
+   * prints the summary, and how far and when each feed was scanned. Run it with the worker stopped: two processes must not
    * deduplicate at once. When it stops because a batch was never confirmed, `backfill batch <id | none>` tells it
    * what the operator found.
    */
@@ -217,7 +220,7 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     const { sources, total, spentUsd } = await pipeline.backfillSummary();
     console.table([...sources, total]);
     console.log(`Spent ${spentUsd.toFixed(2)} of the backfill's ${budgetUsd} USD.`);
-    if (request.action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil }) => ({ feed: url, scannedUntil })));
+    if (request.action === "summary") console.table((await pipeline.feeds()).map(({ url, scannedUntil, lastScannedAt }) => ({ feed: url, scannedUntil, lastScannedAt })));
   },
   /** Geocodes and deduplicates every Incident still waiting for those stages, such as those left while Georef was down, and exports. */
   async place() {

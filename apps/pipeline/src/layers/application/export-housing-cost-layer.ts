@@ -140,6 +140,7 @@ export const exportHousingCostLayer =
       urbanArea,
       generatedAt,
       month: reading.readOn.slice(0, 7),
+      readOn: reading.readOn,
       listingSource: reading.source,
       parameters,
       sources: [census],

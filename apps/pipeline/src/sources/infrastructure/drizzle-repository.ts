@@ -14,6 +14,7 @@ const toFeedState = (row: typeof feeds.$inferSelect): FeedState =>
     schedule: row.schedule,
     sourceSlug: row.sourceSlug,
     scannedUntil: row.scannedUntil,
+    lastScannedAt: row.lastScannedAt && new Date(row.lastScannedAt).toISOString(),
   }) as FeedState;
 
 export function drizzleSourceRepository(db: Db): SourceRepository {
@@ -49,8 +50,11 @@ export function drizzleSourceRepository(db: Db): SourceRepository {
       return rows.map(toFeedState);
     },
 
-    async markScanned(url, scannedUntil) {
-      await db.update(feeds).set({ scannedUntil }).where(sql`${feeds.url} = ${url}`);
+    async markScanned(url, scannedUntil, startedAt) {
+      await db
+        .update(feeds)
+        .set({ scannedUntil, ...(startedAt !== null && { lastScannedAt: startedAt }) })
+        .where(sql`${feeds.url} = ${url}`);
     },
   };
 }

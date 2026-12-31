@@ -23,11 +23,14 @@ export function rssReader(http: HttpClient): FeedReader<RssFeed> {
       const response = await getOk(http, feed.url);
       const document = parseXml(response.body.toString("utf8"));
       const channel = (document.rss as XmlNode | undefined)?.channel as XmlNode | undefined;
-      const entries = channel ? rssEntries(channel) : [];
+      // A page in its place, such as a maintenance one, is not a feed with nothing new.
+      if (channel === undefined) throw new Error(`${feed.url} did not answer with an RSS feed.`);
+      const entries = rssEntries(channel);
       const { kept, scannedUntil: mark } = sinceMark(entries, scannedUntil, feed.since);
       return {
         discovered: kept.map(({ url, title, date }) => ({ url, title, publishedAt: date })),
         scannedUntil: mark,
+        reachedEnd: true,
       };
     },
   };

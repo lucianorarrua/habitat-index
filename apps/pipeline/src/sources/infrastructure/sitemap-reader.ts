@@ -56,14 +56,21 @@ export function childSitemaps(document: XmlNode): { url: string; modified?: stri
  * ones in that window and in the configured sections. The mark moves to the newest URL date seen.
  */
 export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
+  /** Fails on a page in its place, such as a maintenance one, which is not a sitemap with nothing new. */
+  async function readSitemap(url: string): Promise<XmlNode> {
+    const document = await fetchSitemap(http, url);
+    if (!("urlset" in document || "sitemapindex" in document)) throw new Error(`${url} did not answer with a sitemap.`);
+    return document;
+  }
+
   return {
     async read(feed, scannedUntil) {
-      const root = await fetchSitemap(http, feed.url);
+      const root = await readSitemap(feed.url);
       const entries = urlEntries(root);
       const from = scanStart(scannedUntil, feed.since);
       for (const { url, modified } of childSitemaps(root)) {
         if (modified ? modified < from : scannedUntil !== null) continue;
-        entries.push(...urlEntries(await fetchSitemap(http, url)));
+        entries.push(...urlEntries(await readSitemap(url)));
       }
       const { kept, scannedUntil: mark } = sinceMark(entries, scannedUntil, feed.since);
       return {
@@ -71,6 +78,7 @@ export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
           .filter(({ url }) => keepsSection(feed.sections, sectionInUrl(url)))
           .map(({ url, title, publishedAt }) => ({ url, title, publishedAt })),
         scannedUntil: mark,
+        reachedEnd: true,
       };
     },
   };

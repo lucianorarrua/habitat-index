@@ -24,6 +24,9 @@ export function publishedAt(html: string): string | undefined {
 
 export const sectionInPage = (html: string) => /class=['"]categorie-post['"][^>]*>\s*<a[^>]*href=['"]\/seccion\/([^'"/?#]+)/i.exec(html)?.[1];
 
+/** Whether a page is a note: a generic one, such as a maintenance page, has neither its section nor its date. */
+export const isNotePage = (html: string) => /class=['"](?:categorie|date)-post['"]/i.test(html);
+
 /** The title may hold the other kind of quote: content='Un "abuelo" entró a robar'. */
 export const titleOf = (html: string) => {
   const title = /<meta[^>]*property=['"]og:title['"][^>]*content=(['"])(.*?)\1/i.exec(html)?.[2];

@@ -25,6 +25,8 @@ const ASSESS_PENDING_CRON = "20 * * * *";
 const ASSESS_BATCH = 20;
 
 type ScanFeedJob = { feedUrl: string };
+/** What a scan job leaves as its output. */
+type ScanResult = { reachedEnd: boolean };
 
 /** A schedule key may not hold a URL's `:` or `{}`, so each feed's schedule is keyed by its URL's hash. */
 const scheduleKey = (feedUrl: string) => createHash("sha256").update(feedUrl).digest("hex").slice(0, 32);
@@ -78,7 +80,7 @@ export function pgBossPublicationQueue(boss: PgBoss): PublicationQueue {
 }
 
 export type Stages = {
-  scanFeed: (feedUrl: string) => Promise<unknown>;
+  scanFeed: (feedUrl: string) => Promise<ScanResult>;
   storePublication: (lead: PublicationLead) => Promise<StoredPublication>;
   /** Whether a stored Publication is assessed by its own job; if not, it is left to the historical backfill. */
   isCurrent: (url: string) => Promise<boolean>;
@@ -94,8 +96,9 @@ export type Stages = {
 export async function startWorkers(boss: PgBoss, stages: Stages) {
   await prepareQueues(boss);
   // Feeds scan side by side, so a long ID walk or a heavy feed does not hold back LT10's 30-minute RSS.
-  await boss.work<ScanFeedJob>(SCAN_FEED, { localConcurrency: 4 }, async (jobs) => {
-    for (const { data } of jobs) await stages.scanFeed(data.feedUrl);
+  await boss.work<ScanFeedJob>(SCAN_FEED, { localConcurrency: 4 }, async ([job]) => {
+    const { reachedEnd } = await stages.scanFeed(job!.data.feedUrl);
+    return { reachedEnd } satisfies ScanResult;
   });
   // Side by side too: a history sitemap queues thousands. The HTTP client still spaces the requests to each host.
   await boss.work<PublicationLead>(STORE_PUBLICATION, { localConcurrency: 4 }, async (jobs) => {
@@ -158,6 +161,29 @@ export async function scheduleAssessmentSweep(boss: PgBoss) {
 export async function requestScan(boss: PgBoss, feedUrl: string): Promise<string | null> {
   await prepareQueues(boss);
   return boss.send(SCAN_FEED, { feedUrl } satisfies ScanFeedJob, { singletonKey: feedUrl });
+}
+
+/** How the scan of a feed ended: `stopped_short` when it stopped at its limit and there may be more to read. */
+export type FeedScanReport = { feedUrl: string } & ({ outcome: "reached_end" | "stopped_short" } | { outcome: "failed"; error: string });
+
+/**
+ * Scans the feeds now, with this process's workers, runs every job that comes out of it, and tells how each scan ended.
+ * One already waiting for a feed is the one that counts.
+ */
+export async function scanNow(boss: PgBoss, feedUrls: string[]) {
+  const ids = new Map<string, string | undefined>();
+  for (const url of feedUrls) {
+    const id = (await requestScan(boss, url)) ?? (await boss.findJobs(SCAN_FEED, { key: url, queued: true }))[0]?.id;
+    ids.set(url, id);
+  }
+  const { processed, failed } = await boss.drain();
+  const feeds: FeedScanReport[] = [];
+  for (const [feedUrl, id] of ids) {
+    const [job] = id ? await boss.findJobs(SCAN_FEED, { id }) : [];
+    if (job?.state === "completed") feeds.push({ feedUrl, outcome: (job.output as ScanResult).reachedEnd ? "reached_end" : "stopped_short" });
+    else feeds.push({ feedUrl, outcome: "failed", error: (job?.output as { message?: string } | undefined)?.message ?? "the scan did not finish" });
+  }
+  return { processed, failed, feeds };
 }
 
 /**

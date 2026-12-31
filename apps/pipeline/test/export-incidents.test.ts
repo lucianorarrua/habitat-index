@@ -241,7 +241,7 @@ describe("export an urban area's Incidents", () => {
       exportable: () => Promise.resolve([on(lastOut, false), on(lastOut, true), on(firstIn, false), on(firstIn, true)]),
     };
 
-    const { incidents, olderThanWindow } = await exportIncidents(repo, fileExportTarget(() => target), () => new Date(generatedAt))("gran-santa-fe");
+    const { incidents, olderThanWindow } = await exportIncidents(repo, fileExportTarget(() => target), () => Promise.resolve(null), () => new Date(generatedAt))("gran-santa-fe");
 
     // An approximate date counts as the day it is stored with.
     expect(incidents.map((i) => i.id)).toEqual([`${firstIn} exact`, `${firstIn} approximate`]);
@@ -276,7 +276,7 @@ describe("export an urban area's Incidents", () => {
       extracted: () => Promise.resolve([]),
       exportable: () => Promise.resolve([invalid]),
     };
-    const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target), () => NOW);
+    const exportWithInvalidData = exportIncidents(repoWithInvalidData, fileExportTarget(() => target), () => Promise.resolve(null), () => NOW);
 
     await expect(exportWithInvalidData("gran-santa-fe")).rejects.toThrow(InvalidExport);
     expect(await readdir(target)).toEqual([]);
@@ -305,7 +305,7 @@ describe("export an urban area's Incidents", () => {
     };
     const warnings: string[] = [];
 
-    await exportIncidents(repo, fileExportTarget(() => target), () => NOW, (message) => warnings.push(message))("gran-santa-fe");
+    await exportIncidents(repo, fileExportTarget(() => target), () => Promise.resolve(null), () => NOW, (message) => warnings.push(message))("gran-santa-fe");
 
     expect((await readExport("gran-santa-fe")).incidents.map((i) => [i.id, i.publications.map((p) => p.url)])).toEqual([
       ["mixed", ["https://www.airedesantafe.com.ar/a"]],
