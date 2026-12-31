@@ -82,7 +82,7 @@ export const cornerGeocoder = (options: KnownPlacesOptions): Geocoder => {
     name: "known-places",
     async locate(query) {
       if (query.precision !== "intersection") return null;
-      const [corner] = addressTexts(query.locationText ?? "").flatMap((text) => {
+      const [corner] = addressTexts(query.locationText ?? "", query.neighborhood).flatMap((text) => {
         const streets = cornerStreets(text);
         return streets ? [streets] : [];
       });

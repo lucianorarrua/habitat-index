@@ -156,6 +156,14 @@ describe("a corner worded \"X casi Y\" or \"X a la altura de Y\"", () => {
     ["Ruta 11, a la altura de Recreo", ["Ruta 11"]],
     ["Ruta 1, a la altura de Los Zorzales", ["Ruta 1"]],
     ["autopista Rosario-Santa Fe, a la altura de San Lorenzo", ["autopista Rosario-Santa Fe"]],
+    // Not in the notes.
+    ["RN11 a la altura de Recreo", ["RN11 a la altura de Recreo"]],
+    ["Acceso Norte, a la altura de Recreo", ["Acceso Norte"]],
+    ["Rivadavia 2400 en barrio Sur casi Junín", ["Rivadavia 2400 en barrio Sur casi Junín"]],
+    ["Avenida Freyre, a la altura de Sanatorio Mendoza", ["Avenida Freyre"]],
+    ["Avenida Freyre a la altura de Supermercado Mendoza", ["Avenida Freyre a la altura de Supermercado Mendoza"]],
+    ["Avenida Freyre, casi Plazoleta Mendoza", ["Avenida Freyre"]],
+    ["Aristóbulo del Valle, a la altura de Laguna Setúbal", ["Aristóbulo del Valle"]],
     // Nor is what comes before a street.
     ["río Coronda, a la altura de calle Jujuy", ["río Coronda", "Jujuy"]],
     ["Ciclovía a la altura de calle Lavalle", ["Ciclovía a la altura de calle Lavalle", "Lavalle"]],
@@ -167,6 +175,13 @@ describe("a corner worded \"X casi Y\" or \"X a la altura de Y\"", () => {
     ["zona de la Costanera, a la altura de bulevar Muttis y avenida 7 Jefes", ["zona de la Costanera", "bulevar Muttis y avenida 7 Jefes"]],
   ])("is not %j", (locationText, asked) => {
     expect(addressTexts(locationText)).toEqual(asked);
+  });
+
+  // Mariano Comas is both a neighborhood and a street that crosses Aristóbulo del Valle.
+  it("is not one with the Incident's neighborhood, unless it is named as a street", () => {
+    expect(addressTexts("Aristóbulo del Valle, a la altura de Mariano Comas", "Mariano Comas")).toEqual(["Aristóbulo del Valle"]);
+    expect(addressTexts("Aristóbulo del Valle, a la altura de Mariano Comas", "Candioti Norte")[0]).toBe("Aristóbulo del Valle y Mariano Comas");
+    expect(addressTexts("Aristóbulo del Valle, a la altura de calle Mariano Comas", "Mariano Comas")[0]).toBe("Aristóbulo del Valle y Mariano Comas");
   });
 });
 

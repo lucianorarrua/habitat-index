@@ -72,21 +72,26 @@ const NO_STREET = new RegExp(
   `^(?:${AREA}|villa|manzana|kil[oó]metro|km|puente|playa|plaza|parque|club|estaci[oó]n|terminal|hospital|escuela|cementerio|ciclov[ií]a|r[ií]o|aguas|costa)(?!\\p{L})`,
   "iu",
 );
+/** Buildings, shops and landmarks named in capitals after a street: "Sanatorio Mendoza" is not the street Mendoza. */
+const LANDMARK =
+  /^(?:sanatorio|cl[ií]nica|centro|dispensario|iglesia|parroquia|capilla|bas[ií]lica|catedral|(?:sub)?comisar[ií]a|jefatura|c[aá]rcel|tribunales|municipalidad|casa|facultad|universidad|colegio|instituto|jard[ií]n|museo|teatro|biblioteca|(?:super|hiper)?mercado|shopping|carrefour|coto|ypf|shell|axion|puma|hotel|hip[oó]dromo|estadio|cancha|aut[oó]dromo|polideportivo|predio|complejo|vecinal|plazoleta|monumento|rotonda|peaje|aeropuerto|laguna|arroyo)(?!\p{L})/iu;
 const NAMES_A_STREET = new RegExp(`(?-i:\\p{Lu})|\\d|(?<!\\p{L})(?:${WAY})(?!\\p{L})`, "iu");
 const IS_WAY = new RegExp(`^${WAY_NAMED}`, "iu");
-const HAS_ROAD = /(?<!\p{L})(?:autopista|ruta|r\.?\s?[np]\.?)(?=\s)/iu;
+const HAS_ROAD = /(?<!\p{L})(?:(?:autopista|ruta|acceso\s+(?:norte|sur|este|oeste))(?!\p{L})|r\.?\s?[np]\.?(?=\s|\d))/iu;
 /** Georef only knows Santa Fe's ring road by its name with no side: it finds "Circunvalación y Mendoza", but not "Circunvalación Oeste y Mendoza". */
 const RING_ROAD_SIDE = /(circunvalaci[oó]n)\s+oeste(?!\p{L})/giu;
 
 /**
  * "X casi Y" or "X, a la altura de Y" as the corner "X y Y", or null when it gives none: a door number anywhere says more,
- * and a road is no corner with a bare name, which is most often a town's: "Ruta 11, a la altura de Recreo".
+ * and a road is no corner with a bare name, which is most often a town's: "Ruta 11, a la altura de Recreo". Nor is a street
+ * with the Incident's own neighborhood, whose name may be a street's too.
  */
-function nearCorner(locationText: string): string | null {
+function nearCorner(locationText: string, neighborhood: string | null): string | null {
   const text = locationText.replace(/\([^)]*\)/g, "").replace(LOPEZ_Y_PLANES, "$1 ").replace(FIRST_OF_MONTH, "1 de ");
   const [match, first, second] = NEAR_STREET.exec(text) ?? [];
   if (!match || !first || !second || /\sal\s+\d/i.test(text)) return null;
-  if ([first, second].some((street) => DOOR_NUMBER.test(street) || TWO_STREETS.test(street) || NO_STREET.test(street))) return null;
+  if (LANDMARK.test(second) || (neighborhood !== null && namesNeighborhood(second, neighborhood))) return null;
+  if ([first, first.split(WITHIN)[0]!, second].some((street) => DOOR_NUMBER.test(street) || TWO_STREETS.test(street) || NO_STREET.test(street))) return null;
   if (!NAMES_A_STREET.test(first) || (HAS_ROAD.test(first) && !IS_WAY.test(second))) return null;
   return `${first} y ${second}`.replace(RING_ROAD_SIDE, "$1");
 }
@@ -137,9 +142,9 @@ export const streetTexts = (locationText: string): string[] => [
  * The texts to ask a geocoder that knows corners: first the corner that "X casi Y" gives (see `nearCorner`), then the
  * `streetTexts`, so that a corner it does not find is placed as if it had not been read.
  */
-export const addressTexts = (locationText: string): string[] => {
+export const addressTexts = (locationText: string, neighborhood: string | null = null): string[] => {
   const streets = streetTexts(locationText);
-  const corners = textsOf(nearCorner(locationText) ?? locationText, (text) => cleaned(nearCorner(text) ?? text));
+  const corners = textsOf(nearCorner(locationText, neighborhood) ?? locationText, (text) => cleaned(nearCorner(text, neighborhood) ?? text));
   const plain = new Set(textsOf(locationText, cleaned));
   return [...new Set([...corners.filter((text) => !plain.has(text)), ...streets])];
 };
