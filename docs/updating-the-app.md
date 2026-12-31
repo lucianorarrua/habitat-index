@@ -126,7 +126,7 @@ Si alguien más publicó en el medio, el push se rechaza en vez de pisarlo: hay 
 
 ## B. Carga histórica de 24 meses
 
-Cubre las Publicaciones del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque lo ya procesado no se rehace si después cambian los modelos o la taxonomía. Al 2026-12-26 todavía no se corrió completa. Antes de empezar, correr el chequeo de Fuentes sobre los 24 meses, que tarda cerca de media hora y no toca la base:
+Cubre las Publicaciones del 2024-12-01 al 2026-11-30. Se corre una sola vez, porque lo ya procesado no se rehace si después cambian los modelos o la taxonomía. Terminó el 2026-12-30, con 60.386 Publicaciones procesadas: los pasos quedan para repetirla en otra base. Antes de empezar, correr el chequeo de Fuentes sobre los 24 meses, que tarda cerca de media hora y no toca la base:
 
 ```sh
 pnpm -F @habitat/pipeline check-sources --history

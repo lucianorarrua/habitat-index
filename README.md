@@ -18,7 +18,7 @@ Mapa interactivo que cruza datos de **inseguridad** y **precio de vivienda** por
 
 ## Estado
 
-🚧 En etapa inicial.
+El mapa está publicado en <https://lucianorarrua.github.io/habitat-index/>, con los Hechos de Gran Santa Fe de los últimos 24 meses y el Índice de seguridad. El Índice de costo de vivienda está construido, pero no se publica hasta tener avisos reales. Falta el cruce de los dos.
 
 ## Desarrollo
 
@@ -75,7 +75,7 @@ pnpm lint
     ```
 
     - **No ubica siempre igual que el público**, aunque tenga los mismos datos: ordena distinto los resultados parecidos. Medido el 2026-12-26, antes de que el pipeline descartara las respuestas de otra calle (#65), sobre los 131 lugares que el público había ubicado: 71 en el mismo punto, 24 en otro tramo de la misma calle, 27 en otro lugar (muchos, nombres que ninguno de los dos encuentra bien) y 9 sin más que la localidad. El público, en cambio, contestó lo mismo que antes en 24 de 25.
-    - Cuándo conviene: en `backfill`, que ubica miles de Hechos nuevos. `reprocess` y `calibrate-dedup` también andan con él, pero `reprocess` va a proponer mover Hechos ya ubicados con el público solo por esa diferencia. Con los Hechos de hoy (unos 450 lugares) alcanza el público: son cerca de 10 minutos la primera vez, y nada después, por las respuestas guardadas.
+    - Cuándo conviene: en `backfill`, que ubica miles de Hechos nuevos. `reprocess` y `calibrate-dedup` también andan con él, pero `reprocess` puede proponer mover Hechos ya ubicados con el público solo por esa diferencia. Desde la carga histórica (unos 4.700 lugares al 2026-12-30), `reprocess` también conviene con el local: casi todas las respuestas guardadas son de ese, así que con el público habría que pedir de nuevo unas 5.000, a una por segundo.
     - Con `PHOTON_URL` puesta, ningún pedido va al público, tampoco si el local está apagado: los Hechos que ningún otro geocodificador ubica quedan esperando, y otros pueden quedar ubicados solo por el barrio. Esos no se vuelven a buscar solos: se corrigen con el local prendido y `reprocess`, con la misma `PHOTON_URL`. Conviene ponerla solo en el comando, como arriba, y no en `.env.local`. Tiene que ir en todos los comandos de un mismo trabajo (`reprocess` y `reprocess apply`): uno que no la lleve le pregunta todo de nuevo al público. Vacía, es el público.
     - `import` baja el volcado de Argentina (1,1 GB, de GraphHopper, con datos de OpenStreetMap), comprueba su suma y se queda solo con la provincia de Santa Fe, unos 9 millones de puertas y calles. La base que ese sitio ofrece ya armada no admite, según su página, la búsqueda estructurada que usa el pipeline. Tardó 29 minutos además de la descarga, con hasta 3 GB de memoria, y la base ocupa 1,4 GB; mientras importa hacen falta unos 5 GB libres. Para volver a importar, primero hay que frenar el servicio; si no, `import` avisa y no hace nada.
     - Prendido usa unos 750 MB de memoria (3 GB como máximo) y escucha solo en `127.0.0.1`. Los datos quedan en el volumen `habitat-photon-data`, uno para todos los checkouts: `docker volume rm habitat-photon-data` los borra.
