@@ -9,7 +9,7 @@ import { layerOf } from "./layer-fixture.ts";
 import { read } from "./read-markup.ts";
 
 const page = (housing: Load<HousingCostLayerExport> | undefined) => (
-  <MethodologyArticle layer={{ status: "ready", data: layerOf([]) }} area={{ status: "failed" }} onRetry={() => {}} housing={housing} onRetryHousing={() => {}} />
+  <MethodologyArticle layer={{ status: "ready", data: layerOf([]) }} area={{ status: "failed" }} onRetry={() => {}} housing={housing} onRetryHousing={() => {}} onRetryBoth={() => {}} />
 );
 const headings = (housing: Load<HousingCostLayerExport> | undefined) => [...renderToStaticMarkup(page(housing)).matchAll(/<h([12])[^>]*>([^<]*)/g)].map(([, level, text]) => `${level} ${text}`);
 
@@ -17,10 +17,10 @@ const headings = (housing: Load<HousingCostLayerExport> | undefined) => [...rend
 const other = housingLayerOf([priced("88b24d36e7fffff", 1208)]);
 const LAYER: HousingCostLayerExport = { ...other, parameters: { ...other.parameters, neighborRingWeights: [0.25], minWeightedListings: 7, minUsdPerM2: 150, maxUsdPerM2: 5500 } };
 
-describe("the methodology page with two indexes", () => {
-  it("has a part for each one, and leads to both from the start", () => {
-    expect(headings({ status: "ready", data: LAYER })).toEqual(["1 Metodología", "2 Cómo se calcula el Índice de seguridad", "2 Cómo se calcula el Índice de costo de vivienda"]);
-    expect(renderToStaticMarkup(page({ status: "ready", data: LAYER }))).toMatch(/href="#seguridad".*href="#costo-de-vivienda".*id="seguridad".*id="costo-de-vivienda"/);
+describe("the methodology page with every index", () => {
+  it("has a part for each one, and leads to all of them from the start", () => {
+    expect(headings({ status: "ready", data: LAYER })).toEqual(["1 Metodología", "2 Cómo se calcula el Índice de seguridad", "2 Cómo se calcula el Índice de costo de vivienda", "2 Cómo se calcula el Índice de habitabilidad"]);
+    expect(renderToStaticMarkup(page({ status: "ready", data: LAYER }))).toMatch(/href="#seguridad".*href="#costo-de-vivienda".*href="#habitabilidad".*id="seguridad".*id="costo-de-vivienda".*id="habitabilidad"/);
   });
 
   it("is only about the security one without prices, as before there were any", () => {
@@ -73,10 +73,10 @@ describe("the methodology page with two indexes", () => {
 });
 
 describe("the link to the methodology page", () => {
-  const links = (hasParts: boolean) => [...renderToStaticMarkup(<HasParts value={hasParts}><MethodologyLink /><MethodologyLink part="housing" /></HasParts>).matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+  const links = (hasParts: boolean) => [...renderToStaticMarkup(<HasParts value={hasParts}><MethodologyLink /><MethodologyLink part="housing" /><MethodologyLink part="habitability" /></HasParts>).matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
 
   it("leads to the part of the index it is in, when the page has parts", () => {
-    expect(links(true)).toEqual(["/metodologia#seguridad", "/metodologia#costo-de-vivienda"]);
+    expect(links(true)).toEqual(["/metodologia#seguridad", "/metodologia#costo-de-vivienda", "/metodologia#habitabilidad"]);
     expect(links(false)[0]).toBe("/metodologia");
   });
 });

@@ -4,9 +4,11 @@ import { SEVERITY_STYLE, severityBand } from "./crime-groups.ts";
 import { formatDay } from "./dates.ts";
 import { ExternalLink } from "./external-link.tsx";
 import { CROSSED_SAMPLE, HATCHED_SAMPLE } from "./ground.ts";
+import { HABITABILITY_TITLE, HabitabilityMethodology } from "./habitability-methodology.tsx";
+import { loadOfBoth } from "./habitability.ts";
 import { HOUSING_TITLE, HousingMethodology } from "./housing-methodology.tsx";
 import { SecurityScale } from "./layer-legend.tsx";
-import { HOUSING_PART, SECURITY_PART } from "./methodology-link.tsx";
+import { HABITABILITY_PART, HOUSING_PART, SECURITY_PART } from "./methodology-link.tsx";
 import { Limit, MissingValues, missingText, Parameter, Part, Section, Source, Subheading, Table, TableCell, Unbanded } from "./methodology-parts.tsx";
 import { exampleWeights, formatWeight, layerValues, splitText } from "./methodology.ts";
 import { LAYER_LOAD_ERROR_MESSAGE } from "./security-layer.ts";
@@ -16,13 +18,20 @@ import type { Load } from "./use-export.ts";
 
 type SecurityProps = { layer: Load<SecurityLayerExport>; area: Load<UrbanAreaExport>; onRetry: () => void };
 
+type ArticleProps = SecurityProps & {
+  housing: Load<HousingCostLayerExport> | undefined;
+  onRetryHousing: () => void;
+  /** Asks again for whichever of the two Layers failed. */
+  onRetryBoth: () => void;
+};
+
 const SECURITY_TITLE = "Cómo se calcula el Índice de seguridad";
 
 /**
- * The text of the methodology page: that of the security index and, when there is a housing cost Layer, that of both,
- * each in its part. It reads the same without a Layer that fails to load: only its values are missing.
+ * The text of the methodology page: that of the security index and, when there is a housing cost Layer, also those of the
+ * prices and of the crossing of both, each in its part. It reads the same without a Layer that fails to load: only its values are missing.
  */
-export const MethodologyArticle = ({ housing, onRetryHousing, ...security }: SecurityProps & { housing: Load<HousingCostLayerExport> | undefined; onRetryHousing: () => void }) => (
+export const MethodologyArticle = ({ housing, onRetryHousing, onRetryBoth, ...security }: ArticleProps) => (
   <article className="flex flex-col gap-4">
     <h1 tabIndex={-1} className={`${housing ? "text-page-title" : "text-title"} font-semibold outline-none`}>
       {housing ? "Metodología" : SECURITY_TITLE}
@@ -33,6 +42,7 @@ export const MethodologyArticle = ({ housing, onRetryHousing, ...security }: Sec
           <ul className="flex flex-col">
             <PartLink id={SECURITY_PART}>{SECURITY_TITLE}</PartLink>
             <PartLink id={HOUSING_PART}>{HOUSING_TITLE}</PartLink>
+            <PartLink id={HABITABILITY_PART}>{HABITABILITY_TITLE}</PartLink>
           </ul>
         </nav>
         <Part id={SECURITY_PART} title={SECURITY_TITLE}>
@@ -40,6 +50,9 @@ export const MethodologyArticle = ({ housing, onRetryHousing, ...security }: Sec
         </Part>
         <Part id={HOUSING_PART} title={HOUSING_TITLE}>
           <HousingMethodology layer={housing} onRetry={onRetryHousing} />
+        </Part>
+        <Part id={HABITABILITY_PART} title={HABITABILITY_TITLE}>
+          <HabitabilityMethodology load={loadOfBoth(security.layer, housing)} onRetry={onRetryBoth} />
         </Part>
       </>
     ) : (

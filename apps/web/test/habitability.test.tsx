@@ -9,6 +9,7 @@ import { HabitabilityBlock } from "../src/habitability-block.tsx";
 import { HabitabilityCellList } from "../src/habitability-cell-list.tsx";
 import { HabitabilityCellPanel } from "../src/habitability-cell-panel.tsx";
 import { LOAD_ERROR_MESSAGE } from "../src/incidents.ts";
+import { HasParts } from "../src/methodology-link.tsx";
 import type { Load } from "../src/use-export.ts";
 import { housingLayerOf, priced, withoutPrice } from "./housing-fixture.ts";
 import { banded, layerOf, withoutBand } from "./layer-fixture.ts";
@@ -205,9 +206,15 @@ describe("waiting for the two Layers", () => {
   });
 });
 
-it("links only to the methodology of each datum, as the crossing has none", () => {
-  const markup = renderToStaticMarkup(<HabitabilityBlock {...BLOCK} load={{ status: "ready", data: CROSSED }} />);
-  expect(markup.match(/href="[^"]*"/g)).toHaveLength(2);
+it("leads to its own part of the methodology from the legend, the panel and the list", () => {
+  for (const node of [
+    <HabitabilityBlock {...BLOCK} load={{ status: "ready", data: CROSSED }} />,
+    <HabitabilityCellPanel ref={null} cell={findCell(CROSSED, A)!} name={null} crossed={CROSSED} priceWeight={50} onClose={nothing} />,
+    <HabitabilityCellList crossed={CROSSED} priceWeight={50} nameOf={() => null} namesStatus={undefined} onSelect={nothing} />,
+  ]) {
+    const links = [...renderToStaticMarkup(<HasParts value>{node}</HasParts>).matchAll(/<a href="([^"]*)"[^>]*>([^<]*)/g)].map(([, href, text]) => [href, text]);
+    expect(links).toEqual([["/metodologia#habitabilidad", "Cómo se calcula"]]);
+  }
 });
 
 it("credits once a source that the two Layers are made with, unless they used other versions of it", () => {

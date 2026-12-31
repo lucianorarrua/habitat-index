@@ -9,8 +9,8 @@ import { useHousingCostLayer } from "./use-housing-cost-layer.ts";
 
 const TITLES = {
   map: "Habitat Index: mapa de hechos de Gran Santa Fe",
-  /** The page explains one index or, with the housing cost Layer, both. */
-  methodology: { one: "Cómo se calcula el Índice de seguridad | Habitat Index", both: "Metodología | Habitat Index" },
+  /** The page explains one index or, with the housing cost Layer, all of them. */
+  methodology: { one: "Cómo se calcula el Índice de seguridad | Habitat Index", all: "Metodología | Habitat Index" },
 };
 
 /** A static host may serve the page with a slash or its file's extension at the end. */
@@ -39,7 +39,7 @@ export function Site({ urbanArea }: { urbanArea: string }) {
 
   const hasHousing = housing !== undefined;
   useLayoutEffect(() => {
-    document.title = page === "map" ? TITLES.map : TITLES.methodology[hasHousing ? "both" : "one"];
+    document.title = page === "map" ? TITLES.map : TITLES.methodology[hasHousing ? "all" : "one"];
   }, [page, hasHousing]);
 
   useLayoutEffect(() => {

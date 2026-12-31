@@ -1,7 +1,9 @@
-import { type BandScale, bandCount, type CellStatus, dayOf, DWELLING_TYPES, type DwellingType, type HousingCostLayerExport, type SecurityIndexParameters, type SecurityLayerExport, weightAtAge } from "@habitat/shared";
+import { type BandScale, bandCount, type CellStatus, dayOf, DWELLING_TYPES, type DwellingType, type HousingCostLayerExport, type Level, LEVELS, type SecurityIndexParameters, type SecurityLayerExport, weightAtAge } from "@habitat/shared";
 import { cellArea, getHexagonAreaAvg } from "h3-js";
-import { weightedSumRange } from "./cells.ts";
+import { isBanded, weightedSumRange } from "./cells.ts";
 import { formatDay, formatMonth } from "./dates.ts";
+import { type Crossed, listCross } from "./habitability.ts";
+import { isPriced, priceRangeText } from "./housing-cost-layer.ts";
 import { sumRangeText } from "./text.ts";
 
 const twoDecimals = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
@@ -75,6 +77,48 @@ export function housingValues({ month, parameters, byDwellingType }: HousingCost
     minDwellings: densityText(parameters.minDwellingsPerKm2),
     priced: Object.fromEntries(priced) as Record<DwellingType, string>,
   };
+}
+
+/** What the page says of the two exported Layers once crossed. */
+export type CrossValues = {
+  cutoff: string;
+  month: string;
+  /** From what value to what value each level goes, among all the Cells with that datum. */
+  incidentLevels: Record<Level, string>;
+  priceLevels: Record<Level, string>;
+  /** How many Cells have both data, how many lack which, and how many are out for having hardly any dwellings. */
+  cells: Record<"crossed" | "withoutIncidents" | "withoutPrice" | "withoutBoth" | "nonResidential", string>;
+};
+
+export function crossValues(crossed: Crossed): CrossValues {
+  const { security, housing, cells } = crossed;
+  const incidentLevelOf = new Map(cells.map(({ h3, incidents }) => [h3, incidents?.level]));
+  const priceLevelOf = new Map(cells.map(({ h3, price }) => [h3, price?.level]));
+  const sums = security.cells.filter(isBanded).map(({ h3, weightedSum }) => ({ level: incidentLevelOf.get(h3), value: weightedSum }));
+  const prices = housing.byDwellingType.all.cells.filter(isPriced).map(({ h3, medianUsdPerM2 }) => ({ level: priceLevelOf.get(h3), value: medianUsdPerM2 }));
+  const { groups, withoutIncidents, withoutPrice, withoutBoth, nonResidential } = listCross(crossed);
+  return {
+    cutoff: months(security.parameters.cutoffMonths),
+    month: formatMonth(housing.month),
+    incidentLevels: levelRanges(sums, sumRangeText),
+    priceLevels: levelRanges(prices, priceRangeText),
+    cells: {
+      crossed: twoDecimals.format(groups.reduce((sum, group) => sum + group.cells.length, 0)),
+      withoutIncidents: twoDecimals.format(withoutIncidents),
+      withoutPrice: twoDecimals.format(withoutPrice),
+      withoutBoth: twoDecimals.format(withoutBoth),
+      nonResidential: twoDecimals.format(nonResidential),
+    },
+  };
+}
+
+/** With few Cells, or many with the same value, a level may have none. */
+function levelRanges(cells: { level: Level | undefined; value: number }[], rangeText: (lowest: number, highest: number) => string): Record<Level, string> {
+  const ranges = LEVELS.map((level) => {
+    const values = cells.filter((cell) => cell.level === level).map(({ value }) => value);
+    return [level, values.length > 0 ? rangeText(Math.min(...values), Math.max(...values)) : "ninguno"];
+  });
+  return Object.fromEntries(ranges) as Record<Level, string>;
 }
 
 const densityText = (dwellings: number): string => `${twoDecimals.format(dwellings)} por\u00a0km²`;

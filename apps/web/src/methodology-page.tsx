@@ -1,7 +1,7 @@
 import type { HousingCostLayerExport, SecurityLayerExport } from "@habitat/shared";
 import { useRef } from "react";
 import { MethodologyArticle } from "./methodology-article.tsx";
-import { HOUSING_PART } from "./methodology-link.tsx";
+import { HABITABILITY_PART, HOUSING_PART } from "./methodology-link.tsx";
 import { publicPath } from "./public-path.ts";
 import { loadUrbanArea } from "./urban-area.ts";
 import { type Load, useExport } from "./use-export.ts";
@@ -24,6 +24,11 @@ export function MethodologyPage({ urbanArea, layer, onReloadLayer, housing, onRe
     onReloadHousing();
     focusTitle(`#${HOUSING_PART}`);
   };
+  const retryBoth = () => {
+    if (layer.status === "failed") onReloadLayer();
+    if (housing?.status === "failed") onReloadHousing();
+    focusTitle(`#${HABITABILITY_PART}`);
+  };
 
   return (
     <div data-reading-page className="min-h-dvh bg-surface">
@@ -34,7 +39,7 @@ export function MethodologyPage({ urbanArea, layer, onReloadLayer, housing, onRe
         </a>
       </header>
       <main ref={main} className="mx-auto max-w-[calc(68ch+2rem)] px-4 pt-6 pb-16">
-        <MethodologyArticle layer={layer} area={area} onRetry={retry} housing={housing} onRetryHousing={retryHousing} />
+        <MethodologyArticle layer={layer} area={area} onRetry={retry} housing={housing} onRetryHousing={retryHousing} onRetryBoth={retryBoth} />
       </main>
     </div>
   );
