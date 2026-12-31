@@ -255,7 +255,7 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
 
    Si recomienda otro que el actual, se configura en `housingCost`, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`. Cambiarlo va por PR, y después se repite el paso 2.
 
-4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, mirar la fecha de «Precios al…» y, con «Costo de vivienda», el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
+4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, mirar la fecha de «Precios al…» y, con «Vivienda», el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
 
 ### Cuándo vencen los precios
 
