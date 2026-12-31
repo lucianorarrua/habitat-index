@@ -8,7 +8,7 @@ import { findCell } from "./cells.ts";
 import { CrossSources } from "./cross-sources.tsx";
 import { Figure } from "./figure.tsx";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
-import { colorOfCross, combinationOf, type Crossed, crossPhrase, isCrossed, type PriceWeight, weightsOf } from "./habitability.ts";
+import { colorOfCross, combinationOf, type Crossed, crossPhrase, isCrossed, type PriceWeight, scoreText, weightsOf } from "./habitability.ts";
 import { DWELLINGS_TEXT, formatPrice, isPriced, noPriceText } from "./housing-cost-layer.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 
@@ -79,7 +79,7 @@ function Score({ cell, priceWeight }: PriceWeight & { cell: HabitabilityCell }) 
   return (
     <Figure
       label="Puntaje"
-      value={`${Math.round(score)} de 100`}
+      value={scoreText(score)}
       note={`Más alto es menos hechos y precio más bajo, según el peso que elegiste: hechos ${weights.incidents}, precio ${weights.price}.`}
     />
   );

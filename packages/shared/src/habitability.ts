@@ -59,3 +59,23 @@ export function habitabilityScore({ incidents, price }: HabitabilityCell, priceW
   if (!incidents || !price) return null;
   return 100 - ((100 - priceWeight) * incidents.percentile + priceWeight * price.percentile);
 }
+
+/** A Cell with both data, and its score, not rounded. */
+export type ScoredCell = { cell: Extract<HabitabilityCell, { status: "banded" }>; score: number };
+
+/**
+ * The `count` Cells with the highest score, from the highest, or as many as have one. Equal scores go by the index of the
+ * Cell, which says nothing of the place, so that their order is always the same.
+ */
+export function topCells(cells: readonly HabitabilityCell[], priceWeight: number, count: number): ScoredCell[] {
+  return cells
+    .flatMap((cell) => {
+      const score = habitabilityScore(cell, priceWeight);
+      return cell.status === "banded" && score !== null ? [{ cell, score }] : [];
+    })
+    .sort((a, b) => comparable(b.score) - comparable(a.score) || (a.cell.h3 < b.cell.h3 ? -1 : 1))
+    .slice(0, count);
+}
+
+/** Without the last decimals, where the arithmetic makes two equal scores differ. */
+const comparable = (score: number): number => Math.round(score * 1e9);

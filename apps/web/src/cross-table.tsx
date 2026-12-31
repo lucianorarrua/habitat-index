@@ -51,6 +51,6 @@ export const CompactCrossLegend = ({ onOpen }: { onOpen: () => void }) => (
       <span>{PRICE_LEVELS[1]}</span>
       <span>{PRICE_LEVELS[3]}</span>
     </span>
-    <span className="sr-only">Ver el peso y la leyenda</span>
+    <span className="sr-only">Ver el puntaje y la leyenda</span>
   </button>
 );

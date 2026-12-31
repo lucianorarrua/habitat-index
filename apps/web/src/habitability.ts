@@ -1,4 +1,4 @@
-import { crossLayers, type HabitabilityCell, type HousingCostLayerExport, type LayerSource, type Level, LEVELS, type SecurityLayerExport } from "@habitat/shared";
+import { crossLayers, habitabilityScore, type HabitabilityCell, type HousingCostLayerExport, type LayerSource, type Level, LEVELS, type SecurityLayerExport } from "@habitat/shared";
 import { findCell } from "./cells.ts";
 import type { PaintedLayer } from "./ground-layer.ts";
 import { isPriced } from "./housing-cost-layer.ts";
@@ -70,6 +70,9 @@ export const DEFAULT_PRICE_WEIGHT = 50;
 /** Both weights as a visitor reads them: "70%" and "30%". */
 export const weightsOf = (priceWeight: number) => ({ incidents: `${100 - priceWeight}%`, price: `${priceWeight}%` });
 
+/** "78 de 100". */
+export const scoreText = (score: number): string => `${Math.round(score)} de 100`;
+
 /** The Layer as the map draws it. It has no Zones, which join Cells of one Band. */
 export const paintCross = ({ security, cells }: Crossed): PaintedLayer => ({
   parameters: security.parameters,
@@ -87,13 +90,14 @@ export function crossedCellsText({ cells }: Crossed): string {
 }
 
 /** The Cells for whoever cannot use the map: by combination, each from the lowest price to the highest, and how many are out. */
-export function listCross({ security, housing, cells }: Crossed) {
+export function listCross({ security, housing, cells }: Crossed, priceWeight: number) {
   const both = cells
     .filter(isCrossed)
     .flatMap((cell) => {
       const incidents = findCell(security, cell.h3);
       const price = findCell(housing.byDwellingType.all, cell.h3);
-      return incidents && price && isPriced(price) ? [{ h3: cell.h3, combination: combinationOf(cell), securityBand: incidents.band, price }] : [];
+      const score = habitabilityScore(cell, priceWeight);
+      return incidents && price && isPriced(price) && score !== null ? [{ h3: cell.h3, combination: combinationOf(cell), score, securityBand: incidents.band, price }] : [];
     })
     .sort((a, b) => a.price.medianUsdPerM2 - b.price.medianUsdPerM2);
   const lacking = cells.filter(({ status }) => status === "insufficient_data");
