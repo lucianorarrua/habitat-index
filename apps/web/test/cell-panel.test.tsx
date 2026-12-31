@@ -45,6 +45,20 @@ describe("the panel of a Cell without a Band", () => {
     expect(panel(withoutBand(H3, "non_residential", 2), [])).not.toContain("vecinos");
   });
 
+  it("says that there were Incidents when some is in the Cell itself", () => {
+    const text = panel(withoutBand(H3, "insufficient_data", 2, 1));
+
+    expect(text).toContain("Hubo hechos, faltan datos para compararlo");
+    expect(text).toContain("No hay suficientes hechos publicados cerca para comparar.");
+    // It would contradict its own title.
+    expect(text).not.toContain("No quiere decir que no haya pasado nada");
+  });
+
+  it("does not say so when they are only nearby, or nobody lives there", () => {
+    expect(panel(withoutBand(H3, "insufficient_data", 2))).not.toContain("Hubo hechos");
+    expect(panel(withoutBand(H3, "non_residential", 2, 2))).not.toContain("Hubo hechos");
+  });
+
   it("measures the dwellings only in the part inside the urban area", () => {
     expect(panel(withoutBand(H3, "non_residential"), [0.5])).toContain("Hay menos de 10 viviendas por km² en la parte que está dentro de Gran Santa Fe, según el censo.");
   });

@@ -35,7 +35,17 @@ describe("the shapes of the Layer", () => {
     const [first, second, third] = RESOLUTIONS.map(({ h3 }) => h3) as [string, string, string];
     const { features } = cellFeatures(layerOf([banded(first, { band: 5 }), withoutBand(second, "insufficient_data"), withoutBand(third, "non_residential")]), SECURITY_BANDS);
 
-    expect(features.map(({ properties }) => properties)).toEqual([{ status: "banded", color: "#cacfe0" }, { status: "insufficient_data" }]);
+    expect(features.map(({ properties }) => properties)).toEqual([{ status: "banded", color: "#cacfe0" }, { status: "insufficient_data", hatch: "plain" }]);
+  });
+
+  it("crosses the hatch of a Cell with insufficient data only when some Incident is in it, not just nearby", () => {
+    const [own, nearby, empty] = RESOLUTIONS.map(({ h3 }) => h3) as [string, string, string];
+    const { features } = cellFeatures(layerOf([withoutBand(own, "insufficient_data", 2, 1), withoutBand(nearby, "insufficient_data", 2), withoutBand(empty, "non_residential", 2, 2)]), SECURITY_BANDS);
+
+    expect(features.map(({ properties }) => properties)).toEqual([
+      { status: "insufficient_data", hatch: "crossed" },
+      { status: "insufficient_data", hatch: "plain" },
+    ]);
   });
 
   it("asks for a closer zoom to separate smaller Cells", () => {
@@ -100,6 +110,8 @@ describe("loading the Layer", () => {
   it.each([
     ["is missing", {}, 404],
     ["does not match the schema", { ...layerOf([]), version: 99 }, 200],
+    ["is from before each Cell told its own Incidents", { ...layerOf([]), version: 1 }, 200],
+    ["gives a Cell more Incidents of its own than it has in all", layerOf([withoutBand(H3, "insufficient_data", 1, 2)]), 200],
     ["leaves a Cell with a Band out of every Zone", layerOf([banded(H3)], { zones: [] }), 200],
     ["has a Cell in two Zones", layerOf([banded(H3)], { zones: [...zonesOf([banded(H3)]), ...zonesOf([banded(H3)])] }), 200],
     ["has a Cell with no Band in a Zone", layerOf([withoutBand(H3, "insufficient_data")], { zones: zonesOf([banded(H3)]) }), 200],

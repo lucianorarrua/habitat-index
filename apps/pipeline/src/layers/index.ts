@@ -1,8 +1,10 @@
 export { type AreaPolygon, cellAt, type LayerGrid, spreadOver } from "./domain/grid.ts";
 export { ageWeight, type ComputedCell, computeSecurityIndex, type Contribution, type WeightedIncident } from "./domain/security-index.ts";
 export { UnusableListings } from "./domain/listings.ts";
+export { randomFrom } from "./domain/random.ts";
 export type { LayerAreaRepository, LayerExportTarget } from "./domain/ports.ts";
 export { analyzeSecurityIndex, type BandChanges, type SecurityIndexAnalysis } from "./application/analyze-security-index.ts";
+export { analyzeListingsMinimum, type ListingsMinimumAnalysis, type StableCells } from "./application/analyze-listings-minimum.ts";
 export { exportSecurityLayer } from "./application/export-security-layer.ts";
 export { exportHousingCostLayer } from "./application/export-housing-cost-layer.ts";
 export { housingCostReportText } from "./application/housing-cost-report.ts";

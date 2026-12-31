@@ -33,8 +33,8 @@ _Code_: CensusTract
 _Code_: status `non_residential`; el umbral, `minDwellingsPerKm2`
 
 **Celda con datos insuficientes**:
-**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de costo, el mínimo se compara con la suma del peso del anillo de cada **Aviso** cercano. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**.
-_Code_: status `insufficient_data` (las que tienen **Franja**: `banded`)
+**Celda** cuyo vecindario no alcanza el mínimo de datos ponderados para una **Capa**; se muestra sin color en vez de asumirse segura o barata. En la de costo, el mínimo se compara con la suma del peso del anillo de cada **Aviso** cercano. En la de seguridad, el mínimo se compara con la suma de **Peso por antigüedad** × peso del anillo de cada **Hecho** cercano, sin la **Gravedad**; no lleva **Franja** ni **Suma ponderada**. En la de seguridad, el mapa distingue la que tiene adentro algún **Hecho** de los que cuentan para el índice.
+_Code_: status `insufficient_data` (las que tienen **Franja**: `banded`); los **Hechos** de adentro, `ownIncidentCount`
 
 ## Índices
 
@@ -61,7 +61,7 @@ _Code_: housing cost index (`housingCost`); el valor, `medianUsdPerM2`; con qué
 Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: más segura y más barata es mejor.
 
 **Franja**:
-Rango de valores de un **Índice** que comparte un mismo color en el mapa; por defecto, un quintil dentro del **Núcleo urbano**, configurable por núcleo. En seguridad van de la 1, la menos segura, a la más alta (la 5), la más segura; en costo, de la 1, la de precio más alto, a la 5, la de precio más bajo; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
+Rango de valores de un **Índice** que comparte un mismo color en el mapa; cuántas son y cómo se reparten las **Celdas** entre ellas se configura por núcleo y por **Capa**. En Gran Santa Fe son cinco: en seguridad, la 1 es el 10 % con la **Suma ponderada** más alta, la 2 el 15 % que sigue y las otras tres un 25 % cada una; en costo son quintiles. En seguridad van de la 1, la menos segura, a la más alta (la 5), la más segura; en costo, de la 1, la de precio más alto, a la 5, la de precio más bajo; dos **Celdas** con el mismo valor comparten siempre la suya. Las **Celdas no residenciales** y las que tienen datos insuficientes no llevan **Franja** ni cuentan para calcular los cortes, en ninguna **Capa**.
 _Avoid_: Nivel, categoría, bucket
 _Code_: Band
 
