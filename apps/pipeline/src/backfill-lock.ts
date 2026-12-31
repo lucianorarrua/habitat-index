@@ -1,13 +1,13 @@
 import { type Db, exclusiveLock } from "@habitat/db";
 import { UsageError } from "./cli-errors.ts";
 
-/** Keeps `backfill` and `reprocess` to one run at a time between them: two would pay for the same calls and deduplicate at once. */
+/** Keeps `backfill`, `reprocess`, `worker` and `pnpm refresh` to one run at a time between them: two would pay for the same calls and deduplicate at once. */
 export function backfillLock(db: Db) {
   const lock = exclusiveLock(db, "backfill");
   return {
     async run<T>(work: () => Promise<T>): Promise<T> {
       const run = await lock.run(work);
-      if (!run.ran) throw new UsageError("A backfill or a reprocess is already running: wait for it to end, or stop it, before starting this one.");
+      if (!run.ran) throw new UsageError("A backfill, a reprocess, a worker or a refresh is already running: wait for it to end, or stop it, before starting this one.");
       return run.result;
     },
     /** Throws unless this run still holds the lock: once its connection drops, another run may have started. */
