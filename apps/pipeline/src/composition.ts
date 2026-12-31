@@ -46,7 +46,7 @@ import {
   startWorkers,
   unscheduleScans,
 } from "./jobs.ts";
-import { analyzeSecurityIndex, drizzleLayerAreaRepository, exportHousingCostLayer, exportSecurityLayer, fileLayerExportTarget, fileListingReader } from "./layers/index.ts";
+import { analyzeListingsMinimum, analyzeSecurityIndex, drizzleLayerAreaRepository, exportHousingCostLayer, exportSecurityLayer, fileLayerExportTarget, fileListingReader } from "./layers/index.ts";
 import {
   drizzlePublicationRepository,
   httpPageFetcher,
@@ -189,6 +189,10 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   const exportHousingCost = (slug: string, listingsFile: string) =>
     exportHousingCostLayer(layerAreas, layerTarget, urbanArea.housingCost, assessment?.now)(slug, fileListingReader(listingsFile));
 
+  /** Measures which minimum of listings gives stable prices, over the listings that Layer would count. It writes nothing. */
+  const analyzeMinimum = (slug: string, listingsFile: string) =>
+    analyzeListingsMinimum(layerAreas, urbanArea.housingCost, assessment?.now)(slug, fileListingReader(listingsFile));
+
   /** Measures the index over the Incidents an export would write now. It writes nothing, in the database or in files. */
   const analyzeIndex = async (slug: string, options?: { radiusMeters?: number }) => {
     const collected = await collectIncidents(incidents, assessment?.now)(slug);
@@ -207,6 +211,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     isWithinUrbanArea: isWithinUrbanArea(urbanAreas),
     exportIncidentsAndLayer,
     exportHousingCostLayer: exportHousingCost,
+    analyzeListingsMinimum: analyzeMinimum,
     analyzeSecurityIndex: analyzeIndex,
     exportUrbanArea: exportUrbanArea(urbanAreas, fileUrbanAreaExportTarget(exportDirectory)),
     loadSources: loadSources(sources),

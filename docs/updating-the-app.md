@@ -206,7 +206,15 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
 
    Dice cuántos avisos contaron, cuántos quedaron afuera y por qué, y cuántas Celdas tienen precio con todas las viviendas, con casas y con departamentos. Si muchos quedaron afuera por el mismo motivo, conviene revisar el archivo antes de seguir. Si termina con error, queda la exportación anterior.
 
-3. **Revisar el mínimo de avisos,** la primera vez con una lectura completa. Es de 5 y es provisorio; el criterio para fijarlo está en la ADR 0007, y falta el comando que lo mide ([#83](https://github.com/lucianorarrua/habitat-index/issues/83)). Se configura en `housingCost`, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`. Cambiarlo va por PR, y después se repite el paso 2.
+3. **Revisar el mínimo de avisos,** la primera vez con una lectura completa. Es de 5 y es provisorio; el criterio para fijarlo está en la ADR 0007, y este comando lo mide con el mismo archivo:
+
+   ```sh
+   pnpm -F @habitat/pipeline pipeline analyze-housing-cost ~/habitat-listings/2026-12.json
+   ```
+
+   Solo lee, y puede tardar cerca de un minuto. Dice, para 3, 5 y 8 avisos, cuántas Celdas tienen precio y qué parte es estable, y termina con el mínimo recomendado (`Recommended minimum`). Si dice `No minimum is enough`, la Capa no se publica: hay que borrar `apps/web/public/data/gran-santa-fe/housing-cost-layer.json` y volver a discutir el criterio.
+
+   Si recomienda otro que el actual, se configura en `housingCost`, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`. Cambiarlo va por PR, y después se repite el paso 2.
 
 4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, elegir «Costo de vivienda» y mirar el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
 
