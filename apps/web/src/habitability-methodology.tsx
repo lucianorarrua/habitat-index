@@ -78,8 +78,9 @@ export function HabitabilityMethodology({ load, onRetry }: { load: Load<Crossed>
         </p>
         <ol className="flex list-decimal flex-col gap-2 pl-5">
           <li>
-            <strong>Cada dato da de 0 a 100 puntos,</strong> según su lugar entre todos los hexágonos que lo tienen: son los que, de cada 100, tienen un
-            valor más alto. Los que tienen el mismo valor, incluido el propio hexágono, cuentan la mitad.
+            <strong>Cada dato da de 0 a 100 puntos.</strong> Se cuenta cuántos, de cada 100 hexágonos con ese dato, tienen un valor más alto que este.
+            Esa cantidad son los puntos: con menos hechos o un precio más bajo, da más. Cada hexágono con el mismo valor, también este, cuenta como
+            medio.
           </li>
           <li>
             <strong>Se promedian los puntos,</strong> cada uno con su peso. Los dos pesos suman siempre 100%. El resultado se muestra redondeado.

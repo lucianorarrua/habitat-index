@@ -69,6 +69,12 @@ describe("the part of the methodology page about the habitability index", () => 
     expect(text).toContain("Hexágonos que hoy tienen los dos datos: 1.");
   });
 
+  it("says what the points of a datum count before the exception of the Cells with the same value", () => {
+    expect(read()).toContain(
+      "Se cuenta cuántos, de cada 100 hexágonos con ese dato, tienen un valor más alto que este. Esa cantidad son los puntos: con menos hechos o un precio más bajo, da más. Cada hexágono con el mismo valor, también este, cuenta como medio.",
+    );
+  });
+
   it("works out the made-up example with three weights", () => {
     // Over 20 % of the Cells in Incidents and over 60 % in price: 80 and 40 points.
     const text = read();
