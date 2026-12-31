@@ -24,7 +24,7 @@ describe("the Cells as a list, for whoever cannot use the map", () => {
     const text = read(<CellList layer={cells} nameOf={() => "Cerca de Roma"} incidentsStatus={undefined} onSelect={() => {}} />);
     const [, own, nearby] = text.split(/Hubo hechos, faltan datos para compararlo|Datos insuficientes/);
 
-    expect(own).toContain("Cerca de Roma1 hecho adentro y 2 hechos cerca. | Cerca de Roma2 hechos adentro. |");
+    expect(own).toContain("Cerca de Roma2 hechos adentro. | Cerca de Roma1 hecho adentro y 2 hechos cerca. |");
     expect(nearby).toContain("Cerca de Roma1 hecho cerca. |");
   });
 

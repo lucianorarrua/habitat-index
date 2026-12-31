@@ -165,7 +165,7 @@ Si un núcleo usa menos Franjas, los extremos son siempre Niebla y Ciruela, y la
 
 **Celdas sin Franja,** en las dos Capas. No llevan un color de la escala, porque cualquiera se leería como un resultado.
 - **Datos insuficientes:** rayado diagonal fino, Rayado (#b4bcb6) sobre Cemento. En las muestras de la leyenda y del panel, Rayado fuerte (#8f9a94), porque son chicas.
-- **Datos insuficientes, con Hechos adentro:** el mismo rayado cruzado con otro en sentido contrario, en Rayado cruzado (#7f8a84) sobre Cemento, con líneas de 1,1px cada 6px. Solo en la Capa de seguridad, cuando al menos uno de los Hechos que cuentan para el índice está en esa misma Celda. Es más oscuro y tiene otro dibujo, así que no depende solo del color, y es gris porque no es una Franja: dice que ahí se publicó algo, no cuánto ni cómo se compara. En las muestras va del mismo color.
+- **Datos insuficientes, con Hechos adentro:** el mismo rayado cruzado con otro en sentido contrario, en Rayado cruzado (#7f8a84) sobre Cemento, con líneas de 1,1px que se repiten cada 6px en horizontal y en vertical. Solo en la Capa de seguridad, cuando al menos uno de los Hechos que cuentan para el índice está en esa misma Celda. Es más oscuro y tiene otro dibujo, así que no depende solo del color, y es gris porque no es una Franja: dice que ahí se publicó algo, no cuánto ni cómo se compara. En las muestras va del mismo color, con líneas de 1px cada 5px.
 - **No residencial:** el mapa de siempre, sin ninguna marca. Son sobre todo islas, bañados y campo, y marcarlas llevaría la vista adonde no vive casi nadie.
 
 ### Quaternary: la escala de Franjas de costo
@@ -398,7 +398,7 @@ En `/metodologia`, para leer y no para operar. Explica los dos índices, cada un
 - **Encabezado:** una barra verde zaguán con el nombre del producto y «Volver al mapa», que lo deja como estaba: posición, Capa, vista y filtros.
 - **Cuerpo:** una sola columna de hasta 68 caracteres sobre Cemento claro, con texto Body, subtítulos Title y sin tarjetas. Las tablas (Gravedades, parámetros, fuentes) usan líneas Junta.
 - Las escalas de Franjas y de Gravedad se ven igual que en el panel.
-- Los hexágonos sin Franja se explican con las muestras y los nombres de la leyenda, incluido «Hubo hechos, faltan datos para compararlo» en la parte de seguridad.
+- Los hexágonos con datos insuficientes se explican con la muestra de la leyenda. En la parte de seguridad, los que tienen Hechos adentro van aparte, con su muestra y el mismo nombre: «Hubo hechos, faltan datos para compararlo».
 - Los límites tienen su propia sección en cada índice, con el mismo peso que la fórmula, y no van en letra chica.
 - **La parte del costo de vivienda dice:** de dónde salen los avisos, y que la cuenta es pública pero los avisos no se publican, así que no se puede repetir desde el origen solo con lo que hay en el repo; qué avisos cuentan y cuáles no; que «Todas» mezcla casas y departamentos, y que donde predominan los departamentos el precio sube también por eso; cómo se arma la mediana y el mínimo de avisos; que son precios pedidos y no de cierre; que la superficie es la que informa el aviso y la ubicación es aproximada; y que con pocos avisos el valor puede cambiar mucho de un mes a otro.
 - Si una Capa no carga, el texto se lee igual, cada valor de su parte dice «sin dato» y un aviso al principio de esa parte explica por qué.

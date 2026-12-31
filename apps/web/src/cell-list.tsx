@@ -16,7 +16,7 @@ type Props = {
 
 /** The security Layer without the map: its Cells by Band, each one a way into its panel. */
 export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
-  const { bands, withOwnIncidents, insufficient, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
+  const { bands, withOwnIncidents, withOnlyNearbyIncidents, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
   const row = (cell: SecurityCell, facts: string) => (
     <CellRow key={cell.h3} name={nameOf(cell) ?? (incidentsStatus ? "Hexágono" : UNNAMED_CELL)} facts={facts} onOpen={() => onSelect(cell)} />
   );
@@ -43,9 +43,9 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
           <ul>{withOwnIncidents.map((cell) => row(cell, insideText(cell)))}</ul>
         </Group>
       )}
-      {insufficient.length > 0 && (
+      {withOnlyNearbyIncidents.length > 0 && (
         <Group title="Datos insuficientes" note="Tienen hechos cerca, pero no los suficientes para comparar">
-          <ul>{insufficient.map((cell) => row(cell, `${countIncidents(cell.incidentCount)} cerca.`))}</ul>
+          <ul>{withOnlyNearbyIncidents.map((cell) => row(cell, `${countIncidents(cell.incidentCount)} cerca.`))}</ul>
         </Group>
       )}
       {withoutIncidents + nonResidential > 0 && (

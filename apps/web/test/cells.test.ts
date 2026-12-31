@@ -112,20 +112,28 @@ describe("the Cells as a list", () => {
   });
 
   it("sets apart the ones with insufficient data and Incidents of their own", () => {
-    const { withOwnIncidents, insufficient } = listCells(
+    const { withOwnIncidents, withOnlyNearbyIncidents } = listCells(
       layerOf([withoutBand("a", "insufficient_data", 1, 1), withoutBand("b", "insufficient_data", 5), withoutBand("c", "insufficient_data", 3, 1), withoutBand("d", "non_residential", 2, 2)]),
     );
 
     expect(withOwnIncidents.map(({ h3 }) => h3)).toEqual(["c", "a"]);
-    expect(insufficient.map(({ h3 }) => h3)).toEqual(["b"]);
+    expect(withOnlyNearbyIncidents.map(({ h3 }) => h3)).toEqual(["b"]);
+  });
+
+  it("orders the ones with Incidents of their own by how many are inside, then by how many count", () => {
+    const { withOwnIncidents } = listCells(
+      layerOf([withoutBand("a", "insufficient_data", 4, 1), withoutBand("b", "insufficient_data", 9, 1), withoutBand("c", "insufficient_data", 3, 3)]),
+    );
+
+    expect(withOwnIncidents.map(({ h3 }) => h3)).toEqual(["c", "b", "a"]);
   });
 
   it("then has the ones with insufficient data and Incidents nearby, and only counts the others", () => {
-    const { insufficient, withoutIncidents, nonResidential } = listCells(
+    const { withOnlyNearbyIncidents, withoutIncidents, nonResidential } = listCells(
       layerOf([withoutBand("a", "insufficient_data", 1), withoutBand("b", "insufficient_data"), withoutBand("c", "insufficient_data", 4), withoutBand("d", "non_residential", 2), withoutBand("e", "non_residential")]),
     );
 
-    expect(insufficient.map(({ h3 }) => h3)).toEqual(["c", "a"]);
+    expect(withOnlyNearbyIncidents.map(({ h3 }) => h3)).toEqual(["c", "a"]);
     expect(withoutIncidents).toBe(1);
     expect(nonResidential).toBe(2);
   });

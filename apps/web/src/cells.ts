@@ -76,10 +76,10 @@ export function worthText(ringWeights: number[]): string {
 /** What the list of Cells shows. */
 export type CellListing = {
   bands: { band: number; cells: BandedCell[] }[];
-  /** With insufficient data, but some Incident in the Cell itself. */
+  /** With insufficient data, but some Incident in the Cell itself: from the most inside to the least. */
   withOwnIncidents: SecurityCell[];
   /** With insufficient data and Incidents only nearby. */
-  insufficient: SecurityCell[];
+  withOnlyNearbyIncidents: SecurityCell[];
   /** How many have insufficient data and no Incident nearby. */
   withoutIncidents: number;
   nonResidential: number;
@@ -92,8 +92,9 @@ export function listCells({ cells, parameters }: SecurityLayerExport): CellListi
   const nearIncidents = insufficient.filter(({ incidentCount }) => incidentCount > 0).sort((a, b) => b.incidentCount - a.incidentCount);
   return {
     bands: Array.from({ length: bandCount(parameters.bandScale) }, (_, i) => ({ band: i + 1, cells: banded.filter(({ band }) => band === i + 1) })),
-    withOwnIncidents: nearIncidents.filter(lacksDataWithIncidents),
-    insufficient: nearIncidents.filter((cell) => !lacksDataWithIncidents(cell)),
+    // A stable sort: those with as many inside stay in the order of all that count.
+    withOwnIncidents: nearIncidents.filter(lacksDataWithIncidents).sort((a, b) => b.ownIncidentCount - a.ownIncidentCount),
+    withOnlyNearbyIncidents: nearIncidents.filter((cell) => !lacksDataWithIncidents(cell)),
     withoutIncidents: insufficient.length - nearIncidents.length,
     nonResidential: cells.filter(({ status }) => status === "non_residential").length,
   };
