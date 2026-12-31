@@ -15,8 +15,9 @@ beforeEach(async () => {
   target = await mkdtemp(join(tmpdir(), "habitat-census-"));
 });
 
+const { h3Resolution } = GRAN_SANTA_FE.securityIndex;
 /** Two Cells inside the urban area. */
-const [DOWNTOWN, ISLAND] = ["88b24d36e7fffff", latLngToCell(-31.65, -60.67, 8)] as const;
+const [DOWNTOWN, ISLAND] = [latLngToCell(-31.6347, -60.7012, h3Resolution), latLngToCell(-31.65, -60.67, h3Resolution)] as const;
 
 /** What the exported Layer owes to the census that is loaded: whom it credits, and the Cells where somebody lives. */
 async function exported() {

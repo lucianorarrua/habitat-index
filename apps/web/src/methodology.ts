@@ -22,6 +22,8 @@ export type LayerValues = {
   cutoff: string;
   bands: string;
   minDwellings: string;
+  /** How far from its neighborhood's point an Incident known only by it counts; `undefined` when it does not. */
+  neighborhoodRadius: string | undefined;
   /** The lowest and the highest weighted sum; `undefined` when no Cell has one. */
   range: string | undefined;
   cells: { banded: string; insufficient: string; nonResidential: string };
@@ -40,6 +42,7 @@ export function layerValues(layer: SecurityLayerExport): LayerValues {
     cutoff: months(parameters.cutoffMonths),
     bands: bandsText(parameters.bandScale),
     minDwellings: densityText(parameters.minDwellingsPerKm2),
+    neighborhoodRadius: parameters.neighborhoodRadiusMeters === 0 ? undefined : `${twoDecimals.format(parameters.neighborhoodRadiusMeters)}\u00a0m`,
     range: range && sumRangeText(...range),
     cells: { banded: count("banded"), insufficient: count("insufficient_data"), nonResidential: count("non_residential") },
   };
@@ -96,8 +99,23 @@ function neighborsText(weights: number[]): string {
 
 export const cutsText = (cuts: number[]): string => list.format(cuts.map(formatWeight));
 
-const bandsText = (scale: BandScale): string =>
-  scale.kind === "quantiles" ? `${bandCount(scale)}, con la misma cantidad de hexágonos, o casi` : `${bandCount(scale)}, con cortes en ${cutsText(scale.cuts)}`;
+/** The percentages of the Cells that some Bands take, in their order. */
+export const sharesText = (shares: number[]): string => list.format(shares.map((share) => `${share}\u00a0%`));
+
+function bandsText(scale: BandScale): string {
+  const count = bandCount(scale);
+  if (scale.kind === "quantiles") return `${count}, con la misma cantidad de hexágonos, o casi`;
+  return scale.kind === "shares" ? `${count}, desde la 1: ${sharesText(scale.shares)} de los hexágonos` : `${count}, con cortes en ${cutsText(scale.cuts)}`;
+}
+
+/** How the Cells are split into Bands, as the page explains it. */
+export function splitText(scale: BandScale | undefined): string {
+  if (scale?.kind === "cuts") return `Los hexágonos se reparten en grupos según cortes fijos de la Suma ponderada: ${cutsText(scale.cuts)}.`;
+  const ordered = "Los hexágonos se ordenan por su Suma ponderada y se reparten en grupos";
+  if (scale?.kind !== "shares") return `${ordered}${scale ? " con la misma cantidad de hexágonos, o casi" : ""}.`;
+  const [first, ...others] = scale.shares;
+  return `${ordered}: el primero es el ${first}\u00a0% con las sumas más altas, y los que siguen tienen el ${sharesText(others)}.`;
+}
 
 type Example = { ageText: string; ageWeight: number; ringWeight: number };
 
