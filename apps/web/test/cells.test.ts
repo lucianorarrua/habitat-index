@@ -1,6 +1,8 @@
 import type { ExportedIncident } from "@habitat/shared";
 import { describe, expect, it } from "vitest";
 import { cellAt, cellNamer, listCells, neighborWeightText, topIncidentsOf, weightedSumRange } from "../src/cells.ts";
+import { SECURITY_BANDS } from "../src/bands.ts";
+import { paintBands } from "../src/ground-layer.ts";
 import { groupByNeighborhood } from "../src/neighborhoods.ts";
 import { banded, layerOf, withoutBand } from "./layer-fixture.ts";
 
@@ -10,11 +12,11 @@ const CENTRE_POINT: [number, number] = [-60.7, -31.6333];
 
 describe("the Cell at a point of the map", () => {
   it("is the one that holds the point", () => {
-    expect(cellAt(layerOf([banded(CENTRE)]), CENTRE_POINT)?.h3).toBe(CENTRE);
+    expect(cellAt(paintBands(layerOf([banded(CENTRE)]), SECURITY_BANDS), CENTRE_POINT)?.h3).toBe(CENTRE);
   });
 
   it("is none outside the urban area", () => {
-    expect(cellAt(layerOf([banded(CENTRE)]), [-58.38, -34.6])).toBeUndefined();
+    expect(cellAt(paintBands(layerOf([banded(CENTRE)]), SECURITY_BANDS), [-58.38, -34.6])).toBeUndefined();
   });
 });
 

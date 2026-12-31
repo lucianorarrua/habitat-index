@@ -3,7 +3,7 @@ import { type ReactNode, type Ref, useId } from "react";
 import type { BandLook } from "./bands.ts";
 import { CellSample } from "./cell-sample.tsx";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
-import type { GroundCell } from "./ground-layer.ts";
+import { type GroundCell, paintCell } from "./ground-layer.ts";
 import { formatNumber } from "./text.ts";
 
 type Props = {
@@ -33,7 +33,7 @@ export function CellCard({ ref, cell, name, look, bandScale, title, titleRef, on
       onClose={onClose}
       header={
         <>
-          <CellSample cell={cell} look={look} bands={bands} />
+          <CellSample cell={paintCell(cell, look, bands)} />
           <p className="flex-1">
             <span className="block font-semibold">{band === null ? "Sin franja" : `Franja ${band} de ${bands}`}</span>
             {name}

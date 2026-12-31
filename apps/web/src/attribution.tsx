@@ -2,11 +2,12 @@ import type { HousingCostLayerExport } from "@habitat/shared";
 import { formatMonth } from "./dates.ts";
 import { ExternalLink } from "./external-link.tsx";
 import { LISTINGS_TEXT } from "./housing-cost-layer.ts";
+import type { LayerName } from "./layer-controls.tsx";
 
 type Props = {
   sources: { attribution: string; version: string }[];
-  /** Whether the housing cost Layer is the one on the map, and that Layer once it is loaded. */
-  showsPrices: boolean;
+  /** The Layer on the map, and the housing cost one once it is loaded. */
+  layer: LayerName;
   prices: HousingCostLayerExport | undefined;
 };
 
@@ -14,13 +15,13 @@ type Props = {
  * Everyone the map owes a credit to, always in full: the licences of Georef (CC-BY 4.0) and OpenStreetMap (ODbL)
  * require it, and OpenMapTiles asks for its own. The polygon's source comes from the urban area's export and
  * those of the Layer from its own; while one is missing, the rest still shows.
- * With the prices on the map there are no Incidents, and so nothing of Georef: where the prices come from goes instead.
+ * The security index owes its places to Georef and the housing cost one says where its prices come from; the habitability
+ * Layer, made of both, does the two.
  */
-export const Attribution = ({ sources, showsPrices, prices }: Props) => (
+export const Attribution = ({ sources, layer, prices }: Props) => (
   <footer data-covers-map className="bg-surface/90 px-2 py-1 text-credit text-ink desktop:absolute desktop:right-0 desktop:bottom-0 desktop:z-10 desktop:max-w-[44rem] desktop:text-right">
-    {showsPrices ? (
-      prices && `Precios: ${LISTINGS_TEXT[prices.listingSource]}, ${formatMonth(prices.month)}. `
-    ) : (
+    {layer !== "security" && prices && `Precios: ${LISTINGS_TEXT[prices.listingSource]}, ${formatMonth(prices.month)}. `}
+    {layer !== "housing" && (
       <>
         Ubicaciones: <ExternalLink href="https://datosgobar.github.io/georef-ar-api/">Georef</ExternalLink> (CC-BY 4.0) y OpenStreetMap.{" "}
       </>

@@ -12,7 +12,7 @@ export type GroundCell = {
 };
 
 /** Whether a Cell without enough data to be compared has, even so, some Incident in it. */
-export const lacksDataWithIncidents = ({ status, ownIncidentCount = 0 }: GroundCell): boolean => status === "insufficient_data" && ownIncidentCount > 0;
+export const lacksDataWithIncidents = ({ status, ownIncidentCount = 0 }: Pick<GroundCell, "status" | "ownIncidentCount">): boolean => status === "insufficient_data" && ownIncidentCount > 0;
 
 /** What the map and the panels need of any Layer (Capa), whatever its index is. */
 export type GroundLayer = {
@@ -21,13 +21,27 @@ export type GroundLayer = {
   zones: LayerZone[];
 };
 
+/** A Cell as the map paints it: with the colour its Layer gives it, or with none. */
+export type PaintedCell = Omit<GroundCell, "band"> & { color: string | null };
+
+/** What the map draws of any Layer, whatever its colours mean. */
+export type PaintedLayer = { parameters: { h3Resolution: number }; cells: readonly PaintedCell[]; zones: LayerZone[] };
+
+export const paintCell = ({ band, ...cell }: GroundCell, look: BandLook, bands: number): PaintedCell => ({ ...cell, color: band === null ? null : look.color(band, bands) });
+
+/** A Layer whose colours are those of its Bands. */
+export function paintBands({ parameters, cells, zones }: GroundLayer, look: BandLook): PaintedLayer {
+  const bands = bandCount(parameters.bandScale);
+  return { parameters, cells: cells.map((cell) => paintCell(cell, look, bands)), zones };
+}
+
 /** Fails when a Layer names a Cell that does not exist: it could not be drawn. */
 export function checkCells({ cells }: Pick<GroundLayer, "cells">) {
   const unknown = cells.find(({ h3 }) => !isValidCell(h3));
   if (unknown) throw new Error(`The Layer names ${unknown.h3}, which is not an H3 cell`);
 }
 
-/** Only a Cell with a Band has a colour; the one with insufficient data is hatched, and crossed when some Incident is in it. */
+/** Only a Cell with a colour is `banded`; the one with insufficient data is hatched, and crossed when some Incident is in it. */
 export type CellProperties = { status: "banded"; color: string } | { status: "insufficient_data"; hatch: "plain" | "crossed" };
 export type CellFeatures = {
   type: "FeatureCollection";
@@ -38,15 +52,14 @@ export type CellFeatures = {
 export const ringOf = (h3: string) => cellToBoundary(h3, true) as [number, number][];
 
 /** The Cells as the map draws them. A non-residential one is not there: it looks like the base map, with no mark at all. */
-export function cellFeatures({ cells, parameters }: GroundLayer, look: BandLook): CellFeatures {
-  const bands = bandCount(parameters.bandScale);
+export function cellFeatures({ cells }: Pick<PaintedLayer, "cells">): CellFeatures {
   return {
     type: "FeatureCollection",
     features: cells.flatMap((cell) => {
-      const { h3, status, band } = cell;
+      const { h3, status, color } = cell;
       if (status === "non_residential") return [];
       const properties: CellProperties =
-        band !== null ? { status: "banded", color: look.color(band, bands) } : { status: "insufficient_data", hatch: lacksDataWithIncidents(cell) ? "crossed" : "plain" };
+        color !== null ? { status: "banded", color } : { status: "insufficient_data", hatch: lacksDataWithIncidents(cell) ? "crossed" : "plain" };
       return [{ type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [ringOf(h3)] }, properties }];
     }),
   };
@@ -67,7 +80,7 @@ const MIN_SEPARATED_PX = 24;
 const WORLD_PX = 512;
 
 /** From which zoom on a Cell is wide enough for a line between it and the next. */
-export function separatorZoom({ cells }: Pick<GroundLayer, "cells">): number {
+export function separatorZoom({ cells }: { cells: readonly { h3: string }[] }): number {
   const [cell] = cells;
   if (!cell) return 0;
   // In pixels of zoom 0, on the Mercator projection the map uses.

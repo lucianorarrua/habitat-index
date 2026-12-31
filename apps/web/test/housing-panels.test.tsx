@@ -155,7 +155,7 @@ describe("the credits", () => {
   const sources = [{ attribution: "Whoever made the census", version: "1.3.1" }];
 
   it("say first where the prices come from, and nothing of Georef, with the prices on the map", () => {
-    const text = read(<Attribution sources={sources} showsPrices prices={housingLayerOf([])} />);
+    const text = read(<Attribution sources={sources} layer="housing" prices={housingLayerOf([])} />);
 
     expect(text).toMatch(/^ ?Precios: avisos publicados en un buscador inmobiliario, diciembre de 2026\. Mapa: © colaboradores de OpenStreetMap/);
     expect(text).toContain("Whoever made the census (1.3.1).");
@@ -163,14 +163,20 @@ describe("the credits", () => {
   });
 
   it("say nothing of prices with the security index", () => {
-    const text = read(<Attribution sources={sources} showsPrices={false} prices={undefined} />);
+    const text = read(<Attribution sources={sources} layer="security" prices={undefined} />);
 
     expect(text).toContain("Georef (CC-BY 4.0)");
     expect(text).not.toContain("Precios");
   });
 
+  it("say both, with the habitability Layer, which is made of the two", () => {
+    const text = read(<Attribution sources={sources} layer="habitability" prices={housingLayerOf([])} />);
+
+    expect(text).toMatch(/^ ?Precios: avisos publicados en un buscador inmobiliario, diciembre de 2026\. Ubicaciones: Georef \(CC-BY 4\.0\)/);
+  });
+
   it("do not call made-up listings by the name of the real ones", () => {
-    const text = read(<Attribution sources={[]} showsPrices prices={housingLayerOf([], {}, { listingSource: "synthetic" })} />);
+    const text = read(<Attribution sources={[]} layer="housing" prices={housingLayerOf([], {}, { listingSource: "synthetic" })} />);
 
     expect(text).toContain("Precios: avisos inventados para desarrollo, diciembre de 2026.");
     expect(text).not.toContain("buscador");

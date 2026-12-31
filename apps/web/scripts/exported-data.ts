@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dayOf, incidentExportSchema, urbanAreaExportSchema } from "@habitat/shared";
+import { dayOf, type HousingCostLayerExport, incidentExportSchema, type SecurityLayerExport, urbanAreaExportSchema } from "@habitat/shared";
 import { parseHousingCostLayer } from "../src/housing-cost-layer.ts";
 import { parseSecurityLayer } from "../src/security-layer.ts";
 import { DATA, HOUSING_COST_DATA } from "./site-files.ts";
@@ -32,10 +32,16 @@ function publishableHousingCostLayer(content: unknown, now: string) {
   return layer;
 }
 
+const SECURITY_DATA = "data/gran-santa-fe/security-layer.json";
+
+/** What both Layers have to be computed over, Cell by Cell, for the web to cross them. */
+const gridOf = ({ parameters: { h3Resolution, neighborRingWeights, minDwellingsPerKm2 } }: Pick<SecurityLayerExport | HousingCostLayerExport, "parameters">) =>
+  JSON.stringify([h3Resolution, neighborRingWeights, minDwellingsPerKm2]);
+
 /** How the web reads each exported file. */
 const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content: unknown, now: string) => { generatedAt: string }> = {
   "data/gran-santa-fe/incidents.json": (content) => incidentExportSchema.parse(content),
-  "data/gran-santa-fe/security-layer.json": parseSecurityLayer,
+  [SECURITY_DATA]: parseSecurityLayer,
   "data/gran-santa-fe/urban-area.json": (content) => urbanAreaExportSchema.parse(content),
   [HOUSING_COST_DATA]: publishableHousingCostLayer,
 };
@@ -54,7 +60,13 @@ export function checkData(directory: string, now: string): { file: string; expor
   const files: (keyof typeof PARSERS)[] = existsSync(join(directory, HOUSING_COST_DATA)) ? [...DATA, HOUSING_COST_DATA] : [...DATA];
   return files.map((file) => {
     try {
-      const { generatedAt } = PARSERS[file](JSON.parse(readFileSync(join(directory, file), "utf8")), now);
+      const content: unknown = JSON.parse(readFileSync(join(directory, file), "utf8"));
+      const { generatedAt } = PARSERS[file](content, now);
+      if (file === HOUSING_COST_DATA && gridOf(parseHousingCostLayer(content)) !== gridOf(parseSecurityLayer(JSON.parse(readFileSync(join(directory, SECURITY_DATA), "utf8"))))) {
+        throw new Error(
+          "it was computed over another grid than the security Layer, so the two cannot be crossed. Compute it again with `pnpm -F @habitat/pipeline pipeline housing-cost <file>`, or delete the file to publish only the security Layer",
+        );
+      }
       return { file, exportedOn: dayOf(generatedAt) };
     } catch (cause) {
       const detail = (cause instanceof Error ? cause.message : String(cause)).slice(0, MAX_DETAIL);

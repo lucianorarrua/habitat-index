@@ -14,13 +14,13 @@ export const CellRow = ({ name, facts, onOpen }: { name: string; facts: string; 
 );
 
 /** The Cells of a list that have something in common, as their Band. */
-export const Group = ({ title, color, note, children }: { title: string; color?: string; note: string; children: ReactNode }) => (
+export const Group = ({ title, color, note, children }: { title: string; color?: string; note?: string; children: ReactNode }) => (
   <section className="mb-6">
-    <h3 className="flex items-center gap-2 font-semibold">
+    <h3 className={`flex items-center gap-2 font-semibold ${note ? "" : "mb-2"}`}>
       {color && <span className="h-4 w-6 forced-color-adjust-none" style={{ backgroundColor: color }} aria-hidden />}
       {title}
     </h3>
-    <p className="mb-2">{note}</p>
+    {note && <p className="mb-2">{note}</p>}
     {children}
   </section>
 );

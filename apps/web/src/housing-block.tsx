@@ -21,7 +21,7 @@ type Props = {
 /** What the panel has with the housing cost Layer: its controls and what its colours mean. */
 export const HousingBlock = ({ layer, type, onTypeChange, view, onViewChange, onRetry }: Props) => (
   <section aria-label="Índice de costo de vivienda">
-    <p tabIndex={-1} data-prices-status className="text-label text-shell-muted outline-none" role="status">
+    <p tabIndex={-1} data-layer-status className="text-label text-shell-muted outline-none" role="status">
       {layer.status === "loading" && PRICES_LOADING_MESSAGE}
       {layer.status === "failed" && PRICES_LOAD_ERROR_MESSAGE}
     </p>

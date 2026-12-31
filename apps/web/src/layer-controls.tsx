@@ -4,16 +4,17 @@ import type { LayerView } from "./ground-layer.ts";
 import { Segments } from "./segments.tsx";
 
 /** The Layers (Capas), of which one is seen at a time. */
-export type LayerName = "security" | "housing";
+export type LayerName = "security" | "housing" | "habitability";
 
 type Choice<T> = { value: T; onChange: (value: T) => void };
 
 const LAYERS = [
   { value: "security", label: "Seguridad" },
   { value: "housing", label: "Costo de vivienda" },
+  { value: "habitability", label: "Habitabilidad" },
 ] as const;
 
-export const LayerSelector = (choice: Choice<LayerName>) => <Segments legend="Capa" hidesLegend options={LAYERS} {...choice} />;
+export const LayerSelector = (choice: Choice<LayerName>) => <Segments legend="Capa" hidesLegend fitsLabels options={LAYERS} {...choice} />;
 
 const VIEWS = [
   { value: "cells", label: "Hexágonos" },

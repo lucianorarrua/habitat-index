@@ -1,6 +1,6 @@
 ---
 name: Habitat Index
-description: Mapa de Hechos, del Índice de seguridad y del Índice de costo de vivienda de Gran Santa Fe, con el lenguaje de los pisos de mosaico calcáreo
+description: Mapa de Hechos, del Índice de seguridad, del Índice de costo de vivienda y de su cruce en Gran Santa Fe, con el lenguaje de los pisos de mosaico calcáreo
 colors:
   shell: "#1f463d"
   shell-deep: "#16352e"
@@ -27,6 +27,15 @@ colors:
   price-band-3: "#5a92c6"
   price-band-2: "#2f689f"
   price-band-1: "#143a66"
+  cross-low-low: "#c9d4f2"
+  cross-low-mid: "#7fc0e6"
+  cross-low-high: "#1d7fc0"
+  cross-mid-low: "#dba6c6"
+  cross-mid-mid: "#7d74a8"
+  cross-mid-high: "#174a80"
+  cross-high-low: "#c0588d"
+  cross-high-mid: "#7d2f63"
+  cross-high-high: "#2a1c45"
   hatch: "#b4bcb6"
   hatch-strong: "#8f9a94"
   hatch-crossed: "#7f8a84"
@@ -114,19 +123,19 @@ components:
 
 # Design System: Habitat Index
 
-> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51). La del **Índice de costo de vivienda** se acordó el 26/12/2026, antes de construirla (#3).
+> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51). La del **Índice de costo de vivienda** se acordó el 26/12/2026, antes de construirla (#3). La de **Habitabilidad**, que cruza las dos, se definió el 30/12/2026, también antes de construirla (#84).
 
 ## Overview
 
 **Creative North Star: "El piso del zaguán"**
 
-Los pasillos de las casas santafesinas tienen pisos de mosaico calcáreo: pocas piezas geométricas, pigmentos minerales planos y un dibujo que se entiende al mirarlo entero. El mapa usa ese lenguaje. Cada grupo de **Tipos de delito** es una baldosa con una figura que se reconoce sin leyenda, el color de la baldosa dice la **Gravedad**, y los **Hechos** se apoyan sobre un mapa gris cemento que no compite con ellos. Debajo, la **Capa** tiñe el suelo con otro pigmento, que dice la **Franja** de cada **Celda**: ciruela en la de seguridad, azul en la de costo de vivienda.
+Los pasillos de las casas santafesinas tienen pisos de mosaico calcáreo: pocas piezas geométricas, pigmentos minerales planos y un dibujo que se entiende al mirarlo entero. El mapa usa ese lenguaje. Cada grupo de **Tipos de delito** es una baldosa con una figura que se reconoce sin leyenda, el color de la baldosa dice la **Gravedad**, y los **Hechos** se apoyan sobre un mapa gris cemento que no compite con ellos. Debajo, la **Capa** tiñe el suelo con otro pigmento, que dice la **Franja** de cada **Celda**: ciruela en la de seguridad, azul en la de costo de vivienda. La de Habitabilidad cruza los dos pigmentos.
 
 Es una herramienta para mirar con calma. No alarma, no vende y no aconseja: muestra qué se publicó, dónde fue y quién lo cuenta. El mosaico aporta la paleta, la tipografía, la densidad y la baldosa; los controles son los de siempre.
 
 **Key Characteristics:**
 - La baldosa es la única pieza expresiva, y siempre significa algo.
-- Los colores cálidos son la escala de Gravedad, del celeste grisáceo al ciruela va la de Franjas de seguridad, y el azul es la de Franjas de costo. Ninguna de las tres se usa para nada más.
+- Los colores cálidos son la escala de Gravedad, del celeste grisáceo al ciruela va la de Franjas de seguridad, y el azul es la de Franjas de costo. El cruce de las dos tiene sus propios nueve colores. Ninguno se usa para nada más.
 - Solo tema claro: se usa de día, en casa o en la calle, comparando con tiempo.
 
 ## Colors
@@ -163,7 +172,7 @@ Un solo recorrido, de niebla a ciruela. Más oscuro es más Hechos cerca, o más
 
 Si un núcleo usa menos Franjas, los extremos son siempre Niebla y Ciruela, y las del medio se reparten entre los otros tres. Con más de cinco no se distinguen: hay que rediseñar la escala.
 
-**Celdas sin Franja,** en las dos Capas. No llevan un color de la escala, porque cualquiera se leería como un resultado.
+**Celdas sin Franja,** en las Capas de seguridad y de costo. No llevan un color de la escala, porque cualquiera se leería como un resultado.
 - **Datos insuficientes:** rayado diagonal fino, Rayado (#b4bcb6) sobre Cemento. En las muestras de la leyenda y del panel, Rayado fuerte (#8f9a94), porque son chicas.
 - **Datos insuficientes, con Hechos adentro:** el mismo rayado cruzado con otro en sentido contrario, en Rayado cruzado (#7f8a84) sobre Cemento, con líneas de 1,1px que se repiten cada 6px en horizontal y en vertical. Solo en la Capa de seguridad, cuando al menos uno de los Hechos que cuentan para el índice está en esa misma Celda. Es más oscuro y tiene otro dibujo, así que no depende solo del color, y es gris porque no es una Franja: dice que ahí se publicó algo, no cuánto ni cómo se compara. En las muestras va del mismo color, con líneas de 1px cada 5px.
 - **No residencial:** el mapa de siempre, sin ninguna marca. Son sobre todo islas, bañados y campo, y marcarlas llevaría la vista adonde no vive casi nadie.
@@ -182,6 +191,20 @@ Un solo recorrido de azul enlozado, el de las chapas con el número de la casa. 
 
 En las dos Capas la Franja 1 es la más oscura y la del valor más alto. Con menos Franjas se reparten igual que en la de seguridad.
 
+### Los nueve colores del cruce
+
+Son de la Capa de Habitabilidad. Hacia la derecha entra el azul de los precios, y hacia abajo, el ciruela de los Hechos. Más oscuro es más, como en las otras Capas.
+
+| | Precio más bajo | Intermedio | Más alto |
+|---|---|---|---|
+| **Menos hechos** | #c9d4f2 | #7fc0e6 | #1d7fc0 |
+| **Intermedio** | #dba6c6 | #7d74a8 | #174a80 |
+| **Más hechos** | #c0588d | #7d2f63 | #2a1c45 |
+
+- **El color nunca va solo.** Los nueve se revisaron para los tipos más comunes de daltonismo, pero algunos pares quedan cerca. La leyenda, el panel y la lista dicen la combinación con palabras.
+- **Nunca llevan texto encima:** en tres de los nueve no se lee ni la Tinta ni el Cemento claro.
+- **Celdas que no entran en el cruce:** las residenciales a las que les falta un dato, o los dos, llevan el rayado simple de datos insuficientes. El rayado cruzado es solo de la Capa de seguridad. Las no residenciales no llevan ninguna marca.
+
 ### Neutral
 - **Cemento** (#e3e6e2): suelo del mapa. **Cemento claro** (#f8f9f7): superficies de lectura.
 - **Junta** (#d8ddd8): líneas divisorias. **Tinta** (#1d2623) y **Tinta media** (#5b6863): texto.
@@ -191,11 +214,11 @@ En las dos Capas la Franja 1 es la más oscura y la del valor más alto. Con men
 ### Named Rules
 **The Colour Is Severity Rule.** El color dice la **Gravedad** y la figura dice el grupo. Un Hecho más grave nunca se ve más leve que otro por su color, así que los tipos no tienen color propio.
 
-**The No Good Green Rule.** Ningún Hecho es verde ni azul: se leerían como algo bueno. El verde es del panel y no aparece en la escala. Tampoco una **Franja** es verde: aprobaría un lugar donde solo se publicaron menos Hechos, o más leves. El azul es solo de los precios, donde no opina: el más bajo y el más alto son el mismo pigmento.
+**The No Good Green Rule.** Ningún Hecho es verde ni azul: se leerían como algo bueno. El verde es del panel y no aparece en la escala. Tampoco una **Franja** ni un color del cruce es verde: aprobaría un lugar donde solo se publicaron menos Hechos, o más leves. El azul es solo de los precios, también en el cruce, y no opina: el más bajo y el más alto son el mismo pigmento.
 
-**The Reserved Scale Rule.** Los tres colores de Gravedad y los cinco de cada escala de Franjas no se usan para decorar, ni para botones, casillas o errores.
+**The Reserved Scale Rule.** Los tres colores de Gravedad, los cinco de cada escala de Franjas y los nueve del cruce no se usan para decorar, ni para botones, casillas o errores.
 
-**The Three Scales Rule.** Los óxidos son de los Hechos; el ciruela y el azul son del suelo, y nunca están juntos. Una baldosa nunca lleva color de Franja, y una Celda nunca lleva color de Gravedad.
+**The Three Scales Rule.** Los óxidos son de los Hechos; el ciruela y el azul son del suelo. Las dos escalas de Franjas nunca están juntas en el mapa: donde hay que ver los dos datos a la vez se usan los nueve colores del cruce, que son solo de la Capa de Habitabilidad. Una baldosa nunca lleva un color del suelo, y una Celda nunca lleva color de Gravedad.
 
 ## Typography
 
@@ -213,7 +236,7 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 ## Layout
 
 - **Escritorio (desde 1024px):** panel fijo a la izquierda (348px) con el selector de Capa y, debajo, los controles de la elegida, mapa en el resto, y arriba a la derecha una tarjeta flotante (372px, a 24px de los bordes) para el detalle de un Hecho o el panel de una Celda, una Zona o un Barrio. Hay una sola tarjeta a la vez, que no tapa el panel ni bloquea el mapa.
-- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda». El selector de Capa va en la misma barra, en una segunda línea, para comparar las dos con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
+- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda»; con Habitabilidad, «72 hexágonos con los dos datos» y «Leyenda». El selector de Capa va en la misma barra, en una segunda línea, para comparar las tres con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
 - **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. El selector de Capa va en la misma línea que el nombre, para no sacarle alto al mapa; eso, ya desde 560px de ancho. Entre 560 y 640px, si hay precios, la leyenda compacta va a la derecha de los botones de zoom, para no taparlos. Lo demás sigue como en el celular.
 - **Al girar el celular o cambiar el tamaño de la ventana,** el marcador, la Celda o la Zona que se eligió sigue en la parte libre del mapa, salvo que la persona haya movido el mapa hasta dejar de verlo.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
@@ -270,11 +293,11 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 **The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica el lugar. Por eso no se tiñe de rojo ni se vuelve mancha.
 
 ### Selector de Capa
-Arriba de todo en el panel, y en la barra del celular: «Seguridad» y «Costo de vivienda», con la misma forma que el período. Se ve una Capa por vez.
+Arriba de todo en el panel, y en la barra del celular: «Seguridad», «Costo de vivienda» y «Habitabilidad», con la misma forma que el período. Se ve una Capa por vez. Cada opción ocupa lo que mide su nombre, para que entren las tres en un celular de 360px; si falta lugar, «Costo de vivienda» pasa a dos líneas y ningún nombre se corta.
 - **Al entrar** está elegida Seguridad, con los Hechos que la explican.
-- **Con Costo de vivienda** no se ven los Hechos ni sus filtros: no explican los precios, y un filtro a la vista parecería cambiarlos.
-- **Cambiar de Capa** no mueve el mapa. Si hay una Celda elegida sigue elegida, y su panel pasa a ser el de la otra Capa: así se comparan los dos datos de un mismo lugar. Si al pasar a Seguridad el índice está apagado, la Celda queda en espera, sin panel: aparece al prenderlo o al volver a los precios, salvo que se haya elegido otra cosa. Si el índice no cargó, también espera, y aparece al volver a los precios. En cambio, apagar el índice con una Celda abierta en Seguridad la suelta: no vuelve al prenderlo. Una Zona pasa a la Celda que se tocó, porque cada Capa tiene las suyas. El detalle de un Hecho y el panel de un Barrio se cierran. El foco se queda en el selector.
-- Cada Capa recuerda sus controles mientras la web está abierta. «Hexágonos» o «Zonas» vale para las dos.
+- **Con Costo de vivienda o Habitabilidad** no se ven los Hechos ni sus filtros: no explican los precios, y un filtro a la vista parecería cambiar los colores.
+- **Cambiar de Capa** no mueve el mapa. Si hay una Celda elegida sigue elegida, y su panel pasa a ser el de la otra Capa: así se comparan los datos de un mismo lugar. Si al pasar a Seguridad el índice está apagado, la Celda queda en espera, sin panel: aparece al prenderlo o al pasar a otra Capa, salvo que se haya elegido otra cosa. Si el índice no cargó, también espera, y aparece al volver a Costo de vivienda. En cambio, apagar el índice con una Celda abierta en Seguridad la suelta: no vuelve al prenderlo. Una Zona pasa a la Celda que se tocó, porque cada Capa tiene las suyas. El detalle de un Hecho y el panel de un Barrio se cierran. El foco se queda en el selector.
+- Cada Capa recuerda sus controles mientras la web está abierta. «Hexágonos» o «Zonas» vale para Seguridad y Costo de vivienda; Habitabilidad se ve siempre en hexágonos.
 
 ### Panel de Seguridad: dos bloques
 Con Seguridad elegida, el panel del escritorio y la hoja «Capa y filtros» del celular tienen dos bloques separados por una línea. Cada uno empieza con su casilla.
@@ -300,9 +323,9 @@ Con otra cantidad de Franjas, las frases de los extremos no cambian; las demás 
 
 - **Suma ponderada:** siempre con «Más alta es más hechos cerca, o más graves» y con el rango del núcleo («En Gran Santa Fe va de 7,2 a 50,1»), porque va al revés que el número de Franja. Lleva un decimal, con coma.
 
-**En el mapa,** igual en las dos Capas
-- Los colores son opacos y van debajo del agua, las calles y los rótulos: la laguna y los ríos siguen siendo agua, y las calles se leen sobre cualquier Franja. Tapan los parques.
-- **Hexágonos:** una línea Cemento de 1px separa los que tienen Franja. Se omite cuando el hexágono mide menos de 24px en pantalla, porque taparía el color.
+**En el mapa,** igual en todas las Capas
+- Los colores son opacos y van debajo del agua, las calles y los rótulos: la laguna y los ríos siguen siendo agua, y las calles se leen sobre cualquier color. Tapan los parques.
+- **Hexágonos:** una línea Cemento de 1px separa los que tienen color. Se omite cuando el hexágono mide menos de 24px en pantalla, porque taparía el color.
 - **Zonas:** los mismos colores sin líneas internas, con un contorno Tinta de 1,5px en cada una. Las Celdas sin Franja se ven igual que en hexágonos.
 - **Elegida:** la Celda o la Zona lleva un borde Tinta de 3,5px con otro Cemento claro por fuera, encima de las calles y debajo de los rótulos y las marcas.
 
@@ -393,6 +416,47 @@ No hay casilla para apagarla: sin colores no queda nada para ver.
 
 **Panel de Zona:** el mismo que en la de seguridad, con el precio más bajo y el más alto de sus hexágonos en lugar de la suma ponderada, y «Ver el precio de este punto», que abre la Celda que se tocó.
 
+### Capa de Habitabilidad
+Cruza en cada hexágono los dos datos: el Índice de seguridad y el Índice de costo de vivienda, con el precio de todas las viviendas. Los mismos hexágonos y toques que en las otras Capas; esta sección dice lo que cambia.
+
+**Palabras.** «Habitabilidad» es el nombre de la Capa, y no califica un lugar. Los textos describen los dos datos y no concluyen nada: nunca «segura», «cara» ni «barata», ni «mejor», «conviene» o «recomendado».
+
+| Nivel | Hechos | Precio |
+|---|---|---|
+| El tercio más bajo | «Menos hechos» | «Precio más bajo» |
+| El del medio | «Intermedio» | «Intermedio» |
+| El más alto | «Más hechos» | «Más alto» |
+
+Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más alto», «Nivel intermedio de hechos y precio más bajo», «Más hechos y precio intermedio».
+
+**Niveles.** Son los tercios de cada Capa entera, entre todas sus Celdas con Franja y no solo entre las que tienen los dos datos. Así el orden es siempre el de la Franja: a más Franja, igual o menos nivel. Son dos divisiones distintas, y un mismo hexágono puede leer «Más hechos» y estar en la Franja 3 de seguridad, porque el tercio más alto incluye parte de ella. Dos Celdas con el mismo valor comparten nivel.
+
+**Cuándo aparece.** Solo si hay una exportación de precios, junto con el selector de Capa. Con avisos inventados lleva el mismo aviso fijo que Costo de vivienda.
+
+**Qué no tiene**
+- **Marcadores de Hechos:** taparían los colores y explican uno solo de los dos datos. Tampoco sus filtros, que parecerían cambiarlos.
+- **«Hexágonos» y «Zonas»:** una Zona junta hexágonos de la misma Franja, y acá no hay Franja. La vista elegida se conserva para las otras Capas, y una Zona elegida pasa a la Celda que se tocó.
+- **«Tipo de vivienda»:** se cruza el precio de todas. La Capa de costo recuerda el tipo elegido.
+- **Casilla para apagarla,** como en Costo de vivienda.
+
+**Leyenda**
+- La tabla de 3×3, con «Menos hechos», «Intermedio» y «Más hechos» en las filas y «Precio más bajo», «Intermedio» y «Más alto» en las columnas. Las muestras van sobre Cemento y separadas por una junta de 2px, como en el mapa. Es una tabla de verdad: un lector de pantalla dice la combinación de cada una.
+- «Falta el dato de hechos o de precio», con el rayado, y «Sin marca: casi no hay viviendas».
+- «Cada nivel es un tercio de los hexágonos que tienen ese dato. En los hechos cuentan también la gravedad y la antigüedad; el precio es el pedido de venta de casas y departamentos, por m² cubierto.»
+- «Compara partes de Gran Santa Fe entre sí, con los hechos de los últimos 24 meses y los avisos activos en diciembre de 2026.» Sigue la fuente de los precios.
+- «Cómo se calcula cada dato:», con un enlace a la parte de la metodología de cada índice. El cruce todavía no tiene la suya, así que no se promete.
+
+**Leyenda compacta,** solo en el celular y la tableta: «Hechos y precio», la tabla sin textos adentro, «Menos hechos» y «Más hechos» al lado de la primera y la última fila, y «Precio más bajo» y «Más alto» debajo. En un celular chico acostado va sin el título, porque el mapa queda muy bajo. Es un botón que abre la hoja «Leyenda». No aparece con una hoja abierta.
+
+**Panel de Celda**
+- **Encabezado** Junta con texto Tinta, un hexágono con el color, «Hechos y precio» y el mismo «Cerca de…» que en las otras Capas. El color va solo en el hexágono, porque encima no se leería el texto.
+- **Título:** la combinación.
+- **«Hechos»:** «Franja 5 de 5» y la frase de esa Franja en la Capa de seguridad.
+- **«Precio»:** «Franja 1 de 5», la frase de esa Franja en la de costo, y «US$ 1.208 por m², con casas y departamentos».
+- **Al final,** la fuente de los precios y los enlaces a cómo se calcula cada dato.
+- **Si falta un dato:** el hexágono lleva el rayado y el título dice cuál: «Falta el dato de hechos», «Falta el dato de precio» o «Faltan los dos datos: hechos y precio». Debajo, «Sin los dos datos, este hexágono no entra en el cruce». El que falta dice «Sin franja» y por qué, con las palabras de su Capa; el otro se muestra igual.
+- **No residencial:** como en las otras Capas, sin los datos.
+
 ### Página de metodología
 En `/metodologia`, para leer y no para operar. Explica los dos índices, cada uno en su parte, con el título «Metodología» y un enlace a cada parte al principio. Se enlaza desde las leyendas y desde los paneles de Celda y de Zona, abre en la misma pestaña y empieza en la parte del índice desde el que se llegó.
 - **Encabezado:** una barra verde zaguán con el nombre del producto y «Volver al mapa», que lo deja como estaba: posición, Capa, vista y filtros.
@@ -417,13 +481,14 @@ Van en el bloque «Hechos en el mapa», así que se ven solo con Seguridad elegi
 - Se cierra con el botón, con Escape o tocando el mapa; con la Capa prendida, ese toque abre además la Celda que esté ahí.
 
 ### Mapa base
-Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media (los barrios, desde que abre el mapa, y corridos si una marca los taparía), y los del agua, un tono azulado (#4a6268). Con cualquiera de las dos Capas a la vista, los rótulos de calles y barrios pasan a Tinta con un borde Cemento claro de 1,7px: en Tinta media se pierden sobre las Franjas oscuras.
+Agua, parques, calles, nombres de calles y barrios. Sin comercios, sin edificios y sin relieve. Las calles son más claras que el suelo; los rótulos, Tinta media (los barrios, desde que abre el mapa, y corridos si una marca los taparía), y los del agua, un tono azulado (#4a6268). Con cualquier Capa a la vista, los rótulos de calles y barrios pasan a Tinta con un borde Cemento claro de 1,7px: en Tinta media se pierden sobre las Franjas oscuras.
 
 ### Atribución
 Siempre a la vista, nunca plegada detrás de un ícono.
 - **Siempre:** OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre, la fuente del polígono del núcleo y las que liste la Capa exportada, como la del censo.
 - **Con Seguridad,** además, Georef (CC-BY 4.0).
 - **Con Costo de vivienda,** primero, «Precios: avisos publicados en un buscador inmobiliario, diciembre de 2026». No lleva enlace.
+- **Con Habitabilidad,** los de las dos: los precios, Georef, que ubicó los Hechos del índice, y las fuentes de ambas Capas, sin repetir.
 
 ### Estados
 Foco visible de 3px en todo control. Con el teclado se recorren solo las marcas a la vista: las que quedan fuera del mapa o tapadas por el detalle, los créditos, un aviso o los botones de zoom vuelven al recorrido cuando se las ve. Si la marca con el foco deja de verse, el foco pasa al mapa. Si un botón desaparece al usarlo, el foco pasa a la cantidad de Hechos o, en la lista, al primer Hecho agregado. La casilla parcial lleva un guion y la vacía solo el borde. Mientras carga, el mapa ya se puede mover. Si fallan los datos, un aviso en el panel (en la barra, en el celular) con un botón para reintentar, y sin cantidades: un 0 diría que no pasó nada. Si falla el mapa de fondo, los Hechos se siguen viendo, y el aviso lo dice solo si se cargaron. Si el navegador no puede mostrar mapas, se ofrece la lista.
@@ -434,6 +499,8 @@ Si la Capa de seguridad y los Hechos no son de la misma exportación, la Capa se
 
 **Con Costo de vivienda:** la primera carga no se anuncia, porque el selector de Capa aparece recién cuando se sabe que hay precios. Si falla, «No pudimos cargar los precios.» con un botón para reintentar y el enlace «Cómo se calcula», sin leyenda ni controles; en el celular, el mismo aviso va sobre el mapa. Al reintentar, el resumen y el panel dicen «Cargando los precios…» mientras carga, y el foco pasa al resumen. Si ningún hexágono de un tipo llega al mínimo, la leyenda no muestra colores y un aviso dice «No hay suficientes avisos de departamentos para comparar.» Los precios no se comparan con la fecha de los Hechos: se actualizan una vez por mes, y su mes está siempre a la vista.
 
+**Con Habitabilidad** hacen falta las dos Capas. Mientras falta alguna, «Cargando los hechos y los precios…». Si falla cualquiera, «No pudimos cargar los datos de hechos y precios.» con un botón que vuelve a pedir solo lo que falló, sin leyenda; en el celular, el mismo aviso va sobre el mapa. La Celda elegida espera sin panel. Si ningún hexágono tiene los dos datos, la leyenda no muestra colores y un aviso dice «Ningún hexágono tiene los dos datos para cruzar.»
+
 ### Movimiento
 Solo para mostrar de dónde sale algo: el detalle y los paneles entran en 180ms y la baldosa elegida crece en 120ms. La Capa se elige, se prende, se apaga y cambia de vista o de tipo sin transición. Con `prefers-reduced-motion`, sin animación.
 
@@ -443,6 +510,8 @@ Un enlace que aparece con el teclado, «Ver los hechos como lista», abre los mi
 Con Seguridad, la lista tiene dos vistas, «Hechos» e «Índice». **«Índice»** tiene un encabezado por Franja, de la 1 a la 5, con su frase, y debajo sus hexágonos por suma ponderada, de mayor a menor. Cada uno se nombra por su «Cerca de…», dice su suma y cuántos Hechos cuentan, y abre su panel. Al final, los de «Hubo hechos, faltan datos para compararlo», con cuántos hay adentro y cuántos cerca; los demás de datos insuficientes que tienen Hechos cerca; y cuántos más no tienen Franja y por qué.
 
 **Con Costo de vivienda,** el enlace dice «Ver los precios como lista» y abre una sola vista: el selector de tipo de vivienda arriba y un encabezado por Franja, de la 1 a la 5, con su frase. Debajo, sus hexágonos del precio más alto al más bajo, cada uno con su «Cerca de…», su precio y cuántos avisos cuentan. Al final, cuántos no tienen precio y por qué, y la fuente, sin enlace.
+
+**Con Habitabilidad,** el enlace dice «Ver hechos y precios como lista» y abre una sola vista: un encabezado por combinación, en el orden de la leyenda, de izquierda a derecha y de arriba abajo, con su color y sus palabras. Debajo, sus hexágonos del precio más bajo al más alto, cada uno con su «Cerca de…», su Franja en cada índice y su precio, y abre su panel. El orden es el de la leyenda y no un puesto. Al final, cuántos no entran en el cruce y por qué, y la fuente de los precios.
 
 **Con teclado, en el mapa:** las flechas lo mueven. Mientras el foco está en el mapa y la Capa está prendida, una cruz marca el centro de su parte libre, y Enter abre la Celda o la Zona que está ahí. Al abrirse un panel, el foco va a su título; Escape lo cierra y el foco vuelve a donde estaba.
 
@@ -457,9 +526,9 @@ Con Seguridad, la lista tiene dos vistas, «Hechos» e «Índice». **«Índice�
 ### Don't:
 - **Don't** usar pines de mapa, tarjetas con foto ni botones de «contactar»: es el vocabulario del portal inmobiliario. Tampoco se muestran avisos ni un marcador por cada uno.
 - **Don't** darle un color propio a un tipo de delito ni usar verde o azul en un marcador.
-- **Don't** usar mapas de calor, rojos brillantes, sirenas ni cintas: alarman y sugieren una densidad que los datos no prueban. La Capa no es un mapa de calor: tiene bordes, cinco pasos con nombre, y dice dónde faltan datos.
+- **Don't** usar mapas de calor, rojos brillantes, sirenas ni cintas: alarman y sugieren una densidad que los datos no prueban. La Capa no es un mapa de calor: tiene bordes, pasos con nombre (cinco por índice, tres por dato en el cruce), y dice dónde faltan datos.
 - **Don't** calificar lugares con palabras como «peligroso» o «seguro», tampoco comparando («más segura»). «Índice de seguridad» es el nombre de la Capa, no un adjetivo para un lugar. Lo mismo con «caro» y «barato»: el precio es más alto o más bajo.
-- **Don't** pintar una Celda sin Franja con un color de la escala, ni dejar que parezca la mejor del mapa.
+- **Don't** pintar una Celda sin Franja, o sin uno de los dos datos en el cruce, con un color de la escala, ni dejar que parezca la mejor del mapa.
 - **Don't** repetir baldosas como fondo o adorno.
 
 ## Decisiones técnicas
