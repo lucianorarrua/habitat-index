@@ -320,6 +320,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
       namesStatus={namesStatus}
       chosen={chosenH3}
       onSelect={openRankedCell}
+      onRetryNames={load.status === "failed" ? reload : undefined}
       onRetry={retryCross}
     />
   ) : showsPrices ? (

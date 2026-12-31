@@ -458,7 +458,7 @@ Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más 
 - **Tocar una fila** elige ese hexágono, abre su panel y lo deja a la vista en el mapa. En el celular, además, cierra la hoja. Al cerrar el panel, el foco vuelve a la fila o, en el celular, al botón que abre la hoja.
 - **La fila del hexágono elegido,** también si se lo eligió en el mapa, va en Cemento claro con texto Verde zaguán, como la opción elegida de un selector.
 - **Al mover el control** las filas cambian de lugar en el momento, sin animación.
-- Mientras no cargan los Hechos que dan los nombres, las filas dicen «Hexágono» y un texto lo explica, como en la lista sin mapa.
+- Mientras no cargan los Hechos que dan los nombres, las filas dicen «Hexágono» y un texto lo explica, como en la lista sin mapa. Si no se pudieron cargar, debajo del texto está «Reintentar», porque en esta Capa no hay otro lugar donde pedirlo.
 - Si ningún hexágono tiene los dos datos, no aparece.
 
 **Leyenda**

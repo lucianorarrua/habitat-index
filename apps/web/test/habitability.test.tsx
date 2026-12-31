@@ -8,6 +8,7 @@ import { type Crossed, crossedCellsText, crossOf, loadOfBoth, paintCross, source
 import { HabitabilityBlock } from "../src/habitability-block.tsx";
 import { HabitabilityCellList } from "../src/habitability-cell-list.tsx";
 import { HabitabilityCellPanel } from "../src/habitability-cell-panel.tsx";
+import { LOAD_ERROR_MESSAGE } from "../src/incidents.ts";
 import type { Load } from "../src/use-export.ts";
 import { housingLayerOf, priced, withoutPrice } from "./housing-fixture.ts";
 import { banded, layerOf, withoutBand } from "./layer-fixture.ts";
@@ -147,6 +148,13 @@ describe("the block of the crossing", () => {
 
     expect(text).toContain("Cargando hechos… Hasta que carguen, los hexágonos no dicen cerca de qué están.");
     expect(text).toContain("1. Hexágono. ");
+    expect(text).not.toContain("Reintentar");
+  });
+
+  it("offers to load the Incidents again when they cannot be loaded, as its text asks for", () => {
+    const text = read(ready({ namesStatus: LOAD_ERROR_MESSAGE, onRetryNames: nothing }));
+
+    expect(text).toContain("No pudimos cargar los hechos. Probá de nuevo. Hasta que carguen, los hexágonos no dicen cerca de qué están. | Reintentar");
   });
 
   it("only offers to try again when any of the two cannot be loaded", () => {

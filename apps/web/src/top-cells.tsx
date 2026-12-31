@@ -1,5 +1,5 @@
 import { topCells } from "@habitat/shared";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useRef } from "react";
 import { type CellNames, cellName, unnamedText } from "./cell-rows.tsx";
 import { type Combination, combinationOf, crossColor, type Crossed, crossPhrase, type PriceWeight, scoreText } from "./habitability.ts";
 
@@ -10,19 +10,35 @@ export type TopCellsProps = PriceWeight &
     /** The Cell chosen on the map, if any. */
     chosen: string | undefined;
     onSelect: (h3: string) => void;
+    /** Loads again what names the Cells, when it could not be loaded. */
+    onRetryNames?: (() => void) | undefined;
   };
 
 /** The Cells with the highest score for the chosen weight, each one a way to it on the map. On the shell's green. */
-export function TopCells({ crossed, priceWeight, nameOf, namesStatus, chosen, onSelect }: TopCellsProps & { crossed: Crossed }) {
+export function TopCells({ crossed, priceWeight, nameOf, namesStatus, chosen, onSelect, onRetryNames }: TopCellsProps & { crossed: Crossed }) {
   const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
   const ranking = useMemo(() => topCells(crossed.cells, priceWeight, COUNT), [crossed, priceWeight]);
   return (
     <section aria-labelledby={titleId}>
-      <h2 id={titleId} className="text-label font-semibold">
+      <h2 id={titleId} ref={title} tabIndex={-1} className="text-label font-semibold outline-none">
         Hexágonos con más puntaje
       </h2>
       <p className="mt-1 text-label text-shell-muted">Según el peso que elegiste. Al tocar uno, se ve en el mapa.</p>
-      {namesStatus && <p className="mt-2 text-label">{unnamedText(namesStatus)}</p>}
+      <div role="status">{namesStatus && <p className="mt-2 text-label">{unnamedText(namesStatus)}</p>}</div>
+      {onRetryNames && (
+        <button
+          type="button"
+          className="mt-2 h-11 rounded-control bg-surface px-4 font-semibold text-shell"
+          onClick={() => {
+            onRetryNames();
+            // This button goes away: the focus stays in the list.
+            title.current?.focus({ preventScroll: true });
+          }}
+        >
+          Reintentar
+        </button>
+      )}
       <ol className="mt-2">
         {ranking.map(({ cell, score }, i) => (
           <Row
