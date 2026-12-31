@@ -9,6 +9,7 @@ import { housingLayerOf } from "./housing-fixture.ts";
 import { layerOf } from "./layer-fixture.ts";
 
 const generatedAt = "2026-12-24T16:18:24.347Z";
+const now = "2026-12-28T15:00:00.000Z";
 const [INCIDENTS, SECURITY, AREA] = DATA;
 
 describe("the data that can be published", () => {
@@ -25,30 +26,52 @@ describe("the data that can be published", () => {
   });
 
   it("does not need the prices", () => {
-    expect(checkData(directory)).toEqual(DATA.map((file) => ({ file, exportedOn: "2026-12-24" })));
+    expect(checkData(directory, now)).toEqual(DATA.map((file) => ({ file, exportedOn: "2026-12-24" })));
   });
 
   it("includes the prices once they are exported from real listings", () => {
     write(HOUSING_COST_DATA, housingLayerOf([]));
 
-    expect(checkData(directory)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26" });
+    expect(checkData(directory, now)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26" });
   });
 
   it("never includes prices made with made-up listings", () => {
     write(HOUSING_COST_DATA, housingLayerOf([], {}, { listingSource: "synthetic" }));
 
-    expect(() => checkData(directory)).toThrow(/housing-cost-layer\.json cannot be published, so nothing was: it was made with made-up listings/);
+    expect(() => checkData(directory, now)).toThrow(/housing-cost-layer\.json cannot be published, so nothing was: it was made with made-up listings/);
   });
 
   it("refuses prices that the web could not read", () => {
     write(HOUSING_COST_DATA, { ...housingLayerOf([]), month: "2026-13" });
 
-    expect(() => checkData(directory)).toThrow(/housing-cost-layer\.json cannot be published/);
+    expect(() => checkData(directory, now)).toThrow(/housing-cost-layer\.json cannot be published/);
+  });
+
+  it.each([
+    ["2026-05", "2026-08-31T15:00:00.000Z"],
+    // Santa Fe is three hours behind: there it is still March 31.
+    ["2026-12", "2027-04-01T02:59:59.000Z"],
+  ])("includes the prices of %s until the third month after ends, as at %s", (month, lastInstant) => {
+    write(HOUSING_COST_DATA, housingLayerOf([], {}, { month }));
+
+    expect(checkData(directory, lastInstant)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26" });
+  });
+
+  it.each([
+    ["2026-05", "2026-09-01T03:00:00.000Z"],
+    ["2026-12", "2027-04-01T03:00:00.000Z"],
+    ["2026-12", "2027-12-15T15:00:00.000Z"],
+  ])("refuses the prices of %s from the fourth month on, as at %s, and says what to do", (month, expiredAt) => {
+    write(HOUSING_COST_DATA, housingLayerOf([], {}, { month }));
+
+    expect(() => checkData(directory, expiredAt)).toThrow(
+      new RegExp(`housing-cost-layer\\.json cannot be published, so nothing was: its prices are from ${month}.*pipeline housing-cost.*or delete the file to publish only the security Layer`),
+    );
   });
 
   it("needs every other file", () => {
     rmSync(join(directory, SECURITY));
 
-    expect(() => checkData(directory)).toThrow(/missing.*\n {2}apps\/web\/public\/data\/gran-santa-fe\/security-layer\.json\n/);
+    expect(() => checkData(directory, now)).toThrow(/missing.*\n {2}apps\/web\/public\/data\/gran-santa-fe\/security-layer\.json\n/);
   });
 });

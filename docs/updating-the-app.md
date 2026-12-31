@@ -112,7 +112,7 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
    pnpm publish:pages
    ```
 
-   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si nada cambió desde la última vez, lo dice y no sube nada.
+   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si está pero los precios [vencieron](#cuándo-vencen-los-precios), no publica nada. Si nada cambió desde la última vez, lo dice y no sube nada.
 
    Si una exportación se cortó de golpe y dejó un archivo `.tmp` en `apps/web/public/data/`, se puede borrar: con un archivo que no espera, no publica.
 
@@ -217,6 +217,15 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
    Si recomienda otro que el actual, se configura en `housingCost`, en `apps/pipeline/src/urban-areas/infrastructure/gran-santa-fe.ts`. Cambiarlo va por PR, y después se repite el paso 2.
 
 4. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual. En el mapa, elegir «Costo de vivienda» y mirar el mes. `pnpm dev` vuelve a exportar los Hechos, pero no toca los precios.
+
+### Cuándo vencen los precios
+
+Los precios se pueden publicar durante el mes de sus avisos y los 3 siguientes, en hora de Santa Fe: los de diciembre, hasta el 31 de marzo. Desde el 1 de abril, `pnpm publish:pages` no publica nada, tampoco los Hechos, y el error dice de qué mes son. Hay dos salidas:
+
+- **Volver a calcularlos** con avisos nuevos: los pasos 1 y 2.
+- **Publicar solo la Capa de seguridad:** borrar `apps/web/public/data/gran-santa-fe/housing-cost-layer.json` y publicar de nuevo.
+
+Los precios que ya están publicados no se retiran solos al vencer: siguen en el sitio hasta la próxima publicación.
 
 ## Más de 24 meses
 
