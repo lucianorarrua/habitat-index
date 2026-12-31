@@ -14,7 +14,8 @@ const PROBE_DISTANCES = [100, 1000];
  * has it reached the end: a walk that stops at `batchSize` has not.
  *
  * It fails when it finds pages and none is a note, as when the site answers every ID with a maintenance page. A single
- * one is let through: a note with an odd page would otherwise stop the walk until the next one came out.
+ * one is let through: a note with an odd page would otherwise stop the walk until the next one came out. The mark only
+ * moves to a real note, so the pages after the last one are asked again next scan.
  */
 export function lt10IdWalkReader(http: HttpClient): FeedReader<Lt10IdWalkFeed> {
   const page = (feed: Lt10IdWalkFeed, id: number) => fetchLt10Note(http, feed, id);
@@ -44,9 +45,11 @@ export function lt10IdWalkReader(http: HttpClient): FeedReader<Lt10IdWalkFeed> {
         }
         const { url, html } = note;
         misses = 0;
-        lastFound = id;
         pages++;
-        if (isNotePage(html)) notes++;
+        if (isNotePage(html)) {
+          notes++;
+          lastFound = id;
+        }
         if (keepsSection(feed.sections, sectionInPage(html))) {
           discovered.push({ url, title: titleOf(html), publishedAt: publishedAt(html), content: html });
         }
