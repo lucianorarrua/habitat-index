@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { dayOf, housingCostLayerExportSchema } from "@habitat/shared";
 import { assessmentFrom } from "../assessment-text.ts";
 import { UsageError } from "../cli-errors.ts";
+import { claudeLimitFrom } from "../incidents/index.ts";
 import type { FeedScanReport } from "../jobs.ts";
 import { waitingForGeocoderFrom } from "../placement-text.ts";
 import { scanReportFrom } from "../scan-report-text.ts";
@@ -46,6 +47,16 @@ export function refreshRequestFrom(args: string[]): RefreshRequest {
   }
 }
 
+/**
+ * A shell script that ends well when the program that `command` starts with is there and can be run, without running it.
+ * `command` is a shell line, so variables and a `~` in the program's name count.
+ */
+export function programCheck(command: string): string {
+  const [, program = ""] = /^\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*((?:"[^"]*"|'[^']*'|[^\s"';&|()<>`])+)/.exec(command) ?? [];
+  // Of a path, `command -v` only tells that it exists.
+  return `program=$(command -v ${program || "''"}) || exit 1; case "$program" in */*) [ -f "$program" ] && [ -x "$program" ];; esac`;
+}
+
 /** The flags that ask for the same thing, to start again with the answers already given. */
 const flagsOf = (mode: Mode, { prices }: RefreshRequest) => [`--${mode}`, ...(prices === "always" ? ["--prices"] : prices === "never" ? ["--no-prices"] : [])];
 
@@ -56,7 +67,9 @@ const flagsOf = (mode: Mode, { prices }: RefreshRequest) => [`--${mode}`, ...(pr
  */
 export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promise<number> {
   const { root, run, say, now, database } = deps;
+  /** For the summary: what the operator should know, and what looks wrong enough not to publish without asking. */
   const notes: string[] = [];
+  const warnings: string[] = [];
 
   async function step<T>(name: string, work: () => Promise<T>): Promise<T> {
     say(`\n== ${name}`);
@@ -76,6 +89,12 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
   }
   const git = async (...args: string[]) => (await must("git", args, { output: "collect" })).trim();
   const pipeline = (...args: string[]): [string, string[]] => ["pnpm", ["-F", "@habitat/pipeline", "pipeline", ...args]];
+
+  /** Runs a pipeline command that writes to the database or the exports, as long as nobody else may be doing it. */
+  async function write(...args: string[]) {
+    await database.checkLock();
+    return run(...pipeline(...args));
+  }
 
   async function chooseMode(): Promise<Mode> {
     if (!deps.interactive && request.mode !== "auto") {
@@ -104,8 +123,12 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
     if (container.code !== 0) throw new RefreshStopped(`The database's container does not answer. ${start}`);
     if (container.output.trim() !== used) throw new RefreshStopped("DATABASE_URL is not the database of docker compose, which is the one backed up.");
 
+    say(`Models: ${deps.models().join(", ")}.`);
     await deps.checkSubscription?.();
-    if (!deps.listingsCommand && pricesDue()) say("LISTINGS_COMMAND is not set, so the prices will not be updated.");
+    if (await arePricesDue()) {
+      const problem = await listingsProblem();
+      if (problem) say(`The prices are due, but ${problem}: they will not be updated.`);
+    }
     say("All right.");
   }
 
@@ -113,6 +136,8 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
   async function pull(): Promise<boolean> {
     const before = await git("rev-parse", "HEAD");
     await must("git", ["pull", "--ff-only"]);
+    // The pull is fine with commits that were never pushed, and the map would be built from them.
+    if ((await git("rev-parse", "HEAD")) !== (await git("rev-parse", "refs/remotes/origin/main"))) throw new RefreshStopped("main is not the same as origin/main: it has commits that were never pushed.");
     // Even with no new code: an earlier run may have stopped between the two.
     await must("pnpm", ["install", "--frozen-lockfile"]);
     return (await git("rev-parse", "HEAD")) !== before;
@@ -120,6 +145,7 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
 
   async function scan(): Promise<FeedScanReport[]> {
     const scanFeeds = async (...feed: string[]) => {
+      await database.checkLock();
       const feeds = scanReportFrom(await must(...pipeline("scan", ...feed), { env: NO_MODELS }));
       if (feeds.length === 0) throw new RefreshStopped("scan did not say how any feed ended.");
       return feeds;
@@ -130,6 +156,7 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
         for (const feed of await scanFeeds(url)) reports.set(url, feed);
       }
     }
+    if ([...reports.values()].every(({ outcome }) => outcome === "failed")) warnings.push("No feed could be scanned, so no new Publication was looked for.");
     const pages = await database.pagesNotRead();
     if (pages > 0) notes.push(`${pages} PUBLICATIONS ARE MISSING: their pages could not be read. The next scan asks for them again.`);
     return [...reports.values()].filter(({ outcome }) => outcome !== "reached_end");
@@ -137,9 +164,9 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
 
   /** Runs a command that calls the model and locates the Incidents, and returns what it printed. */
   async function withModel(name: string, ...args: string[]): Promise<string> {
-    const { code, output, errors } = await run(...pipeline(name, ...args));
-    const limit = /Claude Code stopped answering, on .*?: (.*\blimit\b.*)/.exec(errors)?.[1];
-    if (code !== 0 && limit) throw new RefreshStopped(`the Claude subscription reached its limit (${limit.trim()}). What was read is kept: run it again when the limit renews.`);
+    const { code, output, errors } = await write(name, ...args);
+    const limit = claudeLimitFrom(errors);
+    if (code !== 0 && limit) throw new RefreshStopped(`the Claude subscription reached its limit (${limit}). What was read is kept: run it again when the limit renews.`);
     if (code !== 0) throw new RefreshStopped(`${name} failed (exit code ${code}), see above.`);
     const waiting = waitingForGeocoderFrom(output);
     if (waiting === undefined) throw new RefreshStopped(`${name} did not say how many Incidents it located.`);
@@ -148,13 +175,16 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
   }
 
   async function assess() {
+    let failed = 0;
     for (;;) {
       const output = await withModel("assess", String(ASSESS_LOT));
       const result = assessmentFrom(output);
       if (!result) throw new RefreshStopped("assess did not say how many Publications it read.");
+      failed += result.failed;
       if (result.deferred > 0) throw new RefreshStopped(`the month's model budget is spent, with ${result.deferred} Publications left to read.`);
       if (result.assessed === 0) break;
     }
+    if (failed > 0) notes.push(`${failed} PUBLICATIONS WERE GIVEN UP: the model could not answer for them, and they are not tried again.`);
     // assess leaves out those that a job holds, such as one an interrupted scan left waiting.
     const left = await database.unassessed();
     if (left > 0) throw new RefreshStopped(`${left} current Publications are still not read, because a job holds them. The next scan releases them.`);
@@ -181,16 +211,24 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
     return errors.includes(FILES.prices) ? errors.trim() : undefined;
   }
 
-  function pricesDue(): boolean {
+  async function arePricesDue(): Promise<boolean> {
     if (request.prices !== "when due") return request.prices === "always";
     const readOn = pricesReadOn();
-    return !readOn || Date.parse(dayOf(now().toISOString())) - Date.parse(readOn) > PRICES_MAX_AGE_DAYS * DAY_MS;
+    // The code or the grid may have changed, so prices of no use count as old too.
+    return !readOn || (await pricesRefusal()) !== undefined || Date.parse(dayOf(now().toISOString())) - Date.parse(readOn) > PRICES_MAX_AGE_DAYS * DAY_MS;
+  }
+
+  /** Why the program that writes the listings cannot be run, as far as can be told without running it. */
+  async function listingsProblem(): Promise<string | undefined> {
+    if (!deps.listingsCommand) return "LISTINGS_COMMAND is not set in .env.local";
+    const { code } = await run("sh", ["-c", programCheck(deps.listingsCommand)], { output: "collect" });
+    return code === 0 ? undefined : "the program in LISTINGS_COMMAND cannot be run: it is not there, or is not executable";
   }
 
   /** Computes the prices from a file of listings. When it fails, or they cannot be published, the earlier ones stay. */
   async function computePrices(listings: string): Promise<string | undefined> {
     const earlier = existsSync(pricesFile) ? readFileSync(pricesFile) : undefined;
-    const { code } = await run(...pipeline("housing-cost", listings));
+    const { code } = await write("housing-cost", listings);
     const problem = code === 0 ? await pricesRefusal() : `housing-cost failed (exit code ${code}), see above`;
     if (!problem) return undefined;
     if (earlier) writeFileSync(pricesFile, earlier);
@@ -214,9 +252,10 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
       if (!(await compute())) return undefined;
       say("They are of no use: asking for new ones.");
     }
-    if (!deps.listingsCommand) return "LISTINGS_COMMAND is not set in .env.local";
+    const missing = await listingsProblem();
+    if (missing) return missing;
     rmSync(reading, { force: true });
-    say("Asking for the listings: it takes about 6 minutes, and may ask you for something.");
+    say("Asking for the listings: it can take a few minutes, and what the program says is shown here.");
     const { code } = await run("sh", ["-c", `${deps.listingsCommand} "$1"`, "sh", reading], { output: "terminal" });
     if (code !== 0) return `the program in LISTINGS_COMMAND failed (exit code ${code})`;
     if (!existsSync(reading)) return "the program in LISTINGS_COMMAND wrote no file";
@@ -225,9 +264,7 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
   }
 
   async function prices() {
-    // The code or the grid may have changed, so prices of no use count as old too.
-    const isDue = pricesDue() || (request.prices !== "never" && (await pricesRefusal()) !== undefined);
-    if (isDue) {
+    if (await arePricesDue()) {
       const problem = await updatePrices();
       if (problem) notes.push(`THE PRICES WERE NOT UPDATED: ${problem}.`);
     } else {
@@ -251,18 +288,16 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
     return { incidents: await read(FILES.incidents), security: await read(FILES.security), prices: await read(FILES.prices) };
   }
 
-  /** Prints the summary, and returns what looks wrong in it. */
-  async function summarize(unfinished: FeedScanReport[]): Promise<string[]> {
+  async function summarize(unfinished: FeedScanReport[]) {
     const local = (file: string) => (existsSync(join(root, PUBLIC, file)) ? readFileSync(join(root, PUBLIC, file), "utf8") : undefined);
     const current = mapContent({ incidents: local(FILES.incidents), security: local(FILES.security), prices: local(FILES.prices) });
     const files = await publishedFiles();
     let published: MapContent | undefined;
-    let warnings: string[];
     try {
       published = files && mapContent(files);
-      warnings = oddities(current, published);
+      warnings.push(...oddities(current, published));
     } catch {
-      warnings = ["What is published is in a format that cannot be compared with this."];
+      warnings.push("What is published is in a format that cannot be compared with this.");
     }
     if (published || !files) for (const line of changesText(current, published)) say(line);
     say(`Pending review: ${await database.pendingReview()} Incidents, which are not on the map. To see them: pnpm -F @habitat/pipeline pipeline pending`);
@@ -272,19 +307,24 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
     }
     for (const note of notes) say(note);
     for (const warning of warnings) say(`WARNING: ${warning}`);
-    return warnings;
   }
 
   async function update(mode: Mode): Promise<number | "restart"> {
     if (await step("Bring main", pull)) return "restart";
-    await step("Backup", () => backUp(deps));
-    await step("Set the database up", () => must(...pipeline("setup")));
+    await step("Backup", async () => {
+      await database.checkLock();
+      await backUp(deps);
+    });
+    await step("Set the database up", async () => {
+      const { code } = await write("setup");
+      if (code !== 0) throw new RefreshStopped(`setup failed (exit code ${code}), see above.`);
+    });
     // Before the scan: its jobs would compare the Incidents that a stopped run left waiting with the default judge, not the configured one.
     await step("Locate what an earlier run left", () => withModel("place"));
     const unfinished = await step("Look for new Publications", scan);
     await step("Read them with the model", assess);
     await step("Prices", prices);
-    const warnings = await step("Summary", () => summarize(unfinished));
+    await step("Summary", () => summarize(unfinished));
     if (mode === "auto" && warnings.length > 0) {
       throw new RefreshStopped("\nNothing was published, because of the warnings above. Look at the map with `pnpm dev`; to publish it anyway, run pnpm refresh --ask.");
     }
@@ -296,7 +336,10 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
         return 0;
       }
     }
-    await step("Publish", () => must("pnpm", ["publish:pages"]));
+    await step("Publish", async () => {
+      await database.checkLock();
+      await must("pnpm", ["publish:pages"]);
+    });
     return 0;
   }
 

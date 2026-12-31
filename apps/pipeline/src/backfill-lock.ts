@@ -14,8 +14,8 @@ export function backfillLock(db: Db) {
     async check(): Promise<void> {
       if (await lock.isHeld()) return;
       throw new UsageError(
-        "The backfill lost its lock because its connection to the database dropped, so it stopped before sending anything else to a model. " +
-          "Check that no other backfill or reprocess is running and run it again: it goes on from here, and what was already paid for is not paid again.",
+        "This run lost its lock because its connection to the database dropped, so it stopped before going on. " +
+          "Check that no other backfill, reprocess, worker or refresh is running and run it again: it goes on from here, and what was already paid for is not paid again.",
       );
     },
   };

@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "docker compose $(for f in .env.example .env .env.local; do [ -f $f ] && printf -- \"--env-file %s \" $f; done) --profile local up -d --wait && turbo run dev",
     "build": "turbo run build",
-    "refresh": "node apps/pipeline/src/refresh/main.ts",
+    "refresh": "exec node apps/pipeline/src/refresh/main.ts",
     "publish:pages": "pnpm -F @habitat/web publish:pages",
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",

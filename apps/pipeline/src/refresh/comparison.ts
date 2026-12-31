@@ -67,6 +67,9 @@ export function changesText(now: MapContent, published?: MapContent): string[] {
 /** Whether there are over 10 % fewer. */
 const farFewer = (now: number, published: number) => now * 10 < published * 9;
 
+/** Whether both dates are known and the first is earlier. */
+const isOlder = (now: string | null | undefined, published: string | null | undefined) => Boolean(now && published && now < published);
+
 /** What looks wrong next to what is published, so that nobody publishes it without looking. */
 export function oddities(now: MapContent, published?: MapContent): string[] {
   if (!published) return [];
@@ -74,5 +77,7 @@ export function oddities(now: MapContent, published?: MapContent): string[] {
   return [
     ...(farFewer(now.incidents.size, published.incidents.size) ? [`Over 10 % fewer Incidents than published: ${now.incidents.size} instead of ${published.incidents.size}.`] : []),
     ...(farFewer(prices, before) ? [`Over 10 % fewer Cells with a price than published: ${prices} instead of ${before}.`] : []),
+    ...(isOlder(now.scannedOn, published.scannedOn) ? [`The Incidents are older than the published ones: searched for up to ${now.scannedOn}, not ${published.scannedOn}.`] : []),
+    ...(isOlder(now.prices?.readOn, published.prices?.readOn) ? [`The prices are older than the published ones: read on ${now.prices!.readOn}, not ${published.prices!.readOn}.`] : []),
   ];
 }

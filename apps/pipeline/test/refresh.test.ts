@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UsageError } from "../src/cli-errors.ts";
 import { refresh, refreshRequestFrom } from "../src/refresh/refresh.ts";
+import { claudeStoppedText } from "../src/incidents/index.ts";
+import { LIMIT_TEXT } from "./fake-claude.ts";
 import { FEED, fakeMachine, NOW, PRICES, pricesOf, WALK } from "./fake-refresh.ts";
 
 const PIPELINE = "pnpm -F @habitat/pipeline pipeline";
@@ -129,6 +131,77 @@ describe("what it checks before touching anything", () => {
   });
 });
 
+describe("the check at the start", () => {
+  it("shows the model of each stage", async () => {
+    await run("--auto");
+
+    expect(machine.said.find((text) => text.startsWith("Models:"))).toBe("Models: keyword, a-classifier, an-extractor, a-judge.");
+  });
+
+  it("stops when a model is not one it knows", async () => {
+    machine.deps.models = () => {
+      throw new Error('Unknown model "x"');
+    };
+
+    await expect(run("--auto")).rejects.toThrow(/Unknown model "x"/);
+    expect(machine.ran("git pull")).toEqual([]);
+  });
+
+  it.each([
+    ["due", ["--prices"], true],
+    ["not due", [], false],
+    ["left as they are", ["--no-prices"], false],
+  ])("says that the program of the listings cannot be run, with prices %s", async (_, flags, says) => {
+    machine.isProgramThere = false;
+
+    await run("--auto", ...flags);
+
+    const start = machine.said.slice(0, machine.said.indexOf("\n== Bring main")).join("\n");
+    expect(start.includes("LISTINGS_COMMAND cannot be run")).toBe(says);
+  });
+
+  it("stops when main has commits that were never pushed, before running anything of them", async () => {
+    machine.isAhead = true;
+
+    await expect(run("--auto")).rejects.toThrow(/main is not the same as origin\/main/);
+
+    expect(machine.ran("pnpm install")).toEqual([]);
+    expect(machine.ran(DUMP)).toEqual([]);
+  });
+});
+
+describe("losing the lock", () => {
+  it.each([
+    ["the backup", "pnpm install", DUMP],
+    ["setup", "docker compose --profile local exec -T db sh -c pg_restore -f", `${PIPELINE} setup`],
+    ["place", `${PIPELINE} setup`, `${PIPELINE} place`],
+    ["the scan", `${PIPELINE} place`, `${PIPELINE} scan`],
+    ["assess", `${PIPELINE} scan`, `${PIPELINE} assess`],
+    ["the prices", LISTINGS, `${PIPELINE} housing-cost`],
+    ["publishing", "git ls-remote", PUBLISH],
+  ])("stops before %s", async (_, lostDuring, next) => {
+    machine.before = (line) => {
+      if (line.startsWith(lostDuring)) machine.isLockLost = true;
+    };
+
+    await expect(run("--auto", "--prices")).rejects.toThrow(/lost its lock/);
+
+    expect(machine.ran(next)).toEqual([]);
+    expect(isPublished()).toBe(false);
+  });
+
+  it("stops between two lots of assess", async () => {
+    machine.lots = [20, 20, 20];
+    machine.before = (line) => {
+      if (line.startsWith(`${PIPELINE} assess`)) machine.isLockLost = true;
+    };
+
+    await expect(run("--auto")).rejects.toThrow(/lost its lock/);
+
+    expect(machine.ran(`${PIPELINE} assess`)).toHaveLength(1);
+  });
+});
+
 describe("a step that fails", () => {
   it.each([
     ["Bring main", "git pull", DUMP],
@@ -155,14 +228,14 @@ describe("a step that fails", () => {
   });
 
   it("stops at the subscription's limit and says when to go on", async () => {
-    machine.failing.set(`${PIPELINE} assess`, "Claude Code stopped answering, on https://example.com/a: You've hit your session limit · resets 3:45pm\n");
+    machine.failing.set(`${PIPELINE} assess`, `${claudeStoppedText("https://example.com/a", LIMIT_TEXT)}\n`);
 
     await expect(run("--auto")).rejects.toThrow(/reached its limit \(You've hit your session limit · resets 3:45pm\).*when the limit renews/s);
     expect(isPublished()).toBe(false);
   });
 
   it("does not take another failure of Claude for the limit", async () => {
-    machine.failing.set(`${PIPELINE} assess`, "Claude Code stopped answering, on https://example.com/limit: Not logged in\n");
+    machine.failing.set(`${PIPELINE} assess`, `${claudeStoppedText("https://example.com/limit", "Not logged in")}\n`);
 
     await expect(run("--auto")).rejects.toThrow(/assess failed/);
   });
@@ -237,6 +310,35 @@ describe("the feeds", () => {
   });
 });
 
+describe("when every feed fails", () => {
+  beforeEach(() => {
+    machine.scans = [[FEED, WALK].map((feedUrl) => ({ feedUrl, outcome: "failed", error: "ENOTFOUND" }))];
+  });
+
+  it("does not publish alone", async () => {
+    await expect(run("--auto")).rejects.toThrow(/warnings above/);
+
+    expect(machine.text()).toContain("WARNING: No feed could be scanned");
+    expect(isPublished()).toBe(false);
+  });
+
+  it("publishes if a person says so", async () => {
+    machine.answers = ["y"];
+
+    expect(await run("--ask")).toBe(0);
+
+    expect(isPublished()).toBe(true);
+  });
+});
+
+it("says how many Publications the model could not answer for", async () => {
+  machine.unanswered = 2;
+
+  expect(await run("--auto")).toBe(0);
+
+  expect(machine.text()).toContain("2 PUBLICATIONS WERE GIVEN UP: the model could not answer for them, and they are not tried again.");
+});
+
 describe("the prices", () => {
   const isAsked = () => machine.ran(LISTINGS).length > 0;
 
@@ -247,6 +349,7 @@ describe("the prices", () => {
     ["of today, told to update them", "2026-12-31", ["--prices"], true],
   ])("asks for listings when it should, with prices %s", async (_, readOn, flags, asked) => {
     machine.write(LOCAL_PRICES, pricesOf(50, readOn));
+    machine.published![PRICES] = pricesOf(50, readOn);
 
     await run("--auto", ...flags);
 
@@ -268,7 +371,7 @@ describe("the prices", () => {
     let given: string[] = [];
     const { run: command } = machine.deps;
     machine.deps.run = (name, args, options) => {
-      if (name === "sh") {
+      if (name === "sh" && args.length > 2) {
         given = args;
         expect(options?.output).toBe("terminal");
       }
@@ -368,6 +471,24 @@ describe("a result that looks wrong", () => {
     else await expect(run("--auto")).rejects.toThrow(/Nothing was published/);
 
     expect(isPublished()).toBe(publishes);
+  });
+
+  it.each<[string, () => void, string]>([
+    ["Incidents", () => (machine.scannedOn = "2026-12-28"), "WARNING: The Incidents are older than the published ones: searched for up to 2026-12-28, not 2026-12-29."],
+    ["prices", () => machine.write(LOCAL_PRICES, pricesOf(50, "2026-12-25")), "WARNING: The prices are older than the published ones: read on 2026-12-25, not 2026-12-26."],
+  ])("does not publish alone %s older than the published ones", async (_, change, warning) => {
+    change();
+
+    await expect(run("--auto")).rejects.toThrow(/warnings above/);
+
+    expect(machine.text()).toContain(warning);
+    expect(isPublished()).toBe(false);
+  });
+
+  it("does not mind a date that one of the two does not have", async () => {
+    machine.published!["data/gran-santa-fe/incidents.json"] = JSON.stringify({ incidents: [] });
+
+    expect(await run("--auto")).toBe(0);
   });
 
   it("is a warning when a person confirms", async () => {

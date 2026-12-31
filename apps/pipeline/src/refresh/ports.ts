@@ -6,7 +6,7 @@ export type CommandOptions = {
   env?: Record<string, string>;
   /**
    * What happens to what the command prints: `show`, the default, prints it live and collects it too; `collect` only
-   * collects it; `terminal` gives the command this terminal, so it can also ask, and collects nothing.
+   * collects it; `terminal` gives the command this terminal, and collects nothing.
    */
   output?: "show" | "collect" | "terminal";
   /** Files to read standard input from and to write standard output to. */
@@ -28,6 +28,8 @@ export type RefreshDeps = {
   ask: (question: string) => Promise<string | undefined>;
   /** The free disk space where the backups go. */
   freeBytes: (directory: string) => Promise<number>;
+  /** The model of each stage, as the settings choose them. Fails when one is not known. */
+  models: () => string[];
   /** Fails when Claude Code is not signed in with a subscription. `undefined` when no configured model uses it. */
   checkSubscription?: () => Promise<void>;
   /** The operator's program that writes the file of listings, as a shell command. */
@@ -35,6 +37,8 @@ export type RefreshDeps = {
   database: {
     /** Runs `work` unless a backfill, a reprocess, a worker or another refresh is running: then it fails. */
     exclusively: <T>(work: () => Promise<T>) => Promise<T>;
+    /** Fails unless the work above still holds the lock: once its connection drops, another run may have started. */
+    checkLock: () => Promise<void>;
     /** Which database the commands use, to tell it from any other. Fails when it does not answer. */
     identity: () => Promise<string>;
     /** The next transaction's number: while it is the same, nothing wrote to the database. */

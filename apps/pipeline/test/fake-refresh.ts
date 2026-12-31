@@ -65,6 +65,15 @@ export function fakeMachine() {
     isWorktree: false,
     head: "a1",
     remoteHead: "a1",
+    /** Commits of main that were never pushed. */
+    isAhead: false,
+    scannedOn: "2026-12-31",
+    /** Publications the model could not answer for, in the first `assess`. */
+    unanswered: 0,
+    isProgramThere: true,
+    /** Runs before each command, and may change the machine. */
+    before: (() => {}) as (line: string) => void,
+    isLockLost: false,
     transaction: 100,
     incidents: 100,
     /** What `check-data` says of the prices; it is asked again each time. */
@@ -83,7 +92,7 @@ export function fakeMachine() {
   write(join(PUBLIC, PRICES), pricesOf(50));
 
   const exportMap = () => {
-    write(join(PUBLIC, INCIDENTS), incidentsOf(machine.incidents));
+    write(join(PUBLIC, INCIDENTS), incidentsOf(machine.incidents, machine.scannedOn));
     write(join(PUBLIC, SECURITY), securityOf([1, 3, 2]));
   };
 
@@ -100,9 +109,11 @@ export function fakeMachine() {
         machine.transaction++;
         return `Ran 3 jobs, 0 failed.\n${scanReportText(machine.scans.shift() ?? (argument ? [argument] : [FEED, WALK]).map((feedUrl) => ({ feedUrl, outcome: "reached_end" })))}`;
       } else if (name === "assess") {
-        const count = machine.lots.shift() ?? 0;
+        const failed = machine.unanswered;
+        machine.unanswered = 0;
+        const count = machine.lots.shift() ?? failed;
         exportMap();
-        return `${assessmentText({ assessed: Array.from({ length: count }, (_, i) => ({ url: `${i}`, outcome: "filtered_out" })), deferred: Array(machine.deferred).fill("url") })}\n${placed()}`;
+        return `${assessmentText({ assessed: Array.from({ length: count }, (_, i) => (i < failed ? { url: `${i}`, outcome: "failed", failure: "refused" } : { url: `${i}`, outcome: "filtered_out" })), deferred: Array(machine.deferred).fill("url") })}\n${placed()}`;
       } else if (name === "place") {
         return placed();
       } else if (name === "housing-cost") {
@@ -113,7 +124,8 @@ export function fakeMachine() {
     if (line.includes("psql")) return "db-1\n";
     if (line.includes("pg_dump")) writeFileSync(stdout!, "whole");
     if (line.includes("pg_restore --list")) return readFileSync(stdin!, "utf8") ? "1; 0 1 TABLE DATA public incident habitat" : "";
-    if (line === "git pull --ff-only") machine.head = machine.remoteHead;
+    if (line === "git pull --ff-only" && !machine.isAhead) machine.head = machine.remoteHead;
+    if (line === "git rev-parse refs/remotes/origin/main") return machine.isAhead ? "a0" : machine.remoteHead;
     if (line.startsWith("git rev-parse --absolute-git-dir")) return machine.isWorktree ? "/repo/.git/worktrees/x" : "/repo/.git";
     if (line.includes("--git-common-dir")) return "/repo/.git";
     if (line.includes("--abbrev-ref")) return machine.branch;
@@ -130,7 +142,9 @@ export function fakeMachine() {
     root,
     async run(command, args, options = {}): Promise<CommandResult> {
       const line = [command, ...args].join(" ").replaceAll(`${root}/`, "");
+      machine.before(line);
       calls.push(line);
+      if (line.includes("command -v")) return { code: machine.isProgramThere ? 0 : 1, output: "", errors: "" };
       for (const [start, errors] of machine.failing) if (line.startsWith(start)) return { code: 1, output: "", errors };
       if (line.includes("check-data")) {
         const refusal = machine.localPrices() && machine.refusal();
@@ -148,6 +162,7 @@ export function fakeMachine() {
     },
     freeBytes: async () => 100e9,
     listingsCommand: "read-listings --all",
+    models: () => ["keyword", "a-classifier", "an-extractor", "a-judge"],
     database: {
       async exclusively(work) {
         if (machine.busy) throw new Error("is already running");
@@ -157,6 +172,9 @@ export function fakeMachine() {
         } finally {
           machine.busy = false;
         }
+      },
+      async checkLock() {
+        if (machine.isLockLost) throw new Error("This run lost its lock");
       },
       identity: async () => "db-1",
       nextTransaction: async () => String(machine.transaction),

@@ -104,6 +104,12 @@ export function onSubscription(run: ClaudeRunner): ClaudeRunner {
   };
 }
 
+/** What a stage stops with when Claude Code answers no more, on `key`, for the reason it gives. */
+export const claudeStoppedText = (key: string, reason: string): string => `Claude Code stopped answering, on ${key}: ${reason}`;
+
+/** Reads back, from all that a command printed, what Claude Code said of the subscription's limit, when that is what stopped it. */
+export const claudeLimitFrom = (output: string): string | undefined => new RegExp(claudeStoppedText(".*?", "(.*\\blimit\\b.*)")).exec(output)?.[1]?.trim();
+
 /** What `claude -p --output-format json` prints. */
 type ClaudeResult = {
   subtype: string;
@@ -194,7 +200,7 @@ export function claudeCodeModels({ model, run = onSubscription(spawnClaude()), c
       const reason = unanswerable(result);
       if (reason) throw new LlmUnusableAnswer(`${model} ${reason} on ${key}.`, usage);
       // A call the limit or a missing login turned away used no model.
-      if (result.is_error) throw new LlmHalt(`Claude Code stopped answering, on ${key}: ${result.result || result.subtype}`, models.length > 0 ? usage : undefined);
+      if (result.is_error) throw new LlmHalt(claudeStoppedText(key, result.result || result.subtype), models.length > 0 ? usage : undefined);
       verified = true;
       return { answer: result.structured_output!, usage };
     });

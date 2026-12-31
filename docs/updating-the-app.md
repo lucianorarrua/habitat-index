@@ -9,23 +9,24 @@ Paso a paso para traer datos nuevos y volver a publicar el mapa en <https://luci
 
 ## Con un solo comando
 
-En el checkout principal, en `main` y sin cambios, con la base levantada (`docker compose --profile local start db`) y el `worker` frenado:
+En el checkout principal, en `main` y sin cambios ni commits sin subir, con la base levantada (`docker compose --profile local start db`) y el `worker` frenado:
 
 ```sh
 pnpm refresh
 ```
 
-Trae `main`, hace el backup, corre `setup`, busca las Publicaciones nuevas, las procesa con los modelos de `.env.local`, actualiza los precios si les toca, muestra un resumen y publica. Al empezar pregunta si tiene que consultar antes de publicar (`ask`) o seguir solo hasta el final (`auto`). Con estas opciones no pregunta:
+Trae `main`, hace el backup, corre `setup`, busca las Publicaciones nuevas, las procesa con los modelos de `.env.local`, actualiza los precios si les toca, muestra un resumen y publica. Al empezar muestra el modelo de cada etapa y pregunta si tiene que consultar antes de publicar (`ask`) o seguir solo hasta el final (`auto`). Con estas opciones no pregunta:
 
 - `--ask` o `--auto`: la respuesta a esa pregunta. Sin una terminal donde preguntar, solo corre con `--auto`.
 - `--prices` actualiza los precios aunque no les toque, y `--no-prices` los deja como están.
 
 Lo que conviene saber:
 
-- **Si algo falla, se corta, dice en qué paso y no publica.** Al volver a correrlo, sigue desde lo que ya estaba hecho. Hay dos excepciones que no lo cortan, y el resumen las dice: un feed que no se pudo escanear, que deja quieta la fecha de los Hechos, y los precios. También dice cuántas Publicaciones faltan porque no se pudo leer su página.
+- **Si algo falla, se corta, dice en qué paso y no publica.** Al volver a correrlo, sigue desde lo que ya estaba hecho. Hay dos excepciones que no lo cortan, y el resumen las dice: un feed que no se pudo escanear, que deja quieta la fecha de los Hechos, y los precios. También dice cuántas Publicaciones faltan porque no se pudo leer su página, y cuántas no pudo responder el modelo, que no se reintentan.
+- **Se lo puede frenar con Ctrl+C.** Espera a que termine lo que está corriendo antes de soltar el bloqueo. Si tarda, un segundo Ctrl+C se lo pide de nuevo.
 - **Si se llega al límite de la suscripción de Claude,** se corta y no publica: hay que volver a correrlo cuando se renueve.
-- **Precios:** se actualizan cuando los de este checkout se leyeron hace más de 15 días. Los avisos los trae el programa de `LISTINGS_COMMAND`, en `.env.local`: recibe la ruta del archivo a escribir ([formato](housing-listings-file.md)) y termina con 0 si lo escribió. Tarda unos 6 minutos y puede pedir algo en la terminal. Si falta o falla, se publican igual los Hechos, con los precios anteriores mientras [no hayan vencido](#cuándo-vencen-los-precios). Los que ya no se pueden publicar quedan aparte, en `.ignore/refresh/`.
-- **Si el resultado es raro,** es decir, más de un 10 % menos de Hechos o de Celdas con precio que lo publicado, con `--auto` no publica y termina con error. Con `--ask` lo avisa antes de preguntar.
+- **Precios:** se actualizan cuando los de este checkout se leyeron hace más de 15 días. Los avisos los trae el programa de `LISTINGS_COMMAND`, en `.env.local`: recibe la ruta del archivo a escribir ([formato](housing-listings-file.md)) y termina con 0 si lo escribió. Puede tardar unos minutos, y sus mensajes se ven en la terminal. Al empezar se comprueba que exista y se pueda ejecutar. Si falta o falla, se publican igual los Hechos, con los precios anteriores mientras [no hayan vencido](#cuándo-vencen-los-precios). Los que ya no se pueden publicar quedan aparte, en `.ignore/refresh/`. En ese caso, si no hay otros nuevos y los publicados tienen precios, `--auto` no publica, tampoco en las corridas siguientes, hasta que se publique una vez sin precios con `--ask` o se consigan precios nuevos.
+- **Si el resultado es raro,** con `--auto` no publica y termina con error. Con `--ask` lo avisa antes de preguntar. Es raro que haya más de un 10 % menos de Hechos o de Celdas con precio que en lo publicado, que los Hechos o los precios sean de una fecha anterior a la publicada, o que no se haya podido escanear ningún feed.
 - **Backups:** van a `.ignore/backups/`, con un nombre que empieza con `refresh-`. Cada uno tarda unos 5 minutos y ocupa cerca de 2 GB. Quedan los últimos 5 y el primero de cada mes. Los demás se borran después de comprobar que el nuevo se puede leer entero. Los archivos con otro nombre no se tocan. Para volver a uno, [abajo](#backup-de-la-base).
 - **No corre dos veces a la vez,** ni junto con el `worker`, `backfill` o `reprocess`.
 - **Los pendientes de revisar** no los resuelve: dice cuántos hay, y se resuelven con el [paso 4](#a-actualización-habitual) de los pasos a mano.
