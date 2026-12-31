@@ -14,6 +14,7 @@ import { type CommandOptions, type RefreshDeps, RefreshStopped } from "./ports.t
 
 /** Prices read longer ago than this are read again. */
 const PRICES_MAX_AGE_DAYS = 15;
+const NO_LISTINGS_COMMAND = "LISTINGS_COMMAND is not set in .env.local";
 /** A file of listings that a failed run left with no prices computed is used, instead of asking for another, while it is this recent. */
 const LISTINGS_REUSED_FOR_MS = 24 * 60 * 60_000;
 /** How many more times a feed that stops short is scanned. LT10 advances about three days each time. */
@@ -48,7 +49,7 @@ export function refreshRequestFrom(args: string[]): RefreshRequest {
 }
 
 /**
- * A shell script that ends well when the program that `command` starts with is there and can be run, without running it.
+ * A shell script that ends well when the program that `command` starts with seems to be there and to be executable, without running it.
  * `command` is a shell line, so variables and a `~` in the program's name count.
  */
 export function programCheck(command: string): string {
@@ -126,8 +127,11 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
     say(`Models: ${deps.models().join(", ")}.`);
     await deps.checkSubscription?.();
     if (await arePricesDue()) {
-      const problem = await listingsProblem();
-      if (problem) say(`The prices are due, but ${problem}: they will not be updated.`);
+      if (!deps.listingsCommand) say(`The prices are due, but ${NO_LISTINGS_COMMAND}: they will not be updated.`);
+      // Only a warning: a shell line can be written in ways that the check does not understand.
+      else if ((await run("sh", ["-c", programCheck(deps.listingsCommand)], { output: "collect" })).code !== 0) {
+        say("The prices are due, but the program in LISTINGS_COMMAND does not seem to be there, or to be executable. It will be tried all the same.");
+      }
     }
     say("All right.");
   }
@@ -218,13 +222,6 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
     return !readOn || (await pricesRefusal()) !== undefined || Date.parse(dayOf(now().toISOString())) - Date.parse(readOn) > PRICES_MAX_AGE_DAYS * DAY_MS;
   }
 
-  /** Why the program that writes the listings cannot be run, as far as can be told without running it. */
-  async function listingsProblem(): Promise<string | undefined> {
-    if (!deps.listingsCommand) return "LISTINGS_COMMAND is not set in .env.local";
-    const { code } = await run("sh", ["-c", programCheck(deps.listingsCommand)], { output: "collect" });
-    return code === 0 ? undefined : "the program in LISTINGS_COMMAND cannot be run: it is not there, or is not executable";
-  }
-
   /** Computes the prices from a file of listings. When it fails, or they cannot be published, the earlier ones stay. */
   async function computePrices(listings: string): Promise<string | undefined> {
     const earlier = existsSync(pricesFile) ? readFileSync(pricesFile) : undefined;
@@ -252,8 +249,7 @@ export async function refresh(request: RefreshRequest, deps: RefreshDeps): Promi
       if (!(await compute())) return undefined;
       say("They are of no use: asking for new ones.");
     }
-    const missing = await listingsProblem();
-    if (missing) return missing;
+    if (!deps.listingsCommand) return NO_LISTINGS_COMMAND;
     rmSync(reading, { force: true });
     say("Asking for the listings: it can take a few minutes, and what the program says is shown here.");
     const { code } = await run("sh", ["-c", `${deps.listingsCommand} "$1"`, "sh", reading], { output: "terminal" });

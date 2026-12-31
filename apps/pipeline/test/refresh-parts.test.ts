@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { connect, sql } from "@habitat/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assessmentFrom, assessmentText } from "../src/assessment-text.ts";
@@ -123,6 +124,10 @@ describe("the check of the program in LISTINGS_COMMAND", () => {
     expect(await isThere(command)).toBe(false);
   });
 
+  it("may be wrong about lines that a shell runs well, so it is only for a warning", async () => {
+    expect(await isThere("(node read.mjs)")).toBe(false);
+  });
+
   it("does not run it", async () => {
     const file = join(tmpdir(), `habitat-ran-${process.pid}`);
 
@@ -185,10 +190,106 @@ describe("a signal", () => {
 
     process.kill(-pid, "SIGINT");
     // pnpm passes its own on too: it is not pressed twice.
-    setTimeout(() => process.kill(pid, "SIGINT"), 100);
+    await setTimeout(100);
+    process.kill(pid, "SIGINT");
 
     expect(await ended).toBe(130);
     expect(log()).toBe("up\ntold\nended\nparent out\n");
+  });
+});
+
+describe("a signal, with pnpm between the refresh and what it runs", { timeout: 45_000 }, () => {
+  let folder: string;
+  let group: number | undefined;
+  const log = () => (existsSync(join(folder, "log")) ? readFileSync(join(folder, "log"), "utf8") : "");
+  const pidOf = (name: string) => Number(readFileSync(join(folder, name), "utf8"));
+  const isAlive = (pid: number) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  const parentOf = (pid: number) => Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }));
+  /** Longer than the refresh takes to look at its processes, and than two signals that count as one Ctrl+C. */
+  const aWhile = () => setTimeout(1200);
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "habitat-pnpm-"));
+    // The same pnpm as here: another version may run its scripts apart, where the terminal does not reach them.
+    const { packageManager } = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { packageManager: string };
+    writeFileSync(join(folder, "package.json"), JSON.stringify({ private: true, packageManager, scripts: { refresh: "exec node parent.ts", slow: "node slow.cjs", quick: "node quick.cjs" } }));
+    // It does not mind Ctrl+C, and takes a while to end once told in another way.
+    writeFileSync(
+      join(folder, "slow.cjs"),
+      `const fs = require("fs"); const w = (t) => fs.appendFileSync("log", t + "\\n");
+       fs.writeFileSync("slow.pid", String(process.pid)); process.on("SIGINT", () => {});
+       let told = false; for (const s of ["SIGTERM", "SIGHUP"]) process.on(s, () => { if (told) return; told = true; w("told"); setTimeout(() => { w("ended"); process.exit(0); }, 1500); });
+       w("up"); setTimeout(() => {}, 30000);`,
+    );
+    // Leaves a process of its own behind, as a program with a daemon does.
+    writeFileSync(join(folder, "quick.cjs"), `const c = require("child_process").spawn("sleep", ["30"], { detached: true, stdio: "ignore" }); require("fs").writeFileSync("daemon.pid", String(c.pid)); c.unref(); setTimeout(() => {}, 800);`);
+  });
+  afterEach(() => {
+    for (const pid of [group && -group, ...["slow.pid", "daemon.pid"].filter((file) => existsSync(join(folder, file))).map(pidOf)]) {
+      try {
+        if (pid) process.kill(pid, "SIGKILL");
+      } catch {
+        // It ended by itself.
+      }
+    }
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  async function start(...scripts: string[]) {
+    writeFileSync(
+      join(folder, "parent.ts"),
+      `import { commandRunner, stopWithCommands } from ${JSON.stringify(join(import.meta.dirname, "../src/refresh/system.ts"))};
+       import { appendFileSync, writeFileSync } from "node:fs";
+       writeFileSync("parent.pid", String(process.pid));
+       process.on("exit", () => appendFileSync("log", "parent out\\n"));
+       stopWithCommands();
+       for (const script of ${JSON.stringify(scripts)}) await commandRunner(${JSON.stringify(folder)})("pnpm", [script], { output: "terminal" });`,
+    );
+    // In a session of its own, as in a terminal: a signal to the group is what the terminal sends to all of them.
+    group = spawn("pnpm", ["refresh"], { cwd: folder, stdio: "ignore", detached: true }).pid!;
+    await vi.waitFor(() => expect(log()).toBe("up\n"), 10_000);
+    await aWhile();
+    return { group, pid: pidOf("parent.pid") };
+  }
+
+  it("a second Ctrl+C ends what did not mind the first, though pnpm is gone", async () => {
+    const { group, pid } = await start("slow");
+
+    process.kill(-group, "SIGINT");
+    await aWhile();
+    expect(isAlive(pid)).toBe(true);
+    process.kill(-group, "SIGINT");
+
+    await vi.waitFor(() => expect(log()).toBe("up\ntold\nended\nparent out\n"), 8_000);
+  });
+
+  it("a terminal that closes once pnpm is gone does not end the refresh before what it runs", async () => {
+    const { group, pid } = await start("slow");
+    // pnpm, and the shell it runs the script with.
+    const between: number[] = [];
+    for (let parent = parentOf(pidOf("slow.pid")); parent !== pid; parent = parentOf(parent)) between.push(parent);
+    expect(between).not.toEqual([]);
+    for (const parent of between) process.kill(parent, "SIGKILL");
+
+    process.kill(-group, "SIGHUP");
+
+    await vi.waitFor(() => expect(log()).toContain("parent out"), 8_000);
+    expect(log()).toBe("up\ntold\nended\nparent out\n");
+  });
+
+  it("leaves alone what a command that already ended left behind", async () => {
+    const { pid } = await start("quick", "slow");
+
+    process.kill(pid, "SIGTERM");
+
+    await vi.waitFor(() => expect(log()).toContain("parent out"), 8_000);
+    expect(isAlive(pidOf("daemon.pid"))).toBe(true);
   });
 });
 

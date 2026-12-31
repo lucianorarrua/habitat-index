@@ -151,13 +151,23 @@ describe("the check at the start", () => {
     ["due", ["--prices"], true],
     ["not due", [], false],
     ["left as they are", ["--no-prices"], false],
-  ])("says that the program of the listings cannot be run, with prices %s", async (_, flags, says) => {
+  ])("says that the program of the listings does not seem to be there, with prices %s", async (_, flags, says) => {
     machine.isProgramThere = false;
 
     await run("--auto", ...flags);
 
     const start = machine.said.slice(0, machine.said.indexOf("\n== Bring main")).join("\n");
-    expect(start.includes("LISTINGS_COMMAND cannot be run")).toBe(says);
+    expect(start.includes("LISTINGS_COMMAND does not seem to be there")).toBe(says);
+  });
+
+  it("tries that program all the same, since only running it tells", async () => {
+    machine.isProgramThere = false;
+
+    await run("--auto", "--prices");
+
+    expect(machine.ran(LISTINGS)).toHaveLength(1);
+    expect(machine.localPrices()).toBe(machine.newPrices);
+    expect(machine.text()).not.toMatch(/NOT UPDATED/);
   });
 
   it("stops when main has commits that were never pushed, before running anything of them", async () => {
