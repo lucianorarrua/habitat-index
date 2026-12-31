@@ -63,9 +63,9 @@ const listings = (cell: string, prices: number[], over: Row = {}): Row[] =>
 const times = (count: number, usdPerM2: number): number[] => Array.from({ length: count }, () => usdPerM2);
 const apartments = (cell: string, prices: number[]) => listings(cell, prices, { propertyType: "apartment" });
 
-async function fileWith(rows: unknown[]) {
+async function fileWith(rows: unknown[], over: Row = {}) {
   const file = join(await mkdtemp(join(tmpdir(), "habitat-listings-")), "listings.json");
-  await writeFile(file, JSON.stringify({ version: 1, source: "synthetic", readOn: "2026-12-26", listings: rows }));
+  await writeFile(file, JSON.stringify({ version: 1, source: "synthetic", readOn: "2026-12-26", listings: rows, ...over }));
   return file;
 }
 
@@ -190,6 +190,14 @@ it("counts the listings and the Cells as housing-cost does, and writes nothing",
 it("fails as housing-cost does with a file that is of no use", async () => {
   await expect(analysisOf([])).rejects.toThrow(UnusableListings);
   await expect(analysisOf(listings(DOWNTOWN, [1000, 1000]))).rejects.toThrow(/No Cell reaches the minimum of 3[^]*2 count, 2 houses/);
+});
+
+it("fails as housing-cost does with an incomplete reading", async () => {
+  const cut = await fileWith(steady(BLOCK.slice(0, 5)), { source: "property_search", expectedCount: 100 });
+  await expect(pipeline.analyzeListingsMinimum(SLUG, cut)).rejects.toThrow(/40 listings were read of the 100 expected/);
+
+  const unknown = await fileWith(steady(BLOCK.slice(0, 5)), { source: "property_search" });
+  await expect(pipeline.analyzeListingsMinimum(SLUG, unknown)).rejects.toThrow(/expectedCount: .*property_search/);
 });
 
 describe("the report", () => {
