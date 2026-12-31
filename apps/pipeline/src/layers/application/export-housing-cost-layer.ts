@@ -11,10 +11,10 @@ import {
 } from "@habitat/shared";
 import { type AreaPolygon, cellAt, isInside, type LayerGrid } from "../domain/grid.ts";
 import { computeHousingCost, type PricedListing } from "../domain/housing-cost.ts";
-import { type Listing, type ListingReading, type PropertyType, UnusableListings } from "../domain/listings.ts";
+import { isPlaceholderPrice, type Listing, type ListingReading, type PropertyType, UnusableListings } from "../domain/listings.ts";
 import type { LayerAreaRepository, LayerExportTarget, ListingReader } from "../domain/ports.ts";
 import { zonesOf } from "../domain/zones.ts";
-import { type HousingCostReport, housingCostReportText, malformedText } from "./housing-cost-report.ts";
+import { type HousingCostReport, housingCostReportText, malformedText, type PlaceholderListing } from "./housing-cost-report.ts";
 import { checkedParameters, InvalidLayerExport, loadLayerGrid } from "./layer-grid.ts";
 
 /** With a larger part of its rows malformed, the format of a reading has changed: what is left of it would pass for the whole. */
@@ -30,13 +30,19 @@ type Counted = PricedListing & { type: Exclude<DwellingType, "all"> };
 
 /** The listings that count, by the rules of ADR 0007, and why the others do not. */
 function countListings(listings: Listing[], grid: LayerGrid, polygon: AreaPolygon, { h3Resolution, minUsdPerM2, maxUsdPerM2 }: HousingCostParameters) {
-  const leftOut: HousingCostReport["leftOut"] = { notDwelling: 0, notInUsd: 0, withoutCoveredArea: 0, impossiblePrice: 0, outsideArea: 0, repeated: 0 };
+  const leftOut: HousingCostReport["leftOut"] = { notDwelling: 0, notInUsd: 0, withoutCoveredArea: 0, placeholderPrice: 0, impossiblePrice: 0, outsideArea: 0, repeated: 0 };
+  const placeholders: PlaceholderListing[] = [];
   const seen = new Set<string>();
   const judge = ({ propertyType, price, currency, coveredM2, location }: Listing): Counted | keyof typeof leftOut => {
     const type = DWELLING_OF[propertyType];
     if (!type) return "notDwelling";
     if (currency !== "USD") return "notInUsd";
     if (coveredM2 === null) return "withoutCoveredArea";
+    // Before the limits, which would tell some of them as a wrong price per m².
+    if (isPlaceholderPrice(price)) {
+      placeholders.push({ price, coveredM2, propertyType });
+      return "placeholderPrice";
+    }
     const usdPerM2 = price / coveredM2;
     if (usdPerM2 < minUsdPerM2 || usdPerM2 > maxUsdPerM2) return "impossiblePrice";
     const cell = cellAt(location, h3Resolution);
@@ -54,7 +60,7 @@ function countListings(listings: Listing[], grid: LayerGrid, polygon: AreaPolygo
     if (typeof result === "string") leftOut[result] += 1;
     else counted.push(result);
   }
-  return { counted, leftOut };
+  return { counted, leftOut, placeholders };
 }
 
 /** Fails when what a reading says of itself, or how it is written, makes it useless. */
@@ -96,13 +102,14 @@ export const housingCostInputs =
     const reading = await reader.read();
     checkReading(reading, today);
     const { grid, census, polygon } = await loadLayerGrid(areas)(urbanArea, parameters);
-    const { counted, leftOut } = countListings(reading.listings, grid, polygon, parameters);
+    const { counted, leftOut, placeholders } = countListings(reading.listings, grid, polygon, parameters);
     const only = (wanted: Counted["type"]) => counted.filter(({ type }) => type === wanted);
     const listings = { all: counted, house: only("house"), apartment: only("apartment") };
     const report: HousingCostReport = {
       read: reading.listings.length + reading.malformed.length,
       counted: { house: listings.house.length, apartment: listings.apartment.length },
       leftOut,
+      placeholders,
       malformed: reading.malformed,
     };
     return { parameters, reading, grid, census, listings, report };

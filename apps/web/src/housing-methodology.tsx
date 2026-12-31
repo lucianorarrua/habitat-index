@@ -52,6 +52,10 @@ export function HousingMethodology({ layer, onRetry }: { layer: Load<HousingCost
             <strong>Los repetidos.</strong> Si coinciden el lugar, el precio y la superficie, cuentan una sola vez.
           </li>
           <li>
+            <strong>Los de un precio de relleno:</strong> los formados solo por unos, de tres cifras o más, como 111.111, y 123.456 y 1.234.567
+            exactos. Los demás cuentan, también 99.999 o 222.222, porque pueden ser reales.
+          </li>
+          <li>
             <strong>Los de un precio imposible:</strong> menos de {values?.minPrice ?? missing} o más de {values?.maxPrice ?? missing} dólares por m².
             Suelen ser errores de carga.
           </li>

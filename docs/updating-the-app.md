@@ -204,7 +204,7 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
    pnpm -F @habitat/pipeline pipeline housing-cost ~/habitat-listings/2026-12.json
    ```
 
-   Dice cuántos avisos contaron, cuántos quedaron afuera y por qué, y cuántas Celdas tienen precio con todas las viviendas, con casas y con departamentos. Si muchos quedaron afuera por el mismo motivo, conviene revisar el archivo antes de seguir. Si termina con error, queda la exportación anterior.
+   Dice cuántos avisos contaron, cuántos quedaron afuera y por qué, con el precio, los m² y el tipo de cada uno que tenía un precio de relleno, y cuántas Celdas tienen precio con todas las viviendas, con casas y con departamentos. Si muchos quedaron afuera por el mismo motivo, conviene revisar el archivo antes de seguir. Si termina con error, queda la exportación anterior.
 
 3. **Revisar el mínimo de avisos,** si cambian mucho los avisos o la forma de calcular. Es de 3, fijado con la primera lectura completa; el criterio está en la ADR 0007, y este comando lo mide con el mismo archivo:
 

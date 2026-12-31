@@ -18,6 +18,7 @@ El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, seg
 | Qué cuenta | Avisos de venta activos el día de la corrida, una vez por mes: casas, departamentos y PH. Los PH cuentan como departamentos |
 | Precio | USD por m² **cubierto**. Sin superficie cubierta, el aviso no cuenta: dividir por la total incluye el terreno |
 | Repetidos | mismo lugar, precio y superficie cuentan una vez |
+| Precios de relleno | los formados solo por unos, de 3 cifras o más (111, 1.111, 111.111), y 123.456 y 1.234.567 exactos no cuentan. Cualquier otro cuenta, también 99.999, 999.999 y 222.222: pueden ser reales |
 | Valores imposibles | fuera de 100 a 6.000 USD/m² no cuentan |
 | Celdas y suavizado | los de la capa de seguridad: resolución 9 y tres anillos de vecinas, con pesos 0,7, 0,5 y 0,25 |
 | Valor de la Celda | mediana ponderada por el peso del anillo |
@@ -26,17 +27,19 @@ El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, seg
 
 No hay **Peso por antigüedad**: solo cuentan avisos activos.
 
-**El mínimo se fijó el 2026-12-31, con la primera lectura completa**: 2.137 avisos de los 2.141 que la fuente decía tener (99,8 %), de los que cuentan 1.736 (790 casas y 946 departamentos y PH). El criterio se había elegido el 2026-12-30, antes de ver esos datos: el más bajo entre 3, 5 y 8 con el que al menos el 90 % de las Celdas con precio son estables, a la vez con todas las viviendas, con casas y con departamentos. Una Celda es estable si, al sortear de nuevo sus avisos cercanos, en al menos 9 de cada 10 sorteos queda a una Franja o menos de la original. Los tres lo cumplen, así que queda el 3. Celdas con precio y, entre paréntesis, qué parte es estable:
+**El mínimo se fijó el 2026-12-31, con la primera lectura completa**: 2.137 avisos de los 2.141 que la fuente decía tener (99,8 %), de los que cuentan 1.735 (789 casas y 946 departamentos y PH). El criterio se había elegido el 2026-12-30, antes de ver esos datos: el más bajo entre 3, 5 y 8 con el que al menos el 90 % de las Celdas con precio son estables, a la vez con todas las viviendas, con casas y con departamentos. Una Celda es estable si, al sortear de nuevo sus avisos cercanos, en al menos 9 de cada 10 sorteos queda a una Franja o menos de la original. Los tres lo cumplen, así que queda el 3. Celdas con precio y, entre paréntesis, qué parte es estable:
 
 | Mínimo | Todas | Casas | Departamentos |
 |---|---|---|---|
-| **3** | **992 (97,5 %)** | **950 (95,3 %)** | **473 (96,4 %)** |
-| 5 | 800 (99,6 %) | 736 (95,3 %) | 402 (96 %) |
+| **3** | **992 (97,9 %)** | **950 (95,4 %)** | **473 (96,4 %)** |
+| 5 | 798 (99,6 %) | 735 (95,2 %) | 402 (96 %) |
 | 8 | 643 (100 %) | 544 (96,6 %) | 329 (95,7 %) |
 
 Hasta entonces era de 5, elegido con una muestra incompleta que no se publicó.
 
-**Los topes quedaron como estaban**, revisados con la misma lectura. Dejan afuera 56 avisos, que parecen datos mal cargados: la mayoría tiene un precio o una superficie de 1. Los que cuentan van de 124 a 5.714 USD/m², y los de afuera más cercanos tienen 81 y 7.500: mover un poco los topes no cambia nada.
+**Los topes quedaron como estaban**, revisados con la misma lectura. Dejan afuera 54 avisos, que parecen datos mal cargados: la mayoría tiene un precio o una superficie de 1. Los que cuentan van de 124 a 5.714 USD/m², y los de afuera más cercanos tienen 81 y 7.500: mover un poco los topes no cambia nada.
+
+**Los precios de relleno se descartan desde el 2026-12-31** ([#101](https://github.com/lucianorarrua/habitat-index/issues/101)), porque los topes no alcanzan: un precio inventado puede dar un valor por m² creíble. En esa lectura son 3, todos casas, y uno contaba porque su valor por m² caía dentro de los topes. Los números de arriba ya están medidos sin ellos, y el mínimo sigue en 3. La regla se aplica al calcular y no al armar el archivo de avisos, para que sea pública y los comandos listen cada aviso que saca.
 
 ## Consequences
 

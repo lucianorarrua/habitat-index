@@ -19,6 +19,12 @@ export type Listing = {
   location: Point;
 };
 
+/**
+ * Whether a price was typed only to fill the field: nothing but ones, three or more, or exactly 123456 or 1234567.
+ * Others that look alike, as 99999 or 222222, may be what is really asked, so they are not (ADR 0007).
+ */
+export const isPlaceholderPrice = (price: number): boolean => /^(1{3,}|1234567?)$/.test(String(price));
+
 /** A row of a reading that is not a listing: its number, from 1, and what is wrong with it. */
 export type MalformedListing = { row: number; reason: string };
 

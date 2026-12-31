@@ -205,6 +205,53 @@ describe("which listings count", () => {
     expect(Object.values(report.leftOut).reduce((sum, count) => sum + count)).toBe(1);
   });
 
+  it.each<[number, number]>([
+    [111, 1],
+    [1_111, 10],
+    [111_111, 250],
+    [1_111_111, 500],
+    [123_456, 100],
+    [1_234_567, 500],
+    // Its price per m² is impossible too: what is told is that the price was made up.
+    [111_111, 1],
+  ])("leaves out a placeholder price, %d for %d m², and says so", async (price, coveredM2) => {
+    const { cell, report } = await layerFrom([...five(), listing(DOWNTOWN, 1000, { price, coveredM2 })]);
+
+    expect(cell(DOWNTOWN).listingCount).toBe(5);
+    expect(report.leftOut).toMatchObject({ placeholderPrice: 1, impossiblePrice: 0 });
+  });
+
+  it.each<[number, number]>([
+    [11, 0.1],
+    [99_999, 100],
+    [999_999, 200],
+    [222_222, 200],
+    [111_110, 100],
+    [111_112, 100],
+    [12_345, 100],
+    [123_457, 100],
+    [12_345_678, 5_000],
+  ])("takes any other price, which may be real: %d for %d m²", async (price, coveredM2) => {
+    const { cell, report } = await layerFrom([...five(), listing(DOWNTOWN, 1000, { price, coveredM2 })]);
+
+    expect(cell(DOWNTOWN).listingCount).toBe(6);
+    expect(Object.values(report.leftOut).every((count) => count === 0)).toBe(true);
+  });
+
+  it("lists every listing with a placeholder price: its price, covered area and type", async () => {
+    const placeholders = [
+      listing(DOWNTOWN, 1000, { price: 111_111, coveredM2: 250 }),
+      listing(DOWNTOWN, 1000, { price: 1_234_567, coveredM2: 400.5, propertyType: "ph" }),
+      ...Array.from({ length: 20 }, () => listing(DOWNTOWN, 1000, { price: 123_456, propertyType: "apartment" })),
+    ];
+    const { report } = await layerFrom([...five(), ...placeholders]);
+
+    const text = housingCostReportText(report);
+    expect(text).toMatch(/^Read 27 listings: 5 count, 5 houses and 0 apartments\.\nLeft out: 22 with a placeholder price\.\n/);
+    expect(text).toContain("\nWith a placeholder price: 22\n  USD 111111, 250 m², house\n  USD 1234567, 400.5 m², ph\n  USD 123456, 100 m², apartment\n");
+    expect(text.match(/^ {2}USD /gm)).toHaveLength(22);
+  });
+
   it("takes the prices right at both limits", async () => {
     const { cell } = await layerFrom([...five(), listing(DOWNTOWN, 100), listing(DOWNTOWN, 6000)]);
 
