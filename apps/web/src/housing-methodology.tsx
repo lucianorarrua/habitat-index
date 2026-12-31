@@ -135,7 +135,8 @@ export function HousingMethodology({ layer, onRetry }: { layer: Load<HousingCost
 
       <Section title="Los valores que usamos para los precios">
         <p>
-          El mínimo de avisos y los topes son <strong>provisorios</strong>. La tabla sale del mismo archivo que colorea el mapa.
+          El mínimo de avisos y los topes se fijaron con la primera lectura completa, la de diciembre de 2026. La tabla sale del mismo archivo que
+          colorea el mapa.
         </p>
         <Table caption="Parámetros del Índice de costo de vivienda" head={["Parámetro", "Valor"]}>
           <Parameter name="Tamaño del hexágono" value={values?.cellArea ?? missing}>
