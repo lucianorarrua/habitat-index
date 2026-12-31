@@ -112,7 +112,7 @@ docker compose --profile local exec -T db pg_restore -U habitat -d habitat --exi
    pnpm publish:pages
    ```
 
-   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si está pero los precios [vencieron](#cuándo-vencen-los-precios), no publica nada. Si nada cambió desde la última vez, lo dice y no sube nada.
+   Muestra la fecha de exportación de cada archivo: tiene que ser la de hoy, salvo la de `housing-cost-layer.json`, que es la del último [cálculo de los precios](#c-precios-de-vivienda). No publica si hay cambios sin commitear, o si falta algún archivo de datos o no es válido. El de los precios puede faltar: sin él, el sitio sale solo con la Capa de seguridad, aunque el publicado antes los tuviera. Si está pero los precios [vencieron](#cuándo-vencen-los-precios) o se calcularon con otra grilla que la Capa de seguridad, no publica nada. Si nada cambió desde la última vez, lo dice y no sube nada.
 
    Si una exportación se cortó de golpe y dejó un archivo `.tmp` en `apps/web/public/data/`, se puede borrar: con un archivo que no espera, no publica.
 

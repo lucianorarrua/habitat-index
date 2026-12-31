@@ -216,7 +216,7 @@ Son de la Capa de Habitabilidad. Hacia la derecha entra el azul de los precios, 
 
 **The No Good Green Rule.** Ningún Hecho es verde ni azul: se leerían como algo bueno. El verde es del panel y no aparece en la escala. Tampoco una **Franja** ni un color del cruce es verde: aprobaría un lugar donde solo se publicaron menos Hechos, o más leves. El azul es solo de los precios, también en el cruce, y no opina: el más bajo y el más alto son el mismo pigmento.
 
-**The Reserved Scale Rule.** Los tres colores de Gravedad y los cinco de cada escala de Franjas y los nueve del cruce no se usan para decorar, ni para botones, casillas o errores.
+**The Reserved Scale Rule.** Los tres colores de Gravedad, los cinco de cada escala de Franjas y los nueve del cruce no se usan para decorar, ni para botones, casillas o errores.
 
 **The Three Scales Rule.** Los óxidos son de los Hechos; el ciruela y el azul son del suelo. Las dos escalas de Franjas nunca están juntas en el mapa: donde hay que ver los dos datos a la vez se usan los nueve colores del cruce, que son solo de la Capa de Habitabilidad. Una baldosa nunca lleva un color del suelo, y una Celda nunca lleva color de Gravedad.
 
@@ -429,7 +429,7 @@ Cruza en cada hexágono los dos datos: el Índice de seguridad y el Índice de c
 
 Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más alto», «Nivel intermedio de hechos y precio más bajo», «Más hechos y precio intermedio».
 
-**Niveles.** Son los tercios de cada Capa entera, entre todas sus Celdas con Franja y no solo entre las que tienen los dos datos. Así un nivel nunca contradice a la Franja: a más Franja, igual o menos nivel. Dos Celdas con el mismo valor comparten nivel.
+**Niveles.** Son los tercios de cada Capa entera, entre todas sus Celdas con Franja y no solo entre las que tienen los dos datos. Así el orden es siempre el de la Franja: a más Franja, igual o menos nivel. Son dos divisiones distintas, y un mismo hexágono puede leer «Más hechos» y estar en la Franja 3 de seguridad, porque el tercio más alto incluye parte de ella. Dos Celdas con el mismo valor comparten nivel.
 
 **Cuándo aparece.** Solo si hay una exportación de precios, junto con el selector de Capa. Con avisos inventados lleva el mismo aviso fijo que Costo de vivienda.
 

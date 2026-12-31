@@ -30,7 +30,7 @@ export const hasColours = (layer: LayerName, isSecurityOn: boolean, security: Lo
 /** What the visitor chose: the panel that is open, if any, and the Cell that waits without one. */
 export type Choice = {
   panel?: Panel | undefined;
-  /** The Cell that was chosen on leaving the prices for the security Layer, when that one is off or not loaded: it has no colour to explain. */
+  /** The Cell that was chosen on leaving another Layer for the security one, when that one is off or not loaded: it has no colour to explain. */
   waitingCell?: string | undefined;
 };
 

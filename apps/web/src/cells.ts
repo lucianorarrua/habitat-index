@@ -7,7 +7,14 @@ export type BandedCell = Extract<SecurityCell, { status: "banded" }>;
 
 export const isBanded = (cell: SecurityCell): cell is BandedCell => cell.status === "banded";
 
-export const findCell = <Cell extends { h3: string }>({ cells }: { cells: readonly Cell[] }, h3: string): Cell | undefined => cells.find((cell) => cell.h3 === h3);
+/** The Cells of each list by their index: a Layer has thousands, and the lists look up hundreds of them each time they are drawn. */
+const indexes = new WeakMap<readonly { h3: string }[], Map<string, { h3: string }>>();
+
+export function findCell<Cell extends { h3: string }>({ cells }: { cells: readonly Cell[] }, h3: string): Cell | undefined {
+  let index = indexes.get(cells);
+  if (!index) indexes.set(cells, (index = new Map(cells.map((cell) => [cell.h3, cell]))));
+  return index.get(h3) as Cell | undefined;
+}
 
 /** The Cell (Celda) at a [longitude, latitude], whatever the map draws there; none outside the urban area. */
 export const cellAt = (layer: PaintedLayer, [longitude, latitude]: [number, number]): PaintedCell | undefined =>

@@ -62,7 +62,7 @@ Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una 
 _Code_: habitability (`crossLayers`, HabitabilityCell)
 
 **Nivel**:
-Tercio de los valores de un **Índice** en el que cae una **Celda**, entre todas las que tienen **Franja** en esa **Capa**; existe solo en el **Índice de habitabilidad**. Va del 1, el de los valores más bajos (menos **Hechos** o precio más bajo), al 3, al revés que la **Franja**, a la que nunca contradice. Dos **Celdas** con el mismo valor comparten el suyo.
+Tercio de los valores de un **Índice** en el que cae una **Celda**, entre todas las que tienen **Franja** en esa **Capa**; existe solo en el **Índice de habitabilidad**. Va del 1, el de los valores más bajos (menos **Hechos** o precio más bajo), al 3, al revés que la **Franja**: a más **Franja**, igual o menos **Nivel**, aunque los cortes no coinciden. Dos **Celdas** con el mismo valor comparten el suyo.
 _Avoid_: Franja (es otra división de los mismos valores)
 _Code_: Level
 

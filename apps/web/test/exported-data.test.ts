@@ -69,6 +69,17 @@ describe("the data that can be published", () => {
     );
   });
 
+  it.each([
+    ["size of the Cells", { h3Resolution: 9 }],
+    ["weight of the neighbors", { neighborRingWeights: [0.7, 0.5, 0.25] }],
+    ["least dwellings", { minDwellingsPerKm2: 20 }],
+  ])("refuses prices made over a grid with another %s, which cannot be crossed with the Incidents", (_, grid) => {
+    write(HOUSING_COST_DATA, housingLayerOf([]));
+    write(SECURITY, layerOf([], { parameters: grid }));
+
+    expect(() => checkData(directory, now)).toThrow(/housing-cost-layer\.json cannot be published, so nothing was: .*another grid.*pipeline housing-cost/);
+  });
+
   it("needs every other file", () => {
     rmSync(join(directory, SECURITY));
 
