@@ -28,6 +28,9 @@ function withWebLinks(incidents: ExportableIncident[], warn: (message: string) =
   });
 }
 
+/** Tells up to which day the Sources were searched for Incidents; `null` when it is not known of all of them. */
+type ScannedOn = () => Promise<string | null>;
+
 /**
  * Gathers an urban area's confirmed Incidents as they are exported, without writing them, each with its detail and the
  * Publications that support it. It covers the last `EXPORT_WINDOW_MONTHS` months, since the web downloads the
@@ -37,8 +40,10 @@ function withWebLinks(incidents: ExportableIncident[], warn: (message: string) =
  * if it still does not comply, or the urban area is not loaded, it fails.
  */
 export const collectIncidents =
-  (repo: IncidentRepository, now: () => Date = () => new Date(), warn: (message: string) => void = console.warn) =>
+  (repo: IncidentRepository, scannedOn: ScannedOn, now: () => Date = () => new Date(), warn: (message: string) => void = console.warn) =>
   async (slug: string): Promise<IncidentExport & { olderThanWindow: number }> => {
+    // Before the Incidents: a scan that ends in between must not date Incidents read without what it found.
+    const searchedOn = await scannedOn();
     const stored = await repo.exportable(slug);
     if (!stored) {
       throw new UrbanAreaNotLoaded(`No urban area "${slug}" is loaded; nothing was exported.`);
@@ -50,6 +55,7 @@ export const collectIncidents =
       version: EXPORT_SCHEMA_VERSION,
       urbanArea: slug,
       generatedAt,
+      scannedOn: searchedOn,
       incidents: incidents.map(({ coordinates, ...incident }) => ({
         ...incident,
         // A model may leave the title empty; the crime type's label is neutral too.
@@ -67,9 +73,9 @@ export const collectIncidents =
 
 /** Exports what `collectIncidents` gathers to the urban area's static file; when that fails, the target is not touched. */
 export const exportIncidents =
-  (repo: IncidentRepository, target: ExportTarget, now?: () => Date, warn?: (message: string) => void) =>
+  (repo: IncidentRepository, target: ExportTarget, scannedOn: ScannedOn, now?: () => Date, warn?: (message: string) => void) =>
   async (slug: string): Promise<IncidentExport & { olderThanWindow: number }> => {
-    const { olderThanWindow, ...content } = await collectIncidents(repo, now, warn)(slug);
+    const { olderThanWindow, ...content } = await collectIncidents(repo, scannedOn, now, warn)(slug);
     await target.writeIncidents(slug, content);
     return { ...content, olderThanWindow };
   };

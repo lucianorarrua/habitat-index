@@ -29,7 +29,7 @@ Los dos avisos del ejemplo son inventados.
 |---|---|
 | `version` | La versión de este formato: `1` |
 | `source` | `property_search` si son avisos publicados en un buscador inmobiliario; `synthetic` si son inventados |
-| `readOn` | El día en que se leyeron, `AAAA-MM-DD`. De ahí sale el mes que muestra la web. No puede ser futuro |
+| `readOn` | El día en que se leyeron, `AAAA-MM-DD`. De ahí salen el día («Precios al…») y el mes que muestra la web. No puede ser futuro |
 | `expectedCount` | Cuántos avisos en total dice la fuente que hay para lo que se leyó. Un entero mayor que 0. Es obligatorio con `property_search` y opcional con `synthetic` |
 | `propertyType` | `house`, `apartment`, `ph` o, para lo que no es una vivienda, `other` |
 | `price` | El precio pedido de venta, tal como está publicado. Los de relleno, como 111.111, van igual: los descarta el cálculo (ADR 0007) |

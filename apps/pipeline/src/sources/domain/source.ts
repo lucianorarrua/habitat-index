@@ -50,8 +50,9 @@ export type Source = { slug: string; name: string; type: SourceType; feeds: Feed
 /**
  * A configured feed and how far it has been scanned. `scannedUntil` is opaque outside the feed's
  * reader: a timestamp for RSS and sitemaps, the last ID for an ID walk; `null` before the first scan.
+ * `lastScannedAt` is when the last scan that ended well started, found anything or not; `null` while none has.
  */
-export type FeedState = Feed & { sourceSlug: string; scannedUntil: string | null };
+export type FeedState = Feed & { sourceSlug: string; scannedUntil: string | null; lastScannedAt: string | null };
 
 /** A Publication as a feed reports it; `content` is set when reading the feed already fetched the page. */
 export type DiscoveredPublication = {

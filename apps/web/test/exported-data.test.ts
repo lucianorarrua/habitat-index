@@ -20,7 +20,7 @@ describe("the data that can be published", () => {
   };
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), "habitat-data-"));
-    write(INCIDENTS, { version: EXPORT_SCHEMA_VERSION, urbanArea: "gran-santa-fe", generatedAt, incidents: [] });
+    write(INCIDENTS, { version: EXPORT_SCHEMA_VERSION, urbanArea: "gran-santa-fe", generatedAt, scannedOn: "2026-12-24", incidents: [] });
     write(SECURITY, layerOf([]));
     write(AREA, { version: URBAN_AREA_EXPORT_SCHEMA_VERSION, slug: "gran-santa-fe", name: "Gran Santa Fe", generatedAt, source: { name: "IGN", attribution: "IGN", version: "2026-12-07" } });
   });
@@ -33,6 +33,22 @@ describe("the data that can be published", () => {
     write(HOUSING_COST_DATA, housingLayerOf([]));
 
     expect(checkData(directory, now)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26" });
+  });
+
+  it("refuses the files exported before they said how recent their data is, and says how to export them again", () => {
+    write(INCIDENTS, { version: 4, urbanArea: "gran-santa-fe", generatedAt, incidents: [] });
+    expect(() => checkData(directory, now)).toThrow(/incidents\.json cannot be published, so nothing was: it was exported in another format\. .*pipeline export`$/);
+
+    write(INCIDENTS, { version: EXPORT_SCHEMA_VERSION, urbanArea: "gran-santa-fe", generatedAt, scannedOn: null, incidents: [] });
+    // Written as JSON, an undefined field is not there.
+    write(HOUSING_COST_DATA, { ...housingLayerOf([]), version: 1, readOn: undefined });
+    expect(() => checkData(directory, now)).toThrow(/housing-cost-layer\.json cannot be published, so nothing was: it was exported in another format\. .*pipeline housing-cost <file>`$/);
+  });
+
+  it("refuses prices whose day is not of their month", () => {
+    write(HOUSING_COST_DATA, housingLayerOf([], {}, { month: "2026-12", readOn: "2026-11-30" }));
+
+    expect(() => checkData(directory, now)).toThrow(/housing-cost-layer\.json cannot be published.*the day of the reading is not in its month/s);
   });
 
   it("never includes prices made with made-up listings", () => {

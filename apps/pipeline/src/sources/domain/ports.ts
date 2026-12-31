@@ -3,13 +3,14 @@ import type { FeedSurvey, NotePage, Period, SurveyedNote } from "./source-check.
 
 export interface SourceRepository {
   /**
-   * Makes `sources` the configured set: adds and updates them, keeping each kept feed's mark, and
+   * Makes `sources` the configured set: adds and updates them, keeping each kept feed's mark and date, and
    * drops the feeds no longer configured.
    */
   save(sources: Source[]): Promise<void>;
   feed(url: string): Promise<FeedState | undefined>;
   feeds(): Promise<FeedState[]>;
-  markScanned(url: string, scannedUntil: string | null): Promise<void>;
+  /** Records a scan that ended well: how far it got, and when it started. */
+  markScanned(url: string, scannedUntil: string | null, scannedAt: string): Promise<void>;
 }
 
 /** Reads a feed of a given kind, asking only for what is newer than `scannedUntil`. */

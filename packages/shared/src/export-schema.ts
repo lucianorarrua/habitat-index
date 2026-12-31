@@ -4,7 +4,10 @@ import { CRIME_TYPE_CODES } from "./taxonomy.ts";
 import { VEHICLES } from "./vehicle.ts";
 
 /** Format of the static Incidents file that the pipeline exports per urban area and the web reads. */
-export const EXPORT_SCHEMA_VERSION = 4;
+export const EXPORT_SCHEMA_VERSION = 5;
+
+/** What an exported file in the format of another version fails with, for all those that `export` writes. */
+export const OUTDATED_EXPORT_MESSAGE = "it was exported in another format. Export it again with `pnpm -F @habitat/pipeline pipeline export`";
 
 const longitude = z.number().min(-180).max(180);
 const latitude = z.number().min(-90).max(90);
@@ -51,9 +54,12 @@ export const exportedIncidentSchema = z.object({
 });
 
 export const incidentExportSchema = z.object({
-  version: z.literal(EXPORT_SCHEMA_VERSION),
+  version: z.literal(EXPORT_SCHEMA_VERSION, OUTDATED_EXPORT_MESSAGE),
   urbanArea: z.string().min(1),
+  /** When the file was written. It moves with every export, even when nothing new was searched for. */
   generatedAt: z.iso.datetime(),
+  /** Up to which day every feed was searched for Publications: that of the feed scanned longest ago. Null while any has no date. */
+  scannedOn: z.iso.date().nullable(),
   incidents: z.array(exportedIncidentSchema),
 });
 
@@ -65,7 +71,7 @@ export type IncidentExport = z.infer<typeof incidentExportSchema>;
 export const URBAN_AREA_EXPORT_SCHEMA_VERSION = 1;
 
 export const urbanAreaExportSchema = z.object({
-  version: z.literal(URBAN_AREA_EXPORT_SCHEMA_VERSION),
+  version: z.literal(URBAN_AREA_EXPORT_SCHEMA_VERSION, OUTDATED_EXPORT_MESSAGE),
   slug: z.string().min(1),
   name: z.string().min(1),
   generatedAt: z.iso.datetime(),

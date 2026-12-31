@@ -216,6 +216,8 @@ export const feeds = pgTable("feed", {
   options: jsonb("options").$type<Record<string, unknown>>().notNull(),
   /** Up to where the feed was scanned: a timestamp or an ID, as its reader defines it. */
   scannedUntil: text("scanned_until"),
+  /** When the last scan that ended well started; null while none has. */
+  lastScannedAt: timestamp("last_scanned_at", { withTimezone: true, mode: "string" }),
 });
 
 /** An item emitted by a Source (Publicación), stored raw as it was fetched. */

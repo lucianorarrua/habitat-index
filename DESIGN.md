@@ -236,8 +236,8 @@ Cantidades y fechas usan cifras tabulares. Los rótulos del mapa usan Noto Sans,
 ## Layout
 
 - **Escritorio (desde 1024px):** panel fijo a la izquierda (348px) con el selector de Capa y, debajo, los controles de la elegida, mapa en el resto, y arriba a la derecha una tarjeta flotante (372px, a 24px de los bordes) para el detalle de un Hecho o el panel de una Celda, una Zona o un Barrio. Hay una sola tarjeta a la vez, que no tapa el panel ni bloquea el mapa.
-- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda»; con Habitabilidad, «72 hexágonos con los dos datos» y «Puntaje y leyenda». El selector de Capa va en la misma barra, en una segunda línea, para comparar las tres con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
-- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. El selector de Capa va en la misma línea que el nombre, para no sacarle alto al mapa; eso, ya desde 560px de ancho. Entre 560 y 640px, si hay precios, la leyenda compacta va a la derecha de los botones de zoom, para no taparlos. Lo demás sigue como en el celular.
+- **Celular y tableta:** el mapa ocupa toda la pantalla. Arriba, una barra con el nombre, el resumen de la Capa elegida y un botón que abre una hoja con lo mismo que el panel del escritorio, menos el selector de Capa. Con Seguridad, el resumen es la cantidad de Hechos con su período y el botón dice «Capa y filtros»; con Costo de vivienda, «Precios de diciembre de 2026» y «Leyenda»; con Habitabilidad, «72 hexágonos con los dos datos» y «Puntaje y leyenda». Debajo del resumen, en una línea propia, va [de cuándo son los datos](#de-cuándo-son-los-datos), y después el selector de Capa, para comparar las tres con un toque. Abajo a la izquierda del mapa, la leyenda compacta. El detalle y los paneles suben desde abajo, ocupan como mucho el 60% del alto y dejan a la vista lo elegido.
+- **Celular acostado (desde 640px de ancho y hasta 480px de alto):** el detalle y los paneles son la misma tarjeta del escritorio, a la derecha y a 8px de los bordes, porque una hoja desde abajo casi no dejaría lugar para leer. El selector de Capa va en la misma línea que el nombre, para no sacarle alto al mapa; eso, ya desde 560px de ancho. De cuándo son los datos queda en una línea debajo. Entre 560 y 640px, si hay precios, la leyenda compacta va a la derecha de los botones de zoom, para no taparlos. Lo demás sigue como en el celular.
 - **Al girar el celular o cambiar el tamaño de la ventana,** el marcador, la Celda o la Zona que se eligió sigue en la parte libre del mapa, salvo que la persona haya movido el mapa hasta dejar de verlo.
 - Todo control táctil mide al menos 44px. Ritmo de espacios: 4, 8, 16 y 24px.
 
@@ -291,6 +291,13 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 - **Lector de pantalla:** «38 hechos: 20 de gravedad 1 a 3, 12 de 4 a 6, 6 de 7 a 10. Acercar».
 
 **The Count Is Not A Verdict Rule.** El fondo de la agrupación es neutro, sin importar cuántos Hechos tenga: cuenta lo publicado, no califica el lugar. Por eso no se tiñe de rojo ni se vuelve mancha.
+
+### De cuándo son los datos
+«Hechos al 31 dic · Precios al 31 dic», debajo del resumen, en la barra del celular y en el panel del escritorio, con cualquier Capa elegida. Va en Label 400, en el tono de apoyo del panel.
+- **Hechos:** hasta qué día se buscaron, que es el del feed escaneado hace más tiempo. Volver a exportar no la cambia.
+- **Precios:** el día en que se leyeron los avisos. Sin precios, va solo la de los Hechos.
+- **El año** aparece solo cuando no es el actual: «Precios al 31 dic 2026». Con los dos años, sigue entrando en una línea de 360px. Una fecha nunca se corta entre dos líneas.
+- **Si no se sabe hasta cuándo se buscaron los Hechos,** porque algún feed no tiene un escaneo terminado, esa parte no aparece. Nunca se pone la fecha de exportación en su lugar.
 
 ### Selector de Capa
 Arriba de todo en el panel, y en la barra del celular: «Seguridad», «Costo de vivienda» y «Habitabilidad», con la misma forma que el período. Se ve una Capa por vez. Cada opción ocupa lo que mide su nombre, para que entren las tres en un celular de 360px; si falta lugar, «Costo de vivienda» pasa a dos líneas y ningún nombre se corta.
@@ -499,7 +506,7 @@ En `/metodologia`, para leer y no para operar. Explica los tres índices, cada u
 
 ### Filtros
 Van en el bloque «Hechos en el mapa», así que se ven solo con Seguridad elegida. Cambian los marcadores, la lista y el panel de Barrio, nunca la Capa.
-- **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación, que se muestra debajo («Datos al 24/12/2026. El mapa cubre los últimos 24 meses»). Arranca en 12. No hay un período más largo porque la exportación llega hasta ahí: la web baja el archivo entero, y sin límite pesaría más cada día. La cantidad de Hechos siempre dice su período: «64 hechos en Gran Santa Fe, últimos 12 meses».
+- **Período:** 3, 12 o 24 meses, contados hacia atrás desde la fecha de exportación. Debajo dice «El mapa cubre los últimos 24 meses.» Arranca en 12. No hay un período más largo porque la exportación llega hasta ahí: la web baja el archivo entero, y sin límite pesaría más cada día. La cantidad de Hechos siempre dice su período: «64 hechos en Gran Santa Fe, últimos 12 meses».
 - **Tipo de delito:** una casilla por grupo, con su baldosa y la cantidad de Hechos del período. Cada grupo se despliega para elegir tipos sueltos; si están marcados solo algunos, la casilla queda en estado intermedio.
 - Cada cambio se aplica en el momento, sin botón. Si el mapa queda vacío, se dice por qué: ningún Hecho coincide, o los que coinciden no tienen una ubicación precisa. Se ofrece restablecer los filtros solo si no son los iniciales.
 - Al pie: la escala de Gravedad, con sus tres rangos rotulados, y el alcance de los datos («Solo hechos publicados por medios locales y ubicados con precisión. Que un lugar no tenga marcas no quiere decir que no haya pasado nada»). Si hay Hechos sin marcador, sigue el botón «Ver los que no tienen marcador».

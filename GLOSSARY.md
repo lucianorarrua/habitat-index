@@ -89,7 +89,7 @@ _Avoid_: Medio, origen; tampoco **Feed**, que es uno de sus canales
 _Code_: Source
 
 **Feed**:
-Canal por el que se lee una **Fuente**: un RSS, un sitemap o un recorrido de notas por ID. Una Fuente tiene uno o más, y cada uno guarda su propia marca de "escaneado hasta" (`scannedUntil`), para que cada escaneo pida solo lo nuevo.
+Canal por el que se lee una **Fuente**: un RSS, un sitemap o un recorrido de notas por ID. Una Fuente tiene uno o más, y cada uno guarda su propia marca de "escaneado hasta" (`scannedUntil`), para que cada escaneo pida solo lo nuevo, y cuándo empezó el último escaneo que terminó bien (`lastScannedAt`).
 _Code_: Feed
 
 **Publicación**:

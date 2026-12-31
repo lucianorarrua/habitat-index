@@ -99,10 +99,10 @@ describe("export the housing cost Layer", () => {
     expect(cell(DOWNTOWN).medianUsdPerM2).toBe(1051);
   });
 
-  it("carries the month, the source and the parameters, credits the census, and no listing", async () => {
+  it("carries the day of the reading and its month, the source and the parameters, credits the census, and no listing", async () => {
     const { layer } = await layerFrom(listings(DOWNTOWN, [1000, 1000, 1000, 1000, 1000], { url: "https://example.com/1" }));
 
-    expect(layer).toMatchObject({ version: 1, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), month: "2026-12", listingSource: "synthetic", parameters });
+    expect(layer).toMatchObject({ version: 2, urbanArea: "gran-santa-fe", generatedAt: NOW.toISOString(), month: "2026-12", readOn: "2026-12-26", listingSource: "synthetic", parameters });
     expect(layer.sources).toEqual([{ id: "census", name: "Census", attribution: "Whoever made it", version: "1.3.1" }]);
     const text = await readFile(join(target, "gran-santa-fe", "housing-cost-layer.json"), "utf8");
     expect(text).not.toMatch(/example\.com|price"|coveredM2|location/);

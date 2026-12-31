@@ -5,7 +5,8 @@ import { bandCount, bandScaleSchema, cellIndexSchema, layerGridParameters, layer
  * Format of the static file with an urban area's housing cost Layer (Capa del Índice de costo de vivienda), next to the
  * Incidents one. It carries no listing (Aviso): only, for each Cell, the median and how many listings are behind it.
  */
-export const HOUSING_COST_LAYER_SCHEMA_VERSION = 1;
+export const HOUSING_COST_LAYER_SCHEMA_VERSION = 2;
+const OUTDATED_PRICES_MESSAGE = "it was exported in another format. Export it again with `pnpm -F @habitat/pipeline pipeline housing-cost <file>`";
 
 /**
  * Where the listings come from. `synthetic` ones are made up, to develop with: the web says so and a Layer made with
@@ -58,17 +59,20 @@ export type HousingCostMap = z.infer<typeof housingCostMapSchema>;
 
 export const housingCostLayerExportSchema = z
   .object({
-    version: z.literal(HOUSING_COST_LAYER_SCHEMA_VERSION),
+    version: z.literal(HOUSING_COST_LAYER_SCHEMA_VERSION, OUTDATED_PRICES_MESSAGE),
     urbanArea: z.string().min(1),
     generatedAt: z.iso.datetime(),
     /** The month the listings were active in, as "2026-12". */
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    /** The day the listings were read, in that month. */
+    readOn: z.iso.date(),
     listingSource: z.enum(LISTING_SOURCES),
     parameters: housingCostParametersSchema,
     /** Sources to credit on the map, besides that of the listings and that of the polygon. */
     sources: z.array(layerSourceSchema),
     byDwellingType: z.object({ all: housingCostMapSchema, house: housingCostMapSchema, apartment: housingCostMapSchema }),
   })
+  .refine(({ month, readOn }) => readOn.startsWith(month), "the day of the reading is not in its month")
   .refine(
     ({ parameters, byDwellingType }) => DWELLING_TYPES.every((type) => byDwellingType[type].cells.every(({ band }) => band === null || band <= bandCount(parameters.bandScale))),
     "a Cell's Band is not on the scale",

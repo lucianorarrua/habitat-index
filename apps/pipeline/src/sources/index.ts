@@ -1,7 +1,7 @@
 export { NO_SECTION } from "./domain/source.ts";
 export type { DiscoveredPublication, Feed, FeedScan, FeedState, Lt10IdWalkFeed, RssFeed, SitemapFeed, Source, SourceType } from "./domain/source.ts";
 export type { FeedReader, FeedReaders, PublicationQueue, SourceRepository } from "./domain/ports.ts";
-export { FeedNotConfigured, listFeeds, loadSources, scanFeed } from "./application/use-cases.ts";
+export { FeedNotConfigured, listFeeds, loadSources, scanFeed, scannedOn } from "./application/use-cases.ts";
 export { drizzleSourceRepository } from "./infrastructure/drizzle-repository.ts";
 export { rssReader } from "./infrastructure/rss-reader.ts";
 export { sitemapReader } from "./infrastructure/sitemap-reader.ts";

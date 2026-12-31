@@ -1,4 +1,4 @@
-import { type DwellingType, type ExportedIncident, type HousingCostLayerExport, isPrecise, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
+import { dayOf, type DwellingType, type ExportedIncident, type HousingCostLayerExport, isPrecise, type SecurityCell, type SecurityLayerExport } from "@habitat/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Attribution, FoldedAttribution } from "./attribution.tsx";
 import { CompactLegend } from "./band-row.tsx";
@@ -8,6 +8,7 @@ import { CellPanel } from "./cell-panel.tsx";
 import { cellAt, cellNamer, findCell } from "./cells.ts";
 import { cellOutline } from "./chosen-on-map.ts";
 import { CompactCrossLegend } from "./cross-table.tsx";
+import { DataDates } from "./data-dates.tsx";
 import { groupOf } from "./crime-groups.ts";
 import { FilterPanel } from "./filter-panel.tsx";
 import { areDefault, DEFAULT_FILTERS, inPeriod, leavesTypesOut, periodText } from "./filters.ts";
@@ -344,7 +345,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
         onChange={setFilters}
         incidents={mappable}
         hasOther={hasOther}
-        generatedAt={generatedAt}
+        hasData={isReady}
         withoutPlace={withoutPlace}
         onOpenWithoutPlace={openNeighborhoods}
       />
@@ -387,6 +388,11 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
           <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-3 font-semibold text-shell desktop:hidden" onClick={openFilters}>
             {texts.sheet}
           </button>
+          <DataDates
+            scannedOn={isReady ? load.data.scannedOn : undefined}
+            readOn={housing?.status === "ready" ? housing.data.readOn : undefined}
+            today={dayOf(new Date().toISOString())}
+          />
           {housing && (
             // Under the name on an upright phone, on its same line on one lying down, whose map has no height to spare.
             <div className="basis-full pr-2 small-lying:w-64 small-lying:basis-auto small-lying:pr-0 beside:basis-auto beside:pr-0 max-desktop:beside:w-72 desktop:mt-5">

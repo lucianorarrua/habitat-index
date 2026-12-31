@@ -66,6 +66,7 @@ import {
   noteReader,
   rssReader,
   scanFeed,
+  scannedOn,
   sitemapReader,
   type SourceCheckSettings,
 } from "./sources/index.ts";
@@ -96,7 +97,7 @@ export type PipelineOptions = {
    * its indexes are computed, and its slug, which the worker exports.
    */
   urbanArea: Pick<UrbanArea, "slug" | "cities" | "securityIndex" | "housingCost">;
-  /** Monthly model budget, and the clock that every budget and the export read, overridable for tests. */
+  /** Monthly model budget, and the clock that every budget, the scans and the export read, overridable for tests. */
   assessment?: { monthlyBudgetUsd?: number; now?: () => Date };
   /** The history the backfill covers, apart from the jobs and the monthly budget; without it, every Publication is current. */
   history?: HistoryWindow;
@@ -161,7 +162,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
 
   const feeds = listFeeds(sources);
   const stages = {
-    scanFeed: scanFeed(sources, readers, pgBossPublicationQueue(jobs)),
+    scanFeed: scanFeed(sources, readers, pgBossPublicationQueue(jobs), assessment?.now),
     storePublication: storePublication(publications, httpPageFetcher(http)),
     assessPublications: assessPublications(assessments, monthly, llm),
     geocodeIncidents: (limit?: number) => geocodeIncidents(placements, geocoders())(limit),
@@ -172,7 +173,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
   // The sweep, and the `assess` command, leave alone the Publications their own job is about to assess.
   const sweep = assessPending(assessments, stages.assessPublications, () => publicationsBeingAssessed(jobs), history?.until);
 
-  const writeIncidents = exportIncidents(incidents, fileExportTarget(exportDirectory), assessment?.now);
+  const writeIncidents = exportIncidents(incidents, fileExportTarget(exportDirectory), scannedOn(sources), assessment?.now);
   const layerAreas = drizzleLayerAreaRepository(db);
   const layerTarget = fileLayerExportTarget(exportDirectory);
   /**
@@ -195,7 +196,7 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
 
   /** Measures the index over the Incidents an export would write now. It writes nothing, in the database or in files. */
   const analyzeIndex = async (slug: string, options?: { radiusMeters?: number }) => {
-    const collected = await collectIncidents(incidents, assessment?.now)(slug);
+    const collected = await collectIncidents(incidents, scannedOn(sources), assessment?.now)(slug);
     return analyzeSecurityIndex(layerAreas, urbanArea.securityIndex)(collected, options);
   };
 

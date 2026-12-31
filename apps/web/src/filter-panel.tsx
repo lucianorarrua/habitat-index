@@ -1,8 +1,7 @@
-import { CRIME_TYPES, type CrimeType, dayOf, EXPORT_WINDOW_MONTHS, type ExportedIncident } from "@habitat/shared";
+import { CRIME_TYPES, type CrimeType, EXPORT_WINDOW_MONTHS, type ExportedIncident } from "@habitat/shared";
 import { useId, useMemo, useState } from "react";
 import { BlockToggle } from "./block-toggle.tsx";
 import { CRIME_GROUPS, type CrimeGroup } from "./crime-groups.ts";
-import { formatDay } from "./dates.ts";
 import { type Filters, PERIODS, withTypes } from "./filters.ts";
 import { ChevronIcon } from "./icons.tsx";
 import { Segments } from "./segments.tsx";
@@ -22,8 +21,8 @@ type Props = {
   incidents: ExportedIncident[];
   /** Whether the export has any Incident of the group "Otros", in the period or not, on the map or not: it filters them all. */
   hasOther: boolean;
-  /** When the data was exported. Without data there are no counts: a 0 would say that nothing happened. */
-  generatedAt: string | undefined;
+  /** Whether the Incidents are loaded. Without them there are no counts: a 0 would say that nothing happened. */
+  hasData: boolean;
   /** How many Incidents pass the filters but have no precise place, so the map cannot show them. */
   withoutPlace: number;
   /** Opens the list of neighborhoods, where the ones without a mark are. */
@@ -31,8 +30,7 @@ type Props = {
 };
 
 /** The second block of the panel: the marks, their filters (period and crime types) and how to read them. Every change applies at once. */
-export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange, incidents, hasOther, generatedAt, withoutPlace, onOpenWithoutPlace }: Props) {
-  const hasData = generatedAt !== undefined;
+export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange, incidents, hasOther, hasData, withoutPlace, onOpenWithoutPlace }: Props) {
   const counts = useMemo(() => {
     const byType = new Map<CrimeType, number>();
     for (const { crimeType } of incidents) byType.set(crimeType, (byType.get(crimeType) ?? 0) + 1);
@@ -47,11 +45,7 @@ export function FilterPanel({ showsMarks, onShowsMarksChange, filters, onChange,
       </div>
       <div>
         <Segments legend="Período" options={PERIOD_OPTIONS} value={filters.period} onChange={(period) => onChange({ ...filters, period })} />
-        {hasData && (
-          <p className="mt-2 text-label text-shell-muted tabular-nums">
-            Datos al {formatDay(dayOf(generatedAt))}. El mapa cubre los últimos {EXPORT_WINDOW_MONTHS} meses.
-          </p>
-        )}
+        {hasData && <p className="mt-2 text-label text-shell-muted tabular-nums">El mapa cubre los últimos {EXPORT_WINDOW_MONTHS} meses.</p>}
       </div>
 
       <fieldset>

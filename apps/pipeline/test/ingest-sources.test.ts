@@ -235,7 +235,7 @@ describe("ingest a Source's feeds", () => {
     await pipeline.loadSources([AIRE]);
 
     expect(await pipeline.feeds()).toEqual([
-      { kind: "rss", url: FEED, schedule: "0 * * * *", sourceSlug: "aire", scannedUntil: robbery.publishedAt },
+      { kind: "rss", url: FEED, schedule: "0 * * * *", sourceSlug: "aire", scannedUntil: robbery.publishedAt, lastScannedAt: expect.any(String) },
     ]);
   });
 });

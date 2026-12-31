@@ -1,0 +1,1 @@
+ALTER TABLE "feed" ADD COLUMN "last_scanned_at" timestamp with time zone;

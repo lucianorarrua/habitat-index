@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OUTDATED_EXPORT_MESSAGE } from "./export-schema.ts";
 import { EXPORT_WINDOW_MONTHS } from "./export-window.ts";
 import { bandCount, bandScaleSchema, cellIndexSchema, layerGridParameters, layerSourceSchema, layerZoneSchema, zonesCover } from "./layer-schema.ts";
 
@@ -57,7 +58,7 @@ export type CellStatus = SecurityCell["status"];
 
 export const securityLayerExportSchema = z
   .object({
-    version: z.literal(SECURITY_LAYER_SCHEMA_VERSION),
+    version: z.literal(SECURITY_LAYER_SCHEMA_VERSION, OUTDATED_EXPORT_MESSAGE),
     urbanArea: z.string().min(1),
     /** The same instant as the Incidents export it was computed from. */
     generatedAt: z.iso.datetime(),

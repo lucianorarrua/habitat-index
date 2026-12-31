@@ -8,6 +8,10 @@ import { DATA, HOUSING_COST_DATA } from "./site-files.ts";
 /** A stale export fails once per Incident: the start of the error is enough. */
 const MAX_DETAIL = 500;
 
+/** What the schema says of a file in another format, without what else fails because of it. */
+const outdatedMessage = (cause: unknown): string | undefined =>
+  (cause as { issues?: { path: PropertyKey[]; message: string }[] }).issues?.find(({ path }) => path[0] === "version")?.message;
+
 /** How many months after the one of their listings prices can still be published. */
 const PRICES_VALID_MONTHS = 3;
 
@@ -69,7 +73,7 @@ export function checkData(directory: string, now: string): { file: string; expor
       }
       return { file, exportedOn: dayOf(generatedAt) };
     } catch (cause) {
-      const detail = (cause instanceof Error ? cause.message : String(cause)).slice(0, MAX_DETAIL);
+      const detail = (outdatedMessage(cause) ?? (cause instanceof Error ? cause.message : String(cause))).slice(0, MAX_DETAIL);
       throw new Error(`apps/web/public/${file} cannot be published, so nothing was: ${detail}`, { cause });
     }
   });
