@@ -39,7 +39,7 @@ Hasta entonces era de 5, elegido con una muestra incompleta que no se publicó.
 
 **Los topes quedaron como estaban**, revisados con la misma lectura. Dejan afuera 54 avisos, que parecen datos mal cargados: la mayoría tiene un precio o una superficie de 1. Los que cuentan van de 124 a 5.714 USD/m², y los de afuera más cercanos tienen 81 y 7.500: mover un poco los topes no cambia nada.
 
-**Los precios de relleno se descartan desde el 2026-12-31** ([#101](https://github.com/lucianorarrua/habitat-index/issues/101)), porque los topes no alcanzan: un precio inventado puede dar un valor por m² creíble. En esa lectura son 3, todos casas, y uno contaba, el de USD 111.111 (415 USD/m²). Los números de arriba ya están medidos sin ellos, y el mínimo sigue en 3. La regla se aplica al calcular y no al armar el archivo de avisos, para que sea pública y los comandos listen cada aviso que saca.
+**Los precios de relleno se descartan desde el 2026-12-31** ([#101](https://github.com/lucianorarrua/habitat-index/issues/101)), porque los topes no alcanzan: un precio inventado puede dar un valor por m² creíble. En esa lectura son 3, todos casas, y uno contaba porque su valor por m² caía dentro de los topes. Los números de arriba ya están medidos sin ellos, y el mínimo sigue en 3. La regla se aplica al calcular y no al armar el archivo de avisos, para que sea pública y los comandos listen cada aviso que saca.
 
 ## Consequences
 
