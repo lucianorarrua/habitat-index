@@ -4,7 +4,7 @@ import { SECURITY_BANDS } from "./bands.ts";
 import { CellRow, Group, UNNAMED_CELL } from "./cell-rows.tsx";
 import { listCells } from "./cells.ts";
 import { weightedSumNote } from "./figure.tsx";
-import { countCells, countIncidents, formatNumber, formatSum } from "./text.ts";
+import { countCells, countIncidents, formatNumber, formatSum, UNCOMPARED_INCIDENTS_TEXT } from "./text.ts";
 
 type Props = {
   layer: SecurityLayerExport;
@@ -16,7 +16,7 @@ type Props = {
 
 /** The security Layer without the map: its Cells by Band, each one a way into its panel. */
 export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
-  const { bands, insufficient, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
+  const { bands, withOwnIncidents, withOnlyNearbyIncidents, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
   const row = (cell: SecurityCell, facts: string) => (
     <CellRow key={cell.h3} name={nameOf(cell) ?? (incidentsStatus ? "Hexágono" : UNNAMED_CELL)} facts={facts} onOpen={() => onSelect(cell)} />
   );
@@ -38,9 +38,14 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
           )}
         </Group>
       ))}
-      {insufficient.length > 0 && (
+      {withOwnIncidents.length > 0 && (
+        <Group title={UNCOMPARED_INCIDENTS_TEXT} note="Tienen hechos adentro, pero no los suficientes para comparar">
+          <ul>{withOwnIncidents.map((cell) => row(cell, insideText(cell)))}</ul>
+        </Group>
+      )}
+      {withOnlyNearbyIncidents.length > 0 && (
         <Group title="Datos insuficientes" note="Tienen hechos cerca, pero no los suficientes para comparar">
-          <ul>{insufficient.map((cell) => row(cell, `${countIncidents(cell.incidentCount)} cerca.`))}</ul>
+          <ul>{withOnlyNearbyIncidents.map((cell) => row(cell, `${countIncidents(cell.incidentCount)} cerca.`))}</ul>
         </Group>
       )}
       {withoutIncidents + nonResidential > 0 && (
@@ -51,6 +56,12 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
 }
 
 const countingText = (count: number): string => `${countIncidents(count)} ${count === 1 ? "cuenta" : "cuentan"}`;
+
+/** How many Incidents are in a Cell, and how many more around it. */
+function insideText({ incidentCount, ownIncidentCount }: SecurityCell): string {
+  const around = incidentCount - ownIncidentCount;
+  return `${countIncidents(ownIncidentCount)} adentro${around > 0 ? ` y ${countIncidents(around)} cerca` : ""}.`;
+}
 
 /** How many Cells have no Band and are not in the list, and why. */
 function othersText(withoutIncidents: number, nonResidential: number): string {

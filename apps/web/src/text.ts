@@ -75,3 +75,6 @@ export const vehicleText = ({ crimeType, vehicle }: ExportedIncident): string | 
 
 export const dateText = ({ occurredOn, occurredOnApproximate }: ExportedIncident): string =>
   `${formatDay(occurredOn)}${occurredOnApproximate ? " (fecha aproximada)" : ""}`;
+
+/** What every view of the security Layer calls a Cell with insufficient data that has some Incident in it. */
+export const UNCOMPARED_INCIDENTS_TEXT = "Hubo hechos, faltan datos para compararlo";

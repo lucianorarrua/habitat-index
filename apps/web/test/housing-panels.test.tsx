@@ -111,6 +111,10 @@ describe("the block of the prices", () => {
     expect(markup.match(/href="[^"]*"/g)).toEqual(['href="/metodologia#costo-de-vivienda"']);
   });
 
+  it("has a single hatch, since its Cells have no Incidents", () => {
+    expect(read(block({ status: "ready", data: layer }))).toContain("Datos insuficientes | Sin marca: casi no hay viviendas |");
+  });
+
   it("shows no colours for a type that no Cell has enough listings of", () => {
     const text = read(block({ status: "ready", data: layer }, "apartment"));
 
