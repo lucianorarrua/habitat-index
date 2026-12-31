@@ -47,12 +47,15 @@ export const Attribution = (props: Props) => (
 );
 
 /** As tall as the line, for a finger. The ring of the focus goes inside: outside, the edge of the screen would cut it. */
-const IN_LINE = "inline-block min-w-11 px-1 text-center outline-offset-[-3px]";
+const CREDIT_CONTROL = "inline-block min-w-11 px-1 text-center outline-offset-[-3px]";
 
 /** The credits on a phone: the two of the map in one line under it, and all of them in the sheet that "Fuentes" opens. */
 export function FoldedAttribution(props: Props) {
   const sheet = useRef<HTMLDialogElement>(null);
-  /** After turning into a desktop with the sheet open, the button that opened it is gone: the map takes the focus. */
+  /**
+   * Safari does not focus a button when it is tapped, so closing the sheet may leave the focus nowhere: it goes to the
+   * button. After turning into a desktop with the sheet open, that button is gone, and the map takes it.
+   */
   const onClosed = () => {
     if (document.activeElement === document.body) focusOn(["[data-opens-credits]"]);
   };
@@ -60,15 +63,15 @@ export function FoldedAttribution(props: Props) {
   return (
     <>
       <footer className="shrink-0 bg-surface px-3 text-credit leading-11 text-ink desktop:hidden">
-        <ExternalLink className={IN_LINE} href={OPENSTREETMAP_URL}>
+        <ExternalLink className={CREDIT_CONTROL} href={OPENSTREETMAP_URL}>
           © OpenStreetMap
         </ExternalLink>{" "}
         ·{" "}
-        <ExternalLink className={IN_LINE} href={OPENMAPTILES_URL}>
+        <ExternalLink className={CREDIT_CONTROL} href={OPENMAPTILES_URL}>
           OpenMapTiles
         </ExternalLink>{" "}
         ·{" "}
-        <button type="button" data-opens-credits aria-haspopup="dialog" className={`${IN_LINE} underline hover:decoration-2`} onClick={() => sheet.current?.showModal()}>
+        <button type="button" data-opens-credits aria-haspopup="dialog" className={`${CREDIT_CONTROL} underline hover:decoration-2`} onClick={() => sheet.current?.showModal()}>
           Fuentes
         </button>
       </footer>
