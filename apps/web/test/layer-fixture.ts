@@ -3,11 +3,11 @@ import { type SecurityCell, type SecurityIndexParameters, SECURITY_LAYER_SCHEMA_
 type BandedCell = Extract<SecurityCell, { status: "banded" }>;
 
 export const banded = (h3: string, over: Partial<BandedCell> = {}): SecurityCell => ({
-  h3, status: "banded", band: 1, weightedSum: 9.5, incidentCount: 3, topIncidents: [], ...over,
+  h3, status: "banded", band: 1, weightedSum: 9.5, incidentCount: 3, ownIncidentCount: 1, topIncidents: [], ...over,
 });
 
-export const withoutBand = (h3: string, status: "insufficient_data" | "non_residential", incidentCount = 0): SecurityCell => ({
-  h3, status, band: null, weightedSum: null, incidentCount, topIncidents: [],
+export const withoutBand = (h3: string, status: "insufficient_data" | "non_residential", incidentCount = 0, ownIncidentCount = 0): SecurityCell => ({
+  h3, status, band: null, weightedSum: null, incidentCount, ownIncidentCount, topIncidents: [],
 });
 
 /** Any closed outline: only a test about the drawing of a Zone needs its real one. */
@@ -31,6 +31,7 @@ export const layerOf = (cells: SecurityCell[], { parameters, ...changes }: Chang
     halfLifeMonths: 12,
     cutoffMonths: 24,
     bandScale: { kind: "quantiles", count: 5 },
+    neighborhoodRadiusMeters: 800,
     ...parameters,
   },
   sources: [],

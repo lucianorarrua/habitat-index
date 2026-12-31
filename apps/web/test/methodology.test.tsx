@@ -63,6 +63,25 @@ describe("the values of the methodology page", () => {
     expect(text).not.toContain("porque cambiaron los demás");
   });
 
+  it("say what share of the hexagons each Band takes", () => {
+    const text = read(ready(layer({ bandScale: { kind: "shares", shares: [10, 15, 25, 25, 25] } })));
+
+    expect(text).toMatch(/Franjas [^|]*\| 5, desde la 1: 10 %, 15 %, 25 %, 25 % y 25 % de los hexágonos/);
+    expect(text).toContain("el primero es el 10 % con las sumas más altas, y los que siguen tienen el 15 %, 25 %, 25 % y 25 %.");
+    expect(text).toContain("porque cambiaron los demás");
+  });
+
+  it("say how the Incidents known only by neighborhood count, or that they do not", () => {
+    const counted = read(ready(layer({ neighborhoodRadiusMeters: 800 })));
+    expect(counted).toContain("(800 m a la redonda)");
+    expect(counted).toMatch(/Ubicados solo por Barrio [^|]*\| 800 m/);
+
+    const leftOut = read(ready(layer({ neighborhoodRadiusMeters: 0 })));
+    expect(leftOut).toContain("Los ubicados solo por Barrio. No se sabe");
+    expect(leftOut).not.toContain("a la redonda");
+    expect(leftOut).toMatch(/Ubicados solo por Barrio [^|]*\| No cuentan/);
+  });
+
   it("make up the example, whose weights add up", () => {
     const text = read(ready(layer()));
 
@@ -108,14 +127,15 @@ const TEXT = [
   "Es por superficie, no por cantidad de habitantes.",
   "En el borde, la suma puede quedar algo baja.",
   "Un parque o una laguna puede figurar como residencial.",
-  "Los ubicados solo por Barrio.",
+  "Los ubicados solo por Barrio",
   "Los pendientes de revisión.",
   "Celda con datos insuficientes",
+  "Hubo hechos, faltan datos para compararlo",
   "Celda no residencial",
   "en la parte que está dentro de Gran Santa Fe",
   "Si la fecha es aproximada, se cuenta desde esa fecha.",
   "INDEC, Censo 2022",
-  "provisorios",
+  "pueden cambiar",
 ];
 
 describe("the methodology page without the Layer", () => {

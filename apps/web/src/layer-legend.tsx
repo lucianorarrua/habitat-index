@@ -2,8 +2,9 @@ import type { SecurityIndexParameters } from "@habitat/shared";
 import type { CSSProperties, ReactNode } from "react";
 import { BandRow } from "./band-row.tsx";
 import { SECURITY_BANDS } from "./bands.ts";
-import { GROUND, HATCHED_SAMPLE } from "./ground.ts";
+import { CROSSED_SAMPLE, GROUND, HATCHED_SAMPLE } from "./ground.ts";
 import { MethodologyLink } from "./methodology-link.tsx";
+import { UNCOMPARED_INCIDENTS_TEXT } from "./text.ts";
 
 /** The scale of Bands of the security index, from the fewest or mildest Incidents to the most or worst. */
 export const SecurityScale = ({ bandScale }: Pick<SecurityIndexParameters, "bandScale">) => (
@@ -30,7 +31,7 @@ export function LayerLegend({ parameters }: { parameters: SecurityIndexParameter
   return (
     <div className="text-label text-shell-muted">
       <SecurityScale bandScale={parameters.bandScale} />
-      <UnbandedSamples />
+      <UnbandedSamples withIncidents />
       <p className="mt-3">
         Compara partes de Gran Santa Fe entre sí, con todos los tipos de delito de los últimos {parameters.cutoffMonths} meses. Los filtros de
         abajo no lo cambian. <span className="text-surface"><MethodologyLink /></span>
@@ -49,10 +50,11 @@ const Sample = ({ style, children }: { style: CSSProperties; children: ReactNode
   </li>
 );
 
-/** The two kinds of Cells with no Band, the same in every Layer. */
-export const UnbandedSamples = () => (
+/** The kinds of Cells with no Band. Only the security Layer, `withIncidents`, tells apart those that have some in them. */
+export const UnbandedSamples = ({ withIncidents = false }: { withIncidents?: boolean }) => (
   <ul className="mt-3 flex flex-col gap-2 text-surface">
     <Sample style={HATCHED_SAMPLE}>Datos insuficientes</Sample>
+    {withIncidents && <Sample style={CROSSED_SAMPLE}>{UNCOMPARED_INCIDENTS_TEXT}</Sample>}
     <Sample style={{ backgroundColor: GROUND }}>Sin marca: casi no hay viviendas</Sample>
   </ul>
 );

@@ -27,6 +27,8 @@ export type ListingReading = {
   source: ListingSource;
   /** The day they were read, in Santa Fe. */
   readOn: string;
+  /** How many listings the source says there are for what was read, if known. */
+  expectedCount?: number | undefined;
   listings: Listing[];
   malformed: MalformedListing[];
 };

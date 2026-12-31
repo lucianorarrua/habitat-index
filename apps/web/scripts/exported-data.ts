@@ -8,15 +8,32 @@ import { DATA, HOUSING_COST_DATA } from "./site-files.ts";
 /** A stale export fails once per Incident: the start of the error is enough. */
 const MAX_DETAIL = 500;
 
-/** The housing cost Layer as it can be published: only one made with real listings, whatever other sources there come to be. */
-function publishableHousingCostLayer(content: unknown) {
+/** How many months after the one of their listings prices can still be published. */
+const PRICES_VALID_MONTHS = 3;
+
+/** Months counted from year 0, to subtract them across years; takes "2026-12" or a day in it. */
+function monthNumber(date: string): number {
+  const [year, month] = date.split("-").map(Number) as [number, number];
+  return year * 12 + month;
+}
+
+/**
+ * The housing cost Layer as it can be published: only one made with real listings, whatever other sources there come to
+ * be, and whose prices have not expired at the instant `now`.
+ */
+function publishableHousingCostLayer(content: unknown, now: string) {
   const layer = parseHousingCostLayer(content);
   if (layer.listingSource !== "property_search") throw new Error("it was made with made-up listings, to develop with. Delete it, or export it again from real ones");
+  if (monthNumber(dayOf(now)) - monthNumber(layer.month) > PRICES_VALID_MONTHS) {
+    throw new Error(
+      `its prices are from ${layer.month}, and they can only be published until ${PRICES_VALID_MONTHS} months later. Compute them again from new listings with \`pnpm -F @habitat/pipeline pipeline housing-cost <file>\`, or delete the file to publish only the security Layer`,
+    );
+  }
   return layer;
 }
 
 /** How the web reads each exported file. */
-const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content: unknown) => { generatedAt: string }> = {
+const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content: unknown, now: string) => { generatedAt: string }> = {
   "data/gran-santa-fe/incidents.json": (content) => incidentExportSchema.parse(content),
   "data/gran-santa-fe/security-layer.json": parseSecurityLayer,
   "data/gran-santa-fe/urban-area.json": (content) => urbanAreaExportSchema.parse(content),
@@ -25,9 +42,9 @@ const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content
 
 /**
  * The exported files under `directory`, which is `public/`, and the date of each. Fails unless the web can read them all
- * and they can be public. Only that of the housing cost Layer may be missing.
+ * and they can be public at the instant `now`. Only that of the housing cost Layer may be missing.
  */
-export function checkData(directory: string): { file: string; exportedOn: string }[] {
+export function checkData(directory: string, now: string): { file: string; exportedOn: string }[] {
   const missing = DATA.filter((file) => !existsSync(join(directory, file)));
   if (missing.length > 0) {
     throw new Error(
@@ -37,7 +54,7 @@ export function checkData(directory: string): { file: string; exportedOn: string
   const files: (keyof typeof PARSERS)[] = existsSync(join(directory, HOUSING_COST_DATA)) ? [...DATA, HOUSING_COST_DATA] : [...DATA];
   return files.map((file) => {
     try {
-      const { generatedAt } = PARSERS[file](JSON.parse(readFileSync(join(directory, file), "utf8")));
+      const { generatedAt } = PARSERS[file](JSON.parse(readFileSync(join(directory, file), "utf8")), now);
       return { file, exportedOn: dayOf(generatedAt) };
     } catch (cause) {
       const detail = (cause instanceof Error ? cause.message : String(cause)).slice(0, MAX_DETAIL);
