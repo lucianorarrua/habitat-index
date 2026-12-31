@@ -1,4 +1,5 @@
 import type { HousingCostCell, HousingCostLayerExport, SecurityCell, SecurityLayerExport } from "@habitat/shared";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { findCell } from "../src/cells.ts";
@@ -15,6 +16,9 @@ import { read as readMarkup } from "./read-markup.ts";
 const [A, B, C, D, E] = ["88b24d36e7fffff", "88b24d36e3fffff", "88b24d3447fffff", "88b24d36e1fffff", "88b24d36ebfffff"] as const;
 const read = (node: Parameters<typeof readMarkup>[0]) => readMarkup(node).replaceAll("\u00a0", " ");
 const nothing = () => {};
+
+type BlockProps = ComponentProps<typeof HabitabilityBlock>;
+const BLOCK: Omit<BlockProps, "load"> = { priceWeight: 50, onPriceWeightChange: nothing, onRetry: nothing, nameOf: () => null, namesStatus: undefined, chosen: undefined, onSelect: nothing };
 
 const crossed = (security: SecurityCell[], prices: HousingCostCell[]): Crossed => crossOf(layerOf(security), housingLayerOf(prices));
 
@@ -78,7 +82,8 @@ describe("the panel of a Cell in the crossing", () => {
 });
 
 describe("the block of the crossing", () => {
-  const block = (load: Load<Crossed>) => <HabitabilityBlock load={load} priceWeight={30} onPriceWeightChange={nothing} onRetry={nothing} />;
+  const block = (load: Load<Crossed>, props: Partial<BlockProps> = {}) => <HabitabilityBlock {...BLOCK} load={load} priceWeight={30} {...props} />;
+  const ready = (props: Partial<BlockProps> = {}, data = CROSSED) => block({ status: "ready", data }, props);
 
   it("says with words each level, what the hatch means, and what is crossed", () => {
     const text = read(block({ status: "ready", data: CROSSED }));
@@ -103,6 +108,45 @@ describe("the block of the crossing", () => {
     expect(text).toContain("Ningún hexágono tiene los dos datos para cruzar.");
     expect(text).not.toContain("Intermedio");
     expect(text).not.toContain("Qué pesa más");
+    expect(text).not.toContain("Hexágonos con más puntaje");
+  });
+
+  it("ranks the Cells with both data by their score, each with its place, its name and its combination", () => {
+    const nameOf = (h3: string) => (h3 === A ? "Cerca de Roma" : h3 === B ? "Cerca de Candioti" : null);
+
+    // Of three Cells, with the Incidents alone: 83,3, 50 and 16,7.
+    expect(read(ready({ priceWeight: 0, nameOf }))).toContain(
+      "Hexágonos con más puntaje | Según el peso que elegiste. Al tocar uno, se ve en el mapa. | " +
+        "1. Cerca de Roma. Puntaje: 83 de 100. Menos hechos y precio más alto | " +
+        "2. Cerca de Candioti. Puntaje: 50 de 100. Nivel intermedio de hechos y precio intermedio | " +
+        "3. Sin un lugar conocido. Puntaje: 17 de 100. Más hechos y precio más bajo | ",
+    );
+    const byPrice = read(ready({ priceWeight: 100, nameOf }));
+    expect(byPrice).toContain("1. Sin un lugar conocido. Puntaje: 83 de 100. Más hechos y precio más bajo |");
+    expect(byPrice).toContain("3. Cerca de Roma.");
+  });
+
+  it("ranks no more than ten", () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `cell-${i}`);
+    const data = crossed(ids.map((h3, i) => banded(h3, { weightedSum: i + 1 })), ids.map((h3) => priced(h3, 900)));
+    const text = read(ready({}, data));
+
+    expect(text).toContain("10. Sin un lugar conocido.");
+    expect(text).not.toContain("11. ");
+  });
+
+  it("marks the chosen Cell in the ranking, and no other", () => {
+    const rows = renderToStaticMarkup(ready({ chosen: B })).match(/<button[^>]*data-ranked[^>]*>/g)!;
+
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((row) => row.includes('aria-current="true"'))).toEqual([expect.stringContaining(`data-ranked="${B}"`)]);
+  });
+
+  it("says why the Cells have no name while the Incidents are not loaded", () => {
+    const text = read(ready({ namesStatus: "Cargando hechos…" }));
+
+    expect(text).toContain("Cargando hechos… Hasta que carguen, los hexágonos no dicen cerca de qué están.");
+    expect(text).toContain("1. Hexágono. ");
   });
 
   it("only offers to try again when any of the two cannot be loaded", () => {
@@ -115,9 +159,10 @@ describe("the block of the crossing", () => {
 });
 
 it("lists the Cells by combination in the order of the legend, and says why the others are out", () => {
-  const text = read(<HabitabilityCellList crossed={CROSSED} nameOf={(h3) => (h3 === A ? "Cerca de Roma" : null)} namesStatus={undefined} onSelect={nothing} />);
+  const text = read(<HabitabilityCellList crossed={CROSSED} priceWeight={0} nameOf={(h3) => (h3 === A ? "Cerca de Roma" : null)} namesStatus={undefined} onSelect={nothing} />);
 
-  expect(text).toContain("Menos hechos y precio más alto | Cerca de RomaSeguridad: Franja 5 de 5. Costo: Franja 1 de 5, US$ 2.100 por m². |");
+  expect(text).toContain("Menos hechos y precio más alto | Cerca de RomaPuntaje: 83 de 100. Seguridad: Franja 5 de 5. Costo: Franja 1 de 5, US$ 2.100 por m². |");
+  expect(text).toContain("El puntaje es con el peso elegido: hechos 100%, precio 0%.");
   const order = ["Menos hechos y precio más bajo", "Menos hechos y precio más alto", "Nivel intermedio de hechos y precio intermedio", "Más hechos y precio más bajo", "Más hechos y precio más alto"].map((title) => text.indexOf(`${title} |`));
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(order[0]).toBeGreaterThan(-1);
@@ -126,8 +171,8 @@ it("lists the Cells by combination in the order of the legend, and says why the 
 
 it("never judges a place", () => {
   const all = [
-    <HabitabilityBlock load={{ status: "ready", data: CROSSED }} priceWeight={50} onPriceWeightChange={nothing} onRetry={nothing} />,
-    <HabitabilityCellList crossed={CROSSED} nameOf={() => null} namesStatus={undefined} onSelect={nothing} />,
+    <HabitabilityBlock {...BLOCK} load={{ status: "ready", data: CROSSED }} />,
+    <HabitabilityCellList crossed={CROSSED} priceWeight={50} nameOf={() => null} namesStatus={undefined} onSelect={nothing} />,
     ...[A, B, C, D, E].map((h3) => <HabitabilityCellPanel ref={null} cell={findCell(CROSSED, h3)!} name={null} crossed={CROSSED} priceWeight={50} onClose={nothing} />),
   ].map(read).join(" ");
 
@@ -153,7 +198,7 @@ describe("waiting for the two Layers", () => {
 });
 
 it("links only to the methodology of each datum, as the crossing has none", () => {
-  const markup = renderToStaticMarkup(<HabitabilityBlock load={{ status: "ready", data: CROSSED }} priceWeight={50} onPriceWeightChange={nothing} onRetry={nothing} />);
+  const markup = renderToStaticMarkup(<HabitabilityBlock {...BLOCK} load={{ status: "ready", data: CROSSED }} />);
   expect(markup.match(/href="[^"]*"/g)).toHaveLength(2);
 });
 

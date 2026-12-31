@@ -28,7 +28,7 @@ export function WeightSlider({ priceWeight, onPriceWeightChange }: PriceWeight &
         <span>Precio {weights.price}</span>
       </div>
       <p id={`${id}-note`} className="mt-2 text-label text-shell-muted">
-        Cambia el puntaje, que está en el panel de cada hexágono. Los colores del mapa no cambian.
+        Cambia el puntaje de cada hexágono y el orden de la lista. Los colores del mapa no cambian.
       </p>
     </div>
   );

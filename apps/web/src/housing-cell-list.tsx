@@ -1,21 +1,17 @@
 import type { DwellingType, HousingCostLayerExport } from "@habitat/shared";
 import { useMemo } from "react";
 import { PRICE_BANDS } from "./bands.ts";
-import { CellRow, Group, UNNAMED_CELL } from "./cell-rows.tsx";
+import { cellName, type CellNames, CellRow, Group, unnamedText } from "./cell-rows.tsx";
 import { formatMonth } from "./dates.ts";
 import { countListings, DWELLINGS_TEXT, formatPrice, listPrices, noPricesMessage, pricesOf } from "./housing-cost-layer.ts";
 import { DwellingSelector } from "./layer-controls.tsx";
 import { PricesSource } from "./prices-source.tsx";
 import { countCells, formatNumber } from "./text.ts";
 
-type Props = {
+type Props = CellNames & {
   layer: HousingCostLayerExport;
   type: DwellingType;
   onTypeChange: (type: DwellingType) => void;
-  /** "Cerca de…", when the Incidents tell it. */
-  nameOf: (h3: string) => string | null;
-  /** What the visitor reads while what names the Cells, which is not in this Layer, is not loaded. */
-  namesStatus: string | undefined;
   onSelect: (h3: string) => void;
 };
 
@@ -33,7 +29,7 @@ export function HousingCellList({ layer, type, onTypeChange, nameOf, namesStatus
         Hexágonos de Gran Santa Fe, del precio más alto al más bajo. Es el precio pedido de venta de {DWELLINGS_TEXT[type]}, en dólares por m² cubierto
         (mediana), con los avisos activos en {formatMonth(layer.month)}.
       </p>
-      {namesStatus && <p className="mb-6">{namesStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.</p>}
+      {namesStatus && <p className="mb-6">{unnamedText(namesStatus)}</p>}
       {noPrices ? (
         <p className="mb-6">{noPrices}</p>
       ) : (
@@ -44,7 +40,7 @@ export function HousingCellList({ layer, type, onTypeChange, nameOf, namesStatus
                 {cells.map(({ h3, medianUsdPerM2, listingCount }) => (
                   <CellRow
                     key={h3}
-                    name={nameOf(h3) ?? (namesStatus ? "Hexágono" : UNNAMED_CELL)}
+                    name={cellName(nameOf(h3), namesStatus)}
                     facts={`${formatPrice(medianUsdPerM2)} por m². ${countListings(listingCount)} ${listingCount === 1 ? "cuenta" : "cuentan"}.`}
                     onOpen={() => onSelect(h3)}
                   />

@@ -1,7 +1,7 @@
 import type { SecurityCell, SecurityLayerExport } from "@habitat/shared";
 import { useMemo } from "react";
 import { SECURITY_BANDS } from "./bands.ts";
-import { CellRow, Group, UNNAMED_CELL } from "./cell-rows.tsx";
+import { cellName, CellRow, Group, unnamedText } from "./cell-rows.tsx";
 import { listCells } from "./cells.ts";
 import { weightedSumNote } from "./figure.tsx";
 import { countCells, countIncidents, formatNumber, formatSum, UNCOMPARED_INCIDENTS_TEXT } from "./text.ts";
@@ -18,7 +18,7 @@ type Props = {
 export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
   const { bands, withOwnIncidents, withOnlyNearbyIncidents, withoutIncidents, nonResidential } = useMemo(() => listCells(layer), [layer]);
   const row = (cell: SecurityCell, facts: string) => (
-    <CellRow key={cell.h3} name={nameOf(cell) ?? (incidentsStatus ? "Hexágono" : UNNAMED_CELL)} facts={facts} onOpen={() => onSelect(cell)} />
+    <CellRow key={cell.h3} name={cellName(nameOf(cell), incidentsStatus)} facts={facts} onOpen={() => onSelect(cell)} />
   );
 
   return (
@@ -28,7 +28,7 @@ export function CellList({ layer, nameOf, incidentsStatus, onSelect }: Props) {
         de los últimos {layer.parameters.cutoffMonths} meses: los filtros no cambian esta lista. Los que tienen franja dicen su suma
         ponderada. {weightedSumNote(layer)}
       </p>
-      {incidentsStatus && <p className="mb-6">{incidentsStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.</p>}
+      {incidentsStatus && <p className="mb-6">{unnamedText(incidentsStatus)}</p>}
       {bands.map(({ band, cells }) => (
         <Group key={band} title={`Franja ${band} de ${bands.length}`} color={SECURITY_BANDS.color(band, bands.length)} note={SECURITY_BANDS.phrase(band, bands.length)}>
           {cells.length > 0 ? (

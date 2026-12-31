@@ -1,7 +1,20 @@
 import type { ReactNode } from "react";
 
 /** What a list calls a Cell that no Incident names. */
-export const UNNAMED_CELL = "Sin un lugar conocido";
+const UNNAMED_CELL = "Sin un lugar conocido";
+
+export type CellNames = {
+  /** "Cerca de…", when the Incidents tell it. */
+  nameOf: (h3: string) => string | null;
+  /** What the visitor reads while what names the Cells is not loaded. */
+  namesStatus: string | undefined;
+};
+
+/** How a list names a Cell. While what names them is not loaded, it does not say that the place is unknown. */
+export const cellName = (name: string | null, namesStatus: CellNames["namesStatus"]): string => name ?? (namesStatus ? "Hexágono" : UNNAMED_CELL);
+
+/** Why the Cells of a list have no name yet. */
+export const unnamedText = (namesStatus: string): string => `${namesStatus} Hasta que carguen, los hexágonos no dicen cerca de qué están.`;
 
 /** A Cell in a list, which opens its panel. */
 export const CellRow = ({ name, facts, onOpen }: { name: string; facts: string; onOpen: () => void }) => (

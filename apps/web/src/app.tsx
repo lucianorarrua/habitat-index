@@ -64,7 +64,7 @@ const COMPACT_PRICES_TITLE: Record<DwellingType, string> = { all: "Venta, US$ po
 const LAYER_TEXTS: Record<LayerName, { map: string; opensList: string; list: string; sheet: string }> = {
   security: { map: "Mapa de hechos", opensList: "Ver los hechos como lista", list: "Hechos", sheet: "Capa y filtros" },
   housing: { map: "Mapa de precios", opensList: "Ver los precios como lista", list: "Costo de vivienda", sheet: "Leyenda" },
-  habitability: { map: "Mapa de hechos y precios", opensList: "Ver hechos y precios como lista", list: "Habitabilidad", sheet: "Peso y leyenda" },
+  habitability: { map: "Mapa de hechos y precios", opensList: "Ver hechos y precios como lista", list: "Habitabilidad", sheet: "Puntaje y leyenda" },
 };
 
 type Props = {
@@ -292,6 +292,12 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
     returnTo.current = ["[data-opens-list]"];
     open({ kind: "cell", h3 });
   };
+  /** From the ranking. On a phone it is in the sheet, which covers the map, and only the button that opens it can take the focus back. */
+  const openRankedCell = (h3: string) => {
+    filterDialog.current?.close();
+    returnTo.current = [`[data-ranked="${h3}"]`, "[data-opens-filters]"];
+    open({ kind: "cell", h3 });
+  };
   const openList = () => listDialog.current?.showModal();
   const isReady = load.status === "ready";
   const generatedAt = isReady ? load.data.generatedAt : undefined;
@@ -301,8 +307,21 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const layerSources = crossed ? sourcesOfBoth(crossed) : ((showsPrices ? prices : security)?.sources ?? []);
   const sources = [...(area.status === "ready" ? [area.data.source] : []), ...layerSources];
   const attribution = <Attribution sources={sources} layer={shownLayer} prices={prices ?? crossed?.housing} />;
+  const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
+  const layerStatus = layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE;
+  /** The Cells of the other Layers take their names from the Incidents that count in the security index. */
+  const namesStatus = layer.status !== "ready" ? layerStatus : isReady ? undefined : summary;
   const controls = crossLoad ? (
-    <HabitabilityBlock load={crossLoad} priceWeight={priceWeight} onPriceWeightChange={setPriceWeight} onRetry={retryCross} />
+    <HabitabilityBlock
+      load={crossLoad}
+      priceWeight={priceWeight}
+      onPriceWeightChange={setPriceWeight}
+      nameOf={nameOfCell}
+      namesStatus={namesStatus}
+      chosen={chosenH3}
+      onSelect={openRankedCell}
+      onRetry={retryCross}
+    />
   ) : showsPrices ? (
     <HousingBlock layer={housing} type={dwellingType} onTypeChange={changeDwellingType} view={layerView} onViewChange={changeView} onRetry={retryPrices} />
   ) : (
@@ -334,10 +353,6 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const pricesSummary = prices ? pricesTitle(prices) : housing?.status === "failed" ? PRICES_LOAD_ERROR_MESSAGE : PRICES_LOADING_MESSAGE;
   const noCross = crossed && noCrossMessage(crossed);
   const crossSummary = crossed ? crossedCellsText(crossed) : crossLoad?.status === "failed" ? CROSS_LOAD_ERROR_MESSAGE : CROSS_LOADING_MESSAGE;
-  const summary = isReady ? countIncidents(visible.length) : load.status === "loading" ? "Cargando hechos…" : LOAD_ERROR_MESSAGE;
-  const layerStatus = layer.status === "loading" ? LAYER_LOADING_MESSAGE : LAYER_LOAD_ERROR_MESSAGE;
-  /** The Cells of the other Layers take their names from the Incidents that count in the security index. */
-  const namesStatus = layer.status !== "ready" ? layerStatus : isReady ? undefined : summary;
 
   return (
     <div className="flex h-dvh flex-col desktop:flex-row">
@@ -548,7 +563,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
       <Sheet ref={listDialog} title={showsSecurity && listView === "index" ? "Índice de seguridad" : texts.list} tone="surface" footer="Volver al mapa">
         {crossLoad ? (
           crossed ? (
-            <HabitabilityCellList crossed={crossed} nameOf={nameOfCell} namesStatus={namesStatus} onSelect={openListedCell} />
+            <HabitabilityCellList crossed={crossed} priceWeight={priceWeight} nameOf={nameOfCell} namesStatus={namesStatus} onSelect={openListedCell} />
           ) : (
             <p>{crossSummary}</p>
           )
