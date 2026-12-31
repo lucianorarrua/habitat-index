@@ -300,7 +300,7 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 - **Si no se sabe hasta cuándo se buscaron los Hechos,** porque algún feed nunca se leyó hasta el final, esa parte no aparece. Nunca se pone la fecha de exportación en su lugar.
 
 ### Selector de Capa
-Arriba de todo en el panel, y en la barra del celular: «Seguridad», «Costo de vivienda» y «Habitabilidad», con la misma forma que el período. Se ve una Capa por vez. Cada opción ocupa lo que mide su nombre, para que entren las tres en un celular de 360px; si falta lugar, «Costo de vivienda» pasa a dos líneas y ningún nombre se corta.
+Arriba de todo en el panel, y en la barra del celular: «Seguridad», «Vivienda» y «Habitabilidad», con la misma forma que el período. Se ve una Capa por vez. Cada opción ocupa lo que mide su nombre, para que entren las tres en un celular de 360px sin que ningún nombre se corte.
 - **Al entrar** está elegida Seguridad, con los Hechos que la explican.
 - **Con Costo de vivienda o Habitabilidad** no se ven los Hechos ni sus filtros: no explican los precios, y un filtro a la vista parecería cambiar los colores.
 - **Cambiar de Capa** no mueve el mapa. Si hay una Celda elegida sigue elegida, y su panel pasa a ser el de la otra Capa: así se comparan los datos de un mismo lugar. Si al pasar a Seguridad el índice está apagado, la Celda queda en espera, sin panel: aparece al prenderlo o al pasar a otra Capa, salvo que se haya elegido otra cosa. Si el índice no cargó, también espera, y aparece al volver a Costo de vivienda. En cambio, apagar el índice con una Celda abierta en Seguridad la suelta: no vuelve al prenderlo. Una Zona pasa a la Celda que se tocó, porque cada Capa tiene las suyas. El detalle de un Hecho y el panel de un Barrio se cierran. El foco se queda en el selector.
@@ -383,7 +383,7 @@ Muestra los Hechos de ubicación aproximada, que no llevan marcador. Se abre sol
 ### Capa del Índice de costo de vivienda
 Los mismos hexágonos, Zonas y toques que la Capa de seguridad, con la escala azul. Esta sección dice solo lo que cambia.
 
-**Palabras.** El selector dice «Costo de vivienda». La interfaz dice «precio pedido», «más bajo» y «más alto», nunca «barato», «caro», «accesible», «exclusivo» ni «oportunidad». La Franja siempre va con su total y con su frase:
+**Palabras.** El selector dice «Vivienda», para que las tres opciones entren holgadas; la Capa se sigue llamando Costo de vivienda. La interfaz dice «precio pedido», «más bajo» y «más alto», nunca «barato», «caro», «accesible», «exclusivo» ni «oportunidad». La Franja siempre va con su total y con su frase:
 
 | Franja | Frase |
 |---|---|

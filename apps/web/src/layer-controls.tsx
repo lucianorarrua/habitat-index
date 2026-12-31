@@ -10,7 +10,7 @@ type Choice<T> = { value: T; onChange: (value: T) => void };
 
 const LAYERS = [
   { value: "security", label: "Seguridad" },
-  { value: "housing", label: "Costo de vivienda" },
+  { value: "housing", label: "Vivienda" },
   { value: "habitability", label: "Habitabilidad" },
 ] as const;
 
