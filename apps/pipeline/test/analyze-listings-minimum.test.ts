@@ -171,7 +171,7 @@ it("gives the same result every time for the same file", async () => {
 
 it("counts the listings and the Cells as housing-cost does, and writes nothing", async () => {
   parameters.neighborRingWeights = [0.5];
-  const rows = [...steady(BLOCK.slice(0, 11)), ...apartments(NEIGHBOR, times(6, 2000)), ...apartments(NEIGHBOR, times(2, 7000)), { propertyType: "house" }];
+  const rows = [...steady(BLOCK.slice(0, 11)), ...apartments(NEIGHBOR, times(6, 2000)), ...apartments(NEIGHBOR, times(2, 7000)), ...listings(NEIGHBOR, [1000], { price: 111_111 }), { propertyType: "house" }];
   const file = await fileWith([...rows, rows[0]]);
 
   const analysis = await pipeline.analyzeListingsMinimum(SLUG, file);
@@ -179,8 +179,9 @@ it("counts the listings and the Cells as housing-cost does, and writes nothing",
   expect(parameters.minWeightedListings).toBe(5);
 
   const { layer, report } = await pipeline.exportHousingCostLayer(SLUG, file);
-  expect(report).toMatchObject({ leftOut: { impossiblePrice: 2, repeated: 1 }, malformed: [{ row: 97 }] });
+  expect(report).toMatchObject({ leftOut: { placeholderPrice: 1, impossiblePrice: 2, repeated: 1 }, malformed: [{ row: 98 }] });
   expect(analysis.listings).toEqual(report);
+  expect(listingsMinimumText(analysis)).toContain("\nWith a placeholder price: 1\n  USD 111111, 100 m², house\n");
   const { byDwellingType } = analysis.minimums.find(({ minimum }) => minimum === 5)!;
   for (const type of ["all", "house", "apartment"] as const) {
     expect(byDwellingType[type].priced).toBe(layer.byDwellingType[type].cells.filter(({ status }) => status === "banded").length);

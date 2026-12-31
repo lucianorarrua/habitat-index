@@ -50,6 +50,8 @@ describe("the methodology page with every index", () => {
     "avisos publicados en un buscador inmobiliario",
     "pero no repetirlo desde el origen solo con lo que hay en el repositorio",
     "Los PH cuentan como departamentos.",
+    "Los de un precio de relleno: los formados solo por unos, de tres cifras o más, como 111.111, y 123.456 y 1.234.567 exactos.",
+    "Los demás cuentan, también 99.999 o 222.222, porque pueden ser reales.",
     "la mediana ponderada: el precio que deja a cada lado la mitad del peso de los avisos",
     "la mediana es el primer precio con el que la suma pasa la mitad del total",
     "es el punto medio entre ese precio y el siguiente",

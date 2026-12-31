@@ -32,7 +32,7 @@ Los dos avisos del ejemplo son inventados.
 | `readOn` | El día en que se leyeron, `AAAA-MM-DD`. De ahí sale el mes que muestra la web. No puede ser futuro |
 | `expectedCount` | Cuántos avisos en total dice la fuente que hay para lo que se leyó. Un entero mayor que 0. Es obligatorio con `property_search` y opcional con `synthetic` |
 | `propertyType` | `house`, `apartment`, `ph` o, para lo que no es una vivienda, `other` |
-| `price` | El precio pedido de venta |
+| `price` | El precio pedido de venta, tal como está publicado. Los de relleno, como 111.111, van igual: los descarta el cálculo (ADR 0007) |
 | `currency` | El código ISO de la moneda. Solo cuentan los que están en `USD`: los demás no se convierten |
 | `coveredM2` | Los m² cubiertos, o `null` si el aviso no los dice. El campo va siempre |
 | `location` | `[longitud, latitud]`, aproximada |
