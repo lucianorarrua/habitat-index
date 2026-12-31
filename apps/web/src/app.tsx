@@ -23,7 +23,7 @@ import { type BaseMapState, IncidentMap } from "./incident-map.tsx";
 import { HabitabilityBlock } from "./habitability-block.tsx";
 import { HabitabilityCellList } from "./habitability-cell-list.tsx";
 import { HabitabilityCellPanel } from "./habitability-cell-panel.tsx";
-import { CROSS_LOAD_ERROR_MESSAGE, CROSS_LOADING_MESSAGE, crossedCellsText, loadOfBoth, noCrossMessage, paintCross, sourcesOfBoth } from "./habitability.ts";
+import { CROSS_LOAD_ERROR_MESSAGE, CROSS_LOADING_MESSAGE, crossedCellsText, DEFAULT_PRICE_WEIGHT, loadOfBoth, noCrossMessage, paintCross, sourcesOfBoth } from "./habitability.ts";
 import { LayerBlock } from "./layer-block.tsx";
 import { type LayerName, LayerSelector } from "./layer-controls.tsx";
 import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
@@ -64,7 +64,7 @@ const COMPACT_PRICES_TITLE: Record<DwellingType, string> = { all: "Venta, US$ po
 const LAYER_TEXTS: Record<LayerName, { map: string; opensList: string; list: string; sheet: string }> = {
   security: { map: "Mapa de hechos", opensList: "Ver los hechos como lista", list: "Hechos", sheet: "Capa y filtros" },
   housing: { map: "Mapa de precios", opensList: "Ver los precios como lista", list: "Costo de vivienda", sheet: "Leyenda" },
-  habitability: { map: "Mapa de hechos y precios", opensList: "Ver hechos y precios como lista", list: "Habitabilidad", sheet: "Leyenda" },
+  habitability: { map: "Mapa de hechos y precios", opensList: "Ver hechos y precios como lista", list: "Habitabilidad", sheet: "Peso y leyenda" },
 };
 
 type Props = {
@@ -82,6 +82,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const [area] = useExport(loadUrbanArea, urbanArea);
   const [chosenLayer, setChosenLayer] = useState<LayerName>("security");
   const [dwellingType, setDwellingType] = useState<DwellingType>("all");
+  const [priceWeight, setPriceWeight] = useState(DEFAULT_PRICE_WEIGHT);
   const [showsLayer, setShowsLayer] = useState(true);
   const [layerView, setLayerView] = useState<LayerView>("cells");
   const [showsMarks, setShowsMarks] = useState(true);
@@ -301,7 +302,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const sources = [...(area.status === "ready" ? [area.data.source] : []), ...layerSources];
   const attribution = <Attribution sources={sources} layer={shownLayer} prices={prices ?? crossed?.housing} />;
   const controls = crossLoad ? (
-    <HabitabilityBlock load={crossLoad} onRetry={retryCross} />
+    <HabitabilityBlock load={crossLoad} priceWeight={priceWeight} onPriceWeightChange={setPriceWeight} onRetry={retryCross} />
   ) : showsPrices ? (
     <HousingBlock layer={housing} type={dwellingType} onTypeChange={changeDwellingType} view={layerView} onViewChange={changeView} onRetry={retryPrices} />
   ) : (
@@ -367,7 +368,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
               </button>
             )}
           </div>
-          <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-4 font-semibold text-shell desktop:hidden" onClick={openFilters}>
+          <button type="button" data-opens-filters className="h-11 shrink-0 rounded-control bg-surface px-3 font-semibold text-shell desktop:hidden" onClick={openFilters}>
             {texts.sheet}
           </button>
           {housing && (
@@ -518,7 +519,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
           <HousingCellPanel key={opening} ref={card} cell={pricedCell} name={nameOfCell(pricedCell.h3)} layer={prices} type={dwellingType} onClose={closePanel} />
         )}
         {crossed && crossedCell && panel?.kind === "cell" && (
-          <HabitabilityCellPanel key={opening} ref={card} cell={crossedCell} name={nameOfCell(crossedCell.h3)} crossed={crossed} onClose={closePanel} />
+          <HabitabilityCellPanel key={opening} ref={card} cell={crossedCell} name={nameOfCell(crossedCell.h3)} crossed={crossed} priceWeight={priceWeight} onClose={closePanel} />
         )}
         {zone && panel?.kind === "zone" && security && (
           <ZonePanel key={opening} ref={card} zone={zone} layer={security} onOpenCell={() => open({ kind: "cell", h3: panel.h3 })} onClose={closePanel} />

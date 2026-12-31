@@ -61,6 +61,11 @@ _Code_: housing cost index (`housingCost`); el valor, `medianUsdPerM2`; con qué
 Cruce del **Índice de seguridad** y el **Índice de costo de vivienda** de una misma **Celda**: menos hechos y precio más bajo es mejor. Solo entran las **Celdas** con **Franja** en los dos, y cada dato lleva un **Nivel**. La interfaz lo llama «Habitabilidad» y no califica lugares.
 _Code_: habitability (`crossLayers`, HabitabilityCell)
 
+**Puntaje**:
+Número de 0 a 100 de una **Celda** en el **Índice de habitabilidad**: promedio, con el peso que elige quien mira, del lugar que ocupa en cada **Índice** entre las que tienen **Franja** en esa **Capa**. Más alto es menos **Hechos** y precio más bajo. Solo lo llevan las **Celdas** con los dos datos, y no cambia el **Nivel** ni los colores del mapa.
+_Avoid_: Nota, calificación
+_Code_: `habitabilityScore`; el peso del precio, `priceWeight` (el de los **Hechos** es lo que falta para 100)
+
 **Nivel**:
 Tercio de los valores de un **Índice** en el que cae una **Celda**, entre todas las que tienen **Franja** en esa **Capa**; existe solo en el **Índice de habitabilidad**. Va del 1, el de los valores más bajos (menos **Hechos** o precio más bajo), al 3, al revés que la **Franja**: a más **Franja**, igual o menos **Nivel**, aunque los cortes no coinciden. Dos **Celdas** con el mismo valor comparten el suyo.
 _Avoid_: Franja (es otra división de los mismos valores)
