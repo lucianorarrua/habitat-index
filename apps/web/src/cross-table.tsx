@@ -1,9 +1,9 @@
 import { LEVELS } from "@habitat/shared";
 import { crossColor, crossPhrase, INCIDENT_LEVELS, PRICE_LEVELS } from "./habitability.ts";
 
-/** What each of the nine colours means: the Incidents by row and the price by column. */
-export const CrossTable = () => (
-  <table className="w-full border-separate border-spacing-0 text-surface">
+/** What each of the nine colours means: the Incidents by row and the price by column. `textColor` is for what it is on, the shell's green unless said. */
+export const CrossTable = ({ textColor = "text-surface" }: { textColor?: string }) => (
+  <table className={`w-full border-separate border-spacing-0 ${textColor}`}>
     <caption className="sr-only">Qué dice cada color</caption>
     <thead>
       <tr>

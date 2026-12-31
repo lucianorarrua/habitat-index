@@ -123,7 +123,7 @@ components:
 
 # Design System: Habitat Index
 
-> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51). La del **Índice de costo de vivienda** se acordó el 26/12/2026, antes de construirla (#3). La de **Habitabilidad**, que cruza las dos, se definió el 30/12/2026, también antes de construirla (#84), igual que su puntaje y el control de peso (#85).
+> Estado: acordado con el mantenedor el 24/12/2026, antes de construir la UI (#10). La **Capa** del **Índice de seguridad** se acordó el mismo día (#46), también antes de construirla (#47 a #51). La del **Índice de costo de vivienda** se acordó el 26/12/2026, antes de construirla (#3). La de **Habitabilidad**, que cruza las dos, se definió el 30/12/2026, también antes de construirla (#84), igual que su puntaje y el control de peso (#85) y su parte de la metodología (#87).
 
 ## Overview
 
@@ -226,7 +226,7 @@ Son de la Capa de Habitabilidad. Hacia la derecha entra el azul de los precios, 
 
 - **Brand** (700, 1.5rem; 1.25rem en la barra del celular): el nombre del producto.
 - **Title** (600, 1.375rem, 1.22): el título neutro del Hecho, la frase que explica una Franja, el precio de una Celda, el nombre de un Barrio y los títulos de sección de la metodología.
-- **Page title** (600, 1.875rem, 1.2) y **Part title** (600, 1.625rem, 1.2): el título de la metodología y el de cada parte, solo cuando explica los dos índices. Sin precios no hay partes, y el título de la página usa Title.
+- **Page title** (600, 1.875rem, 1.2) y **Part title** (600, 1.625rem, 1.2): el título de la metodología y el de cada parte, solo cuando explica los tres índices. Sin precios no hay partes, y el título de la página usa Title.
 - **Body** (400, 0.9375rem, 1.45): todo lo demás.
 - **Label** (600, 0.875rem): encabezados de filtros y del detalle, sin mayúsculas sostenidas. En 400, el texto de apoyo del panel.
 - **Credit** (400, 0.75rem): la atribución y, en 700, la cantidad en la esquina de una baldosa con varios Hechos.
@@ -386,7 +386,7 @@ Los mismos hexágonos, Zonas y toques que la Capa de seguridad, con la escala az
 | 2 | «Precio más alto que en la mayor parte de Gran Santa Fe» |
 | 1 | «Entre las partes de Gran Santa Fe con el precio más alto» |
 
-**Cuándo aparece.** El selector de Capa solo está si hay una exportación de precios. Sin ella, la interfaz es la de la Capa de seguridad sola, sin selector ni aviso, y la página de metodología no tiene la parte del costo de vivienda: explica solo el Índice de seguridad. Si el archivo está pero no carga, el selector queda, y la falla se dice al elegir «Costo de vivienda». Con avisos inventados, que solo existen en desarrollo, un aviso fijo sobre el mapa dice «Estos precios son inventados, para desarrollo. No salen de avisos reales.», y la fuente dice «avisos inventados para desarrollo».
+**Cuándo aparece.** El selector de Capa solo está si hay una exportación de precios. Sin ella, la interfaz es la de la Capa de seguridad sola, sin selector ni aviso, y la página de metodología no tiene las partes del costo de vivienda ni de la habitabilidad: explica solo el Índice de seguridad. Si el archivo está pero no carga, el selector queda, y la falla se dice al elegir «Costo de vivienda». Con avisos inventados, que solo existen en desarrollo, un aviso fijo sobre el mapa dice «Estos precios son inventados, para desarrollo. No salen de avisos reales.», y la fuente dice «avisos inventados para desarrollo».
 
 **Controles,** en este orden:
 1. **«Tipo de vivienda»:** «Todas», «Casas» y «Deptos.», con la misma forma que el período; un lector de pantalla dice «Departamentos». Abre en Todas: quien busca dónde vivir puede no haber elegido un tipo, y el mapa casi no cambia. Cada opción tiene sus propias Franjas, así que el mismo azul no es el mismo precio en las tres; por eso la leyenda siempre lleva los precios. Cambiar de tipo no mueve el mapa ni suelta la Celda elegida; una Zona pasa a la Celda que se tocó.
@@ -466,7 +466,7 @@ Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más 
 - «Falta el dato de hechos o de precio», con el rayado, y «Sin marca: casi no hay viviendas».
 - «Cada nivel es un tercio de los hexágonos que tienen ese dato. En los hechos cuentan también la gravedad y la antigüedad; el precio es el pedido de venta de casas y departamentos, por m² cubierto.»
 - «Compara partes de Gran Santa Fe entre sí, con los hechos de los últimos 24 meses y los avisos activos en diciembre de 2026.» Sigue la fuente de los precios.
-- «Cómo se calcula cada dato:», con un enlace a la parte de la metodología de cada índice. El cruce todavía no tiene la suya, así que no se promete.
+- «Cómo se calcula», que abre la metodología en la parte de habitabilidad. Desde ahí se llega a la de cada dato, así que la leyenda no las enlaza.
 
 **Leyenda compacta,** solo en el celular y la tableta: «Hechos y precio», la tabla sin textos adentro, «Menos hechos» y «Más hechos» al lado de la primera y la última fila, y «Precio más bajo» y «Más alto» debajo. En un celular chico acostado va sin el título, porque el mapa queda muy bajo. Es un botón que abre la hoja «Puntaje y leyenda». No aparece con una hoja abierta.
 
@@ -476,18 +476,25 @@ Fuera de la tabla, la combinación se dice entera: «Menos hechos y precio más 
 - **«Puntaje»:** «78 de 100» y «Más alto es menos hechos y precio más bajo, según el peso que elegiste: hechos 50%, precio 50%.» Los pesos van ahí porque en el celular el control está en otra hoja.
 - **«Hechos»:** «Franja 5 de 5» y la frase de esa Franja en la Capa de seguridad.
 - **«Precio»:** «Franja 1 de 5», la frase de esa Franja en la de costo, y «US$ 1.208 por m², con casas y departamentos».
-- **Al final,** la fuente de los precios y los enlaces a cómo se calcula cada dato.
+- **Al final,** la fuente de los precios y «Cómo se calcula», que abre la misma parte que en la leyenda.
 - **Si falta un dato:** el hexágono lleva el rayado y el título dice cuál: «Falta el dato de hechos», «Falta el dato de precio» o «Faltan los dos datos: hechos y precio». Debajo, «Sin los dos datos, este hexágono no entra en el cruce ni lleva puntaje», y no aparece «Puntaje». El que falta dice «Sin franja» y por qué, con las palabras de su Capa; el otro se muestra igual.
 - **No residencial:** como en las otras Capas, sin los datos.
 
 ### Página de metodología
-En `/metodologia`, para leer y no para operar. Explica los dos índices, cada uno en su parte, con el título «Metodología» y un enlace a cada parte al principio. Se enlaza desde las leyendas y desde los paneles de Celda y de Zona, abre en la misma pestaña y empieza en la parte del índice desde el que se llegó.
+En `/metodologia`, para leer y no para operar. Explica los tres índices, cada uno en su parte, con el título «Metodología» y un enlace a cada parte al principio. El de habitabilidad va último, porque sale de los otros dos. Se enlaza desde las leyendas y desde los paneles de Celda y de Zona, abre en la misma pestaña y empieza en la parte del índice desde el que se llegó.
 - **Encabezado:** una barra verde zaguán con el nombre del producto y «Volver al mapa», que lo deja como estaba: posición, Capa, vista y filtros.
 - **Cuerpo:** una sola columna de hasta 68 caracteres sobre Cemento claro, con texto Body, subtítulos Title y sin tarjetas. Las tablas (Gravedades, parámetros, fuentes) usan líneas Junta.
 - Las escalas de Franjas y de Gravedad se ven igual que en el panel.
 - Los hexágonos con datos insuficientes se explican con la muestra de la leyenda. En la parte de seguridad, los que tienen Hechos adentro van aparte, con su muestra y el mismo nombre: «Hubo hechos, faltan datos para compararlo».
 - Los límites tienen su propia sección en cada índice, con el mismo peso que la fórmula, y no van en letra chica.
 - **La parte del costo de vivienda dice:** de dónde salen los avisos, y que la cuenta es pública pero los avisos no se publican, así que no se puede repetir desde el origen solo con lo que hay en el repo; qué avisos cuentan y cuáles no; que «Todas» mezcla casas y departamentos, y que donde predominan los departamentos el precio sube también por eso; cómo se arma la mediana y el mínimo de avisos; que son precios pedidos y no de cierre; que la superficie es la que informa el aviso y la ubicación es aproximada; y que con pocos avisos el valor puede cambiar mucho de un mes a otro.
+- **La parte de la habitabilidad dice,** con las palabras de la leyenda y del panel:
+  - Que cruza los resultados de los otros dos índices, con un enlace a la parte de cada uno, y de cuándo son los datos. El precio es el de todas las viviendas.
+  - Cómo se arman los niveles: los tercios de cada Capa entera, para que sigan el orden de la Franja, aunque los cortes no coinciden. Una tabla muestra de qué valor a qué valor va cada nivel, y sigue la misma tabla de 3×3 de la leyenda, sobre Cemento claro y con texto Tinta.
+  - Cómo se calcula el puntaje, con un ejemplo inventado que lo repite con tres pesos, y que el peso cambia el puntaje y el orden de «Hexágonos con más puntaje», y no los colores.
+  - Qué hexágonos quedan afuera, cuántos y por qué.
+  - Sus límites: es relativo a Gran Santa Fe, hereda los de los dos índices, no tiene en cuenta el transporte, los servicios ni las escuelas, un mismo puntaje puede salir de datos muy distintos, y el peso es una preferencia.
+  - Los valores salen de las dos Capas exportadas, así que si no carga cualquiera de las dos, faltan todos. Si ningún hexágono tiene los dos datos, los nueve colores se explican igual.
 - Si una Capa no carga, el texto se lee igual, cada valor de su parte dice «sin dato» y un aviso al principio de esa parte explica por qué.
 
 ### Filtros
