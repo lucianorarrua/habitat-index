@@ -57,7 +57,7 @@ export function childSitemaps(document: XmlNode): { url: string; modified?: stri
  */
 export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
   /** Fails on a page in its place, such as a maintenance one, which is not a sitemap with nothing new. */
-  async function read(url: string): Promise<XmlNode> {
+  async function readSitemap(url: string): Promise<XmlNode> {
     const document = await fetchSitemap(http, url);
     if (!("urlset" in document || "sitemapindex" in document)) throw new Error(`${url} did not answer with a sitemap.`);
     return document;
@@ -65,12 +65,12 @@ export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
 
   return {
     async read(feed, scannedUntil) {
-      const root = await read(feed.url);
+      const root = await readSitemap(feed.url);
       const entries = urlEntries(root);
       const from = scanStart(scannedUntil, feed.since);
       for (const { url, modified } of childSitemaps(root)) {
         if (modified ? modified < from : scannedUntil !== null) continue;
-        entries.push(...urlEntries(await read(url)));
+        entries.push(...urlEntries(await readSitemap(url)));
       }
       const { kept, scannedUntil: mark } = sinceMark(entries, scannedUntil, feed.since);
       return {
@@ -78,6 +78,7 @@ export function sitemapReader(http: HttpClient): FeedReader<SitemapFeed> {
           .filter(({ url }) => keepsSection(feed.sections, sectionInUrl(url)))
           .map(({ url, title, publishedAt }) => ({ url, title, publishedAt })),
         scannedUntil: mark,
+        reachedEnd: true,
       };
     },
   };

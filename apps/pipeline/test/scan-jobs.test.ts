@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { GRAN_SANTA_FE_SOURCES, type Source } from "../src/sources/index.ts";
+import { scanReportText } from "../src/scan-report-text.ts";
+import { type Feed, GRAN_SANTA_FE_SOURCES, type Source } from "../src/sources/index.ts";
+import { recorded } from "./contracts/fixtures.ts";
 import { fakeHttp, page, rss } from "./fake-http.ts";
 import { usePipeline } from "./harness.ts";
 
@@ -73,6 +75,44 @@ describe("periodic scans", () => {
     await pipeline.drainJobs();
 
     expect((await pipeline.publications()).map((p) => p.url)).toEqual([url]);
+  });
+
+  it("scanning now tells which feeds reached the end, which stopped at their limit and which failed", async () => {
+    const down = "https://www.lt10.com.ar/otro.rss";
+    http.serve(LT10_RSS, rss([]));
+    http.serve(down, page("Volvemos en un rato"));
+    http.serve("https://www.lt10.com.ar/noticia/451000--x", recorded("lt10-note-515320.html"));
+    const walk = { ...LT10.feeds[1]!, batchSize: 1 } as Feed;
+    await pipeline.loadSources([{ ...LT10, feeds: [LT10.feeds[0]!, walk, { kind: "rss", url: down, schedule: "0 * * * *" }] }]);
+    // One of them was already waiting: it is that scan that counts.
+    await pipeline.requestScan(LT10_WALK);
+
+    const { feeds } = await pipeline.scanNow();
+
+    expect(feeds).toEqual([
+      { feedUrl: LT10_RSS, outcome: "reached_end" },
+      { feedUrl: LT10_WALK, outcome: "stopped_short" },
+      { feedUrl: down, outcome: "failed", error: `${down} did not answer with an RSS feed.` },
+    ]);
+    expect(await pipeline.scanNow([LT10_RSS])).toMatchObject({ feeds: [{ feedUrl: LT10_RSS, outcome: "reached_end" }] });
+  });
+
+  it("prints a line per feed and the command that repeats the ones left short", () => {
+    const text = scanReportText([
+      { feedUrl: LT10_RSS, outcome: "reached_end" },
+      { feedUrl: LT10_WALK, outcome: "stopped_short" },
+      { feedUrl: "https://a.example/rss", outcome: "failed", error: "it is down" },
+    ]);
+
+    expect(text.split("\n")).toEqual([
+      `reached_end    ${LT10_RSS}`,
+      `stopped_short  ${LT10_WALK}`,
+      "failed         https://a.example/rss (it is down)",
+      "These did not reach the end, so their date did not move. Scan them again, one by one, until they say reached_end:",
+      `  scan '${LT10_WALK}'`,
+      "  scan 'https://a.example/rss'",
+    ]);
+    expect(scanReportText([{ feedUrl: LT10_RSS, outcome: "reached_end" }])).toBe(`reached_end    ${LT10_RSS}`);
   });
 
   it("a feed with a scan already waiting does not get a second one, so two scans never read the same mark", async () => {

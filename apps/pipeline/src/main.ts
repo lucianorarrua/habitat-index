@@ -12,6 +12,7 @@ import { fetchHttpClient } from "./http/http-client.ts";
 import { drizzleBatchJournal, type Geocoder, IncidentsWaiting, type IncidentSummary, LOCATION_PRECISIONS, type LocationPrecision, llmStagesFromEnv, ReprocessBudgetSpent, ReprocessInterrupted, type Resolution, type StageRunner, unmeasuredJudgeWarning } from "./incidents/index.ts";
 import { housingCostReportText } from "./layers/index.ts";
 import { listingsMinimumText } from "./listings-minimum-text.ts";
+import { scanReportText } from "./scan-report-text.ts";
 import { securityAnalysisText } from "./security-analysis-text.ts";
 import { analysisRequestFrom, backfillBudgetFrom, backfillRequestFrom, photonServerFrom } from "./settings.ts";
 import { GRAN_SANTA_FE_HISTORY, GRAN_SANTA_FE_SOURCES } from "./sources/index.ts";
@@ -95,7 +96,9 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
   async export() {
     const { incidents, scannedOn, olderThanWindow, securityLayer } = await pipeline.exportIncidentsAndLayer(GRAN_SANTA_FE.slug);
     console.log(`Exported ${incidents.length} Incidents of ${GRAN_SANTA_FE.slug} to ${EXPORT_DIRECTORY}; left out ${olderThanWindow} older than ${EXPORT_WINDOW_MONTHS} months`);
-    console.log(scannedOn ? `Every feed was scanned up to ${scannedOn}.` : "Some feed has no date for its last scan, so the web will not say up to when the Incidents are: run scan.");
+    console.log(scannedOn ? `Every feed was scanned up to ${scannedOn}.` : "Some feed has no scan that reached the end, so the web will not say up to when the Incidents are: run scan.");
+    const pending = await pipeline.countPendingPublications();
+    if (pending > 0) console.warn(`${pending} current Publications are not assessed yet, so their Incidents are missing from the map: run assess until it says "Assessed 0" before publishing.`);
     const cellsThatAre = (status: CellStatus) => securityLayer.cells.filter((cell) => cell.status === status).length;
     console.log(`Exported the security Layer: ${securityLayer.cells.length} Cells, ${cellsThatAre("banded")} with a Band and ${cellsThatAre("non_residential")} non-residential`);
     await pipeline.exportUrbanArea(GRAN_SANTA_FE.slug);
@@ -151,13 +154,12 @@ const commands: Record<string, (...args: string[]) => Promise<void>> = {
     await untilStopped();
     await jobs.stop({ graceful: true });
   },
-  /** Scans one feed, or every configured feed, once and stores what it finds. */
+  /** Scans one feed, or every configured feed, once and stores what it finds. It says which did not reach the end, to scan them again. */
   async scan(feedUrl?: string) {
     await startJobs();
-    const feedUrls = feedUrl ? [feedUrl] : (await pipeline.feeds()).map((feed) => feed.url);
-    for (const url of feedUrls) await pipeline.requestScan(url);
-    const { processed, failed } = await pipeline.drainJobs();
+    const { processed, failed, feeds } = await pipeline.scanNow(feedUrl ? [feedUrl] : undefined);
     console.log(`Ran ${processed} jobs, ${failed} failed.`);
+    console.log(scanReportText(feeds));
     await jobs.stop({ graceful: true });
   },
   /**

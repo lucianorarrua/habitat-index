@@ -9,7 +9,7 @@ export const listFeeds = (repo: SourceRepository) => () => repo.feeds();
 
 /**
  * Up to which day, in Santa Fe, every configured feed was searched: that of the feed scanned longest ago. `null` while
- * any of them has no scan that ended well, or when there are none.
+ * any of them has no scan that reached the end, or when there are none.
  */
 export const scannedOn = (repo: SourceRepository) => async (): Promise<string | null> => {
   const feeds = await repo.feeds();
@@ -33,17 +33,18 @@ function read(readers: FeedReaders, feed: FeedState): Promise<FeedScan> {
 
 /**
  * Scans a feed from its mark: queues every Publication it reports as new and then advances the mark
- * and the date, so a failure while reading or queueing leaves the feed to be scanned again from the same point.
+ * and the date, so a failure while reading or queueing leaves the feed to be scanned again from the same point. A scan
+ * that stops at its limit advances the mark but not the date: the Publications after it are still to be found.
  */
 export const scanFeed =
   (repo: SourceRepository, readers: FeedReaders, queue: PublicationQueue, now: () => Date = () => new Date()) =>
-  async (url: string): Promise<{ discovered: number; scannedUntil: string | null }> => {
+  async (url: string): Promise<{ discovered: number; scannedUntil: string | null; reachedEnd: boolean }> => {
     const feed = await repo.feed(url);
     if (!feed) throw new FeedNotConfigured(`No feed with URL ${url} is configured.`);
     // The start, not the end: what comes out during the scan may be missed.
     const startedAt = now().toISOString();
-    const { discovered, scannedUntil } = await read(readers, feed);
+    const { discovered, scannedUntil, reachedEnd } = await read(readers, feed);
     await queue.enqueue(discovered.map((publication) => ({ ...publication, sourceSlug: feed.sourceSlug, historical: feed.historical })));
-    await repo.markScanned(url, scannedUntil, startedAt);
-    return { discovered: discovered.length, scannedUntil };
+    await repo.markScanned(url, scannedUntil, reachedEnd ? startedAt : null);
+    return { discovered: discovered.length, scannedUntil, reachedEnd };
   };

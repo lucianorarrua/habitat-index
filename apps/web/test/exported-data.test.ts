@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { EXPORT_SCHEMA_VERSION, URBAN_AREA_EXPORT_SCHEMA_VERSION } from "@habitat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { checkData } from "../scripts/exported-data.ts";
+import { checkData, exportedFileText } from "../scripts/exported-data.ts";
 import { DATA, HOUSING_COST_DATA } from "../scripts/site-files.ts";
 import { housingLayerOf } from "./housing-fixture.ts";
 import { layerOf } from "./layer-fixture.ts";
@@ -26,13 +26,26 @@ describe("the data that can be published", () => {
   });
 
   it("does not need the prices", () => {
-    expect(checkData(directory, now)).toEqual(DATA.map((file) => ({ file, exportedOn: "2026-12-24" })));
+    expect(checkData(directory, now)).toEqual([
+      { file: INCIDENTS, exportedOn: "2026-12-24", scannedOn: "2026-12-24" },
+      { file: SECURITY, exportedOn: "2026-12-24" },
+      { file: AREA, exportedOn: "2026-12-24" },
+    ]);
   });
 
   it("includes the prices once they are exported from real listings", () => {
     write(HOUSING_COST_DATA, housingLayerOf([]));
 
-    expect(checkData(directory, now)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26" });
+    expect(checkData(directory, now)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26", readOn: "2026-12-26" });
+  });
+
+  it("tells the dates that the web shows next to that of each export", () => {
+    const [file, exportedOn] = ["incidents.json", "2026-12-31"];
+
+    expect(exportedFileText({ file, exportedOn })).toBe("incidents.json: exported on 2026-12-31");
+    expect(exportedFileText({ file, exportedOn, scannedOn: "2026-12-30" })).toBe("incidents.json: exported on 2026-12-31, scannedOn 2026-12-30");
+    expect(exportedFileText({ file, exportedOn, scannedOn: null })).toBe("incidents.json: exported on 2026-12-31, scannedOn not known: some feed has no scan that reached the end, so the web will not show it");
+    expect(exportedFileText({ file, exportedOn, readOn: "2026-12-26" })).toBe("incidents.json: exported on 2026-12-31, readOn 2026-12-26");
   });
 
   it("refuses the files exported before they said how recent their data is, and says how to export them again", () => {
@@ -70,7 +83,7 @@ describe("the data that can be published", () => {
   ])("includes the prices of %s until the third month after ends, as at %s", (month, lastInstant) => {
     write(HOUSING_COST_DATA, housingLayerOf([], {}, { month }));
 
-    expect(checkData(directory, lastInstant)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26" });
+    expect(checkData(directory, lastInstant)).toContainEqual({ file: HOUSING_COST_DATA, exportedOn: "2026-12-26", readOn: `${month}-26` });
   });
 
   it.each([

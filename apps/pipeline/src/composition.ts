@@ -42,6 +42,7 @@ import {
   requestScan,
   scheduledScans,
   scheduleAssessmentSweep,
+  scanNow,
   scheduleScans,
   startWorkers,
   unscheduleScans,
@@ -219,6 +220,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     feeds,
     publications: listPublications(publications),
     assessPending: sweep,
+    /** How many current Publications the model has not assessed yet: what the map still lacks. */
+    countPendingPublications: () => assessments.countPending(history?.until),
     spendByStage: () => spend.byStage(),
     extractedIncidents: listExtractedIncidents(incidents),
     /** Geocodes, then deduplicates, every Incident waiting for those stages, as their jobs would. */
@@ -286,6 +289,8 @@ export function createPipeline(db: Db, { exportDirectory, http, jobs, llm, geoco
     drainJobs: () => jobs.drain(),
     /** Sends a scan job for the feed, as its cron would. */
     requestScan: (feedUrl: string) => requestScan(jobs, feedUrl),
+    /** Scans these feeds, or every configured one, runs every job that comes out, and tells how each scan ended. */
+    scanNow: async (feedUrls?: string[]) => scanNow(jobs, feedUrls ?? (await feeds()).map(({ url }) => url)),
     /** Makes the cron scan every configured feed on its schedule. */
     scheduleScans: async () => scheduleScans(jobs, await feeds()),
     unscheduleScans: () => unscheduleScans(jobs),

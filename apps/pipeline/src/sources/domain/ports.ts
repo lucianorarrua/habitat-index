@@ -9,8 +9,8 @@ export interface SourceRepository {
   save(sources: Source[]): Promise<void>;
   feed(url: string): Promise<FeedState | undefined>;
   feeds(): Promise<FeedState[]>;
-  /** Records a scan that ended well: how far it got, and when it started. */
-  markScanned(url: string, scannedUntil: string | null, scannedAt: string): Promise<void>;
+  /** Records how far a scan got. `startedAt` dates it, and is `null` for one that did not reach the end: the feed keeps its date. */
+  markScanned(url: string, scannedUntil: string | null, startedAt: string | null): Promise<void>;
 }
 
 /** Reads a feed of a given kind, asking only for what is newer than `scannedUntil`. */

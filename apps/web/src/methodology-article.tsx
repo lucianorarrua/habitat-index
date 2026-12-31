@@ -90,7 +90,7 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
         delictivos que publicaron los medios: cuántos hubo cerca, qué tan graves fueron y hace cuánto pasaron. No anticipa qué va a pasar en un
         lugar ni dice si conviene vivir ahí.
       </p>
-      <p>Esta página explica la cuenta, para que cualquiera pueda revisarla o discutirla. Fecha de los datos: {values?.generatedOn ?? missing}.</p>
+      <p>Esta página explica la cuenta, para que cualquiera pueda revisarla o discutirla. Fecha del cálculo: {values?.generatedOn ?? missing}.</p>
 
       <Section title="De dónde salen los Hechos">
         <p>

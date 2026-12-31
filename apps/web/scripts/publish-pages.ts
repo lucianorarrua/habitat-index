@@ -11,7 +11,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { build } from "vite";
-import { checkData } from "./exported-data.ts";
+import { checkData, exportedFileText } from "./exported-data.ts";
 import { DATA, isExpected, NO_JEKYLL, PAGES } from "./site-files.ts";
 
 const WEB = join(import.meta.dirname, "..");
@@ -66,7 +66,7 @@ function publish(work: string, source: string) {
 const work = mkdtempSync(join(tmpdir(), "habitat-pages-"));
 try {
   const source = sourceCommit();
-  for (const { file, exportedOn } of checkData(join(WEB, "public"), new Date().toISOString())) console.log(`${file}: exported on ${exportedOn}`);
+  for (const exported of checkData(join(WEB, "public"), new Date().toISOString())) console.log(exportedFileText(exported));
   await build({ root: WEB, base: BASE, build: { outDir: join(work, "site"), emptyOutDir: true } });
   publish(work, source);
 } catch (error) {

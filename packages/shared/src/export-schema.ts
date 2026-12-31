@@ -58,7 +58,7 @@ export const incidentExportSchema = z.object({
   urbanArea: z.string().min(1),
   /** When the file was written. It moves with every export, even when nothing new was searched for. */
   generatedAt: z.iso.datetime(),
-  /** Up to which day every feed was searched for Publications: that of the feed scanned longest ago. Null while any has no date. */
+  /** Up to which day every feed was searched for Publications: that of the feed scanned longest ago. Null while any has no scan that reached the end. */
   scannedOn: z.iso.date().nullable(),
   incidents: z.array(exportedIncidentSchema),
 });

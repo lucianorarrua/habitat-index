@@ -42,8 +42,12 @@ const SECURITY_DATA = "data/gran-santa-fe/security-layer.json";
 const gridOf = ({ parameters: { h3Resolution, neighborRingWeights, minDwellingsPerKm2 } }: Pick<SecurityLayerExport | HousingCostLayerExport, "parameters">) =>
   JSON.stringify([h3Resolution, neighborRingWeights, minDwellingsPerKm2]);
 
+/** The dates the web shows, in the files that carry one: see their schemas. */
+type DataDates = { scannedOn?: string | null; readOn?: string };
+type ExportedFile = { file: string; exportedOn: string } & DataDates;
+
 /** How the web reads each exported file. */
-const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content: unknown, now: string) => { generatedAt: string }> = {
+const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content: unknown, now: string) => { generatedAt: string } & DataDates> = {
   "data/gran-santa-fe/incidents.json": (content) => incidentExportSchema.parse(content),
   [SECURITY_DATA]: parseSecurityLayer,
   "data/gran-santa-fe/urban-area.json": (content) => urbanAreaExportSchema.parse(content),
@@ -51,10 +55,10 @@ const PARSERS: Record<(typeof DATA)[number] | typeof HOUSING_COST_DATA, (content
 };
 
 /**
- * The exported files under `directory`, which is `public/`, and the date of each. Fails unless the web can read them all
+ * The exported files under `directory`, which is `public/`, and the dates of each. Fails unless the web can read them all
  * and they can be public at the instant `now`. Only that of the housing cost Layer may be missing.
  */
-export function checkData(directory: string, now: string): { file: string; exportedOn: string }[] {
+export function checkData(directory: string, now: string): ExportedFile[] {
   const missing = DATA.filter((file) => !existsSync(join(directory, file)));
   if (missing.length > 0) {
     throw new Error(
@@ -65,16 +69,25 @@ export function checkData(directory: string, now: string): { file: string; expor
   return files.map((file) => {
     try {
       const content: unknown = JSON.parse(readFileSync(join(directory, file), "utf8"));
-      const { generatedAt } = PARSERS[file](content, now);
+      const { generatedAt, scannedOn, readOn } = PARSERS[file](content, now);
       if (file === HOUSING_COST_DATA && gridOf(parseHousingCostLayer(content)) !== gridOf(parseSecurityLayer(JSON.parse(readFileSync(join(directory, SECURITY_DATA), "utf8"))))) {
         throw new Error(
           "it was computed over another grid than the security Layer, so the two cannot be crossed. Compute it again with `pnpm -F @habitat/pipeline pipeline housing-cost <file>`, or delete the file to publish only the security Layer",
         );
       }
-      return { file, exportedOn: dayOf(generatedAt) };
+      return { file, exportedOn: dayOf(generatedAt), scannedOn, readOn };
     } catch (cause) {
       const detail = (outdatedMessage(cause) ?? (cause instanceof Error ? cause.message : String(cause))).slice(0, MAX_DETAIL);
       throw new Error(`apps/web/public/${file} cannot be published, so nothing was: ${detail}`, { cause });
     }
   });
+}
+
+/** A file and its dates, as `publish:pages` prints them. */
+export function exportedFileText({ file, exportedOn, scannedOn, readOn }: ExportedFile): string {
+  const parts = [`${file}: exported on ${exportedOn}`];
+  if (scannedOn) parts.push(`scannedOn ${scannedOn}`);
+  if (scannedOn === null) parts.push("scannedOn not known: some feed has no scan that reached the end, so the web will not show it");
+  if (readOn) parts.push(`readOn ${readOn}`);
+  return parts.join(", ");
 }

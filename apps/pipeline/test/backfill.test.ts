@@ -61,6 +61,17 @@ describe("the historical backfill", () => {
     expect((await pipeline.assessPending()).assessed.map((a) => a.url)).toEqual([current]);
   });
 
+  it("counts the current Publications the model has not assessed, not those of the history", async () => {
+    await publish("viejo", "Un arrebato.", "2025-03-10T15:00:00.000Z");
+    const first = await publish("actual", "Un arrebato.", "2026-12-20T15:00:00.000Z");
+    await publish("otra", "Un robo.", "2026-12-21T15:00:00.000Z");
+    expect(await pipeline.countPendingPublications()).toBe(2);
+
+    await pipeline.assessPublications([first]);
+
+    expect(await pipeline.countPendingPublications()).toBe(1);
+  });
+
   it("a historical Publication a scan stores waits for the backfill, while a current one gets its job", async () => {
     const old = { url: "https://www.airedesantafe.com.ar/policiales/viejo-n1", title: "Viejo", publishedAt: "2025-03-10T15:00:00.000Z" };
     const current = { url: "https://www.airedesantafe.com.ar/policiales/actual-n2", title: "Actual", publishedAt: "2026-12-20T15:00:00.000Z" };

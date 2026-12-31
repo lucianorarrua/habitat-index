@@ -294,10 +294,10 @@ Cuando hay muchos Hechos cerca, se juntan en una marca con la cantidad y se sepa
 
 ### De cuándo son los datos
 «Hechos al 31 dic · Precios al 31 dic», debajo del resumen, en la barra del celular y en el panel del escritorio, con cualquier Capa elegida. Va en Label 400, en el tono de apoyo del panel.
-- **Hechos:** hasta qué día se buscaron, que es el del feed escaneado hace más tiempo. Volver a exportar no la cambia.
+- **Hechos:** hasta qué día se buscaron, que es el del feed leído hasta el final hace más tiempo. Volver a exportar no la cambia.
 - **Precios:** el día en que se leyeron los avisos. Sin precios, va solo la de los Hechos.
 - **El año** aparece solo cuando no es el actual: «Precios al 31 dic 2026». Con los dos años, sigue entrando en una línea de 360px. Una fecha nunca se corta entre dos líneas.
-- **Si no se sabe hasta cuándo se buscaron los Hechos,** porque algún feed no tiene un escaneo terminado, esa parte no aparece. Nunca se pone la fecha de exportación en su lugar.
+- **Si no se sabe hasta cuándo se buscaron los Hechos,** porque algún feed nunca se leyó hasta el final, esa parte no aparece. Nunca se pone la fecha de exportación en su lugar.
 
 ### Selector de Capa
 Arriba de todo en el panel, y en la barra del celular: «Seguridad», «Costo de vivienda» y «Habitabilidad», con la misma forma que el período. Se ve una Capa por vez. Cada opción ocupa lo que mide su nombre, para que entren las tres en un celular de 360px; si falta lugar, «Costo de vivienda» pasa a dos líneas y ningún nombre se corta.
@@ -535,7 +535,7 @@ Foco visible de 3px en todo control. Con el teclado se recorren solo las marcas 
 
 Las dos Capas y los Hechos cargan y fallan por separado, y cada aviso se ve solo con la Capa a la que corresponde. Mientras carga la de seguridad, su bloque dice «Cargando el índice…». Si falla, dice «No pudimos cargar el índice.» con un botón para reintentar y el enlace «Cómo se calcula el índice», sin leyenda ni selector, y agrega «Los hechos se siguen viendo.» solo si se cargaron. En el celular, el mismo aviso va sobre el mapa.
 
-Si la Capa de seguridad y los Hechos no son de la misma exportación, la Capa se sigue viendo y su bloque dice «El índice no se actualizó junto con los hechos: usa datos al 23/12/2026.», con la fecha de la Capa. En el celular, el mismo aviso va también sobre el mapa. Con la Capa apagada no aparece.
+Si la Capa de seguridad y los Hechos no son de la misma exportación, la Capa se sigue viendo y su bloque dice «El índice no se actualizó junto con los hechos: se calculó el 23/12/2026.», con la fecha de la Capa. Es la del cálculo, no la de los datos. En el celular, el mismo aviso va también sobre el mapa. Con la Capa apagada no aparece.
 
 **Con Costo de vivienda:** la primera carga no se anuncia, porque el selector de Capa aparece recién cuando se sabe que hay precios. Si falla, «No pudimos cargar los precios.» con un botón para reintentar y el enlace «Cómo se calcula», sin leyenda ni controles; en el celular, el mismo aviso va sobre el mapa. Al reintentar, el resumen y el panel dicen «Cargando los precios…» mientras carga, y el foco pasa al resumen. Si ningún hexágono de un tipo llega al mínimo, la leyenda no muestra colores y un aviso dice «No hay suficientes avisos de departamentos para comparar.» Los precios no se comparan con la fecha de los Hechos: se actualizan una vez por mes, y su mes está siempre a la vista.
 

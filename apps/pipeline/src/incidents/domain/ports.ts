@@ -325,6 +325,8 @@ export interface AssessmentRepository {
    * when `from` is given, those not current (see `isCurrent`).
    */
   pending(limit: number, excluding?: ReadonlySet<string>, from?: string): Promise<PublicationText[]>;
+  /** How many Publications are not assessed yet; when `from` is given, only the current ones (see `isCurrent`). */
+  countPending(from?: string): Promise<number>;
   /**
    * Whether the Publication was published from `from` on, so it is not the backfill's. One with no date is
    * current when a daily feed listed it, since it was just published as far as anyone knows, but not when a

@@ -50,7 +50,7 @@ export type Source = { slug: string; name: string; type: SourceType; feeds: Feed
 /**
  * A configured feed and how far it has been scanned. `scannedUntil` is opaque outside the feed's
  * reader: a timestamp for RSS and sitemaps, the last ID for an ID walk; `null` before the first scan.
- * `lastScannedAt` is when the last scan that ended well started, found anything or not; `null` while none has.
+ * `lastScannedAt` is when the last scan that reached the end started, found anything or not; `null` while none has.
  */
 export type FeedState = Feed & { sourceSlug: string; scannedUntil: string | null; lastScannedAt: string | null };
 
@@ -62,5 +62,8 @@ export type DiscoveredPublication = {
   content?: string;
 };
 
-/** What a scan found: the new Publications and the feed's mark after it. */
-export type FeedScan = { discovered: DiscoveredPublication[]; scannedUntil: string | null };
+/**
+ * What a scan found: the new Publications and the feed's mark after it. `reachedEnd` is false when it stopped at its
+ * limit and there may be more after the mark, which the next scan goes on from.
+ */
+export type FeedScan = { discovered: DiscoveredPublication[]; scannedUntil: string | null; reachedEnd: boolean };

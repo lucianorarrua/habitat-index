@@ -50,8 +50,11 @@ export function drizzleSourceRepository(db: Db): SourceRepository {
       return rows.map(toFeedState);
     },
 
-    async markScanned(url, scannedUntil, lastScannedAt) {
-      await db.update(feeds).set({ scannedUntil, lastScannedAt }).where(sql`${feeds.url} = ${url}`);
+    async markScanned(url, scannedUntil, startedAt) {
+      await db
+        .update(feeds)
+        .set({ scannedUntil, ...(startedAt !== null && { lastScannedAt: startedAt }) })
+        .where(sql`${feeds.url} = ${url}`);
     },
   };
 }

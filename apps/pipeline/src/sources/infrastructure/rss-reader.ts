@@ -30,6 +30,7 @@ export function rssReader(http: HttpClient): FeedReader<RssFeed> {
       return {
         discovered: kept.map(({ url, title, date }) => ({ url, title, publishedAt: date })),
         scannedUntil: mark,
+        reachedEnd: true,
       };
     },
   };
