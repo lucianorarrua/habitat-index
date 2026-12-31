@@ -3,6 +3,7 @@ import {
   type ExportedIncident,
   type IncidentExport,
   type LayerSource,
+  type Point,
   SECURITY_LAYER_SCHEMA_VERSION,
   type SecurityIndexParameters,
   securityIndexParametersSchema,
@@ -10,7 +11,7 @@ import {
   securityLayerExportSchema,
   TOP_INCIDENTS,
 } from "@habitat/shared";
-import { cellAt, type LayerGrid } from "../domain/grid.ts";
+import { cellAt, type LayerGrid, spreadOver } from "../domain/grid.ts";
 import type { LayerAreaRepository, LayerExportTarget } from "../domain/ports.ts";
 import { type ComputedCell, computeSecurityIndex, type WeightedIncident } from "../domain/security-index.ts";
 import { zonesOf } from "../domain/zones.ts";
@@ -19,16 +20,33 @@ import { checkedParameters, InvalidLayerExport, loadLayerGrid } from "./layer-gr
 /** Whether an Incident's point is only that of its neighborhood, not of where it happened. */
 export const isPlacedByNeighborhood = ({ geocodedPrecision }: ExportedIncident): boolean => geocodedPrecision === "neighborhood";
 
+const pointOf = ({ coordinates: [longitude, latitude] }: ExportedIncident): Point => ({ longitude, latitude });
+
 /**
- * The exported Incidents that count for the index. One placed only at its neighborhood is left out, since its point is not
- * where it happened, and so is one a reviewer confirmed with the crime type `otro`, which has no severity.
+ * The exported Incidents that count for the index. One placed only at its neighborhood is spread over the Cells around,
+ * since its point is not where it happened, or left out when the radius is 0. One a reviewer confirmed with the crime
+ * type `otro`, which has no severity, is always left out.
  */
-export function countedIncidents(incidents: ExportedIncident[], resolution: number): WeightedIncident[] {
+export function countedIncidents(
+  incidents: ExportedIncident[],
+  cells: ReadonlySet<string>,
+  { h3Resolution, neighborhoodRadiusMeters }: Pick<SecurityIndexParameters, "h3Resolution" | "neighborhoodRadiusMeters">,
+): WeightedIncident[] {
+  // Every Incident of a neighborhood has the same point, and spreading it measures the distance to all the Cells.
+  const spreads = new Map<string, WeightedIncident["placedIn"]>();
+  const spread = (point: Point) => {
+    const key = `${point.longitude},${point.latitude}`;
+    const placedIn = spreads.get(key) ?? spreadOver(cells, point, neighborhoodRadiusMeters, h3Resolution);
+    spreads.set(key, placedIn);
+    return placedIn;
+  };
   return incidents.flatMap((incident) => {
-    const { id, crimeType, occurredOn, coordinates: [longitude, latitude] } = incident;
+    const { id, crimeType, occurredOn } = incident;
     const { severity } = CRIME_TYPES[crimeType];
-    if (isPlacedByNeighborhood(incident) || severity === null) return [];
-    return [{ id, severity, occurredOn, placedIn: [{ cell: cellAt({ longitude, latitude }, resolution), share: 1 }] }];
+    const byNeighborhood = isPlacedByNeighborhood(incident);
+    if (severity === null || (byNeighborhood && neighborhoodRadiusMeters === 0)) return [];
+    const point = pointOf(incident);
+    return [{ id, severity, occurredOn, placedIn: byNeighborhood ? spread(point) : [{ cell: cellAt(point, h3Resolution), share: 1 }] }];
   });
 }
 
@@ -54,9 +72,9 @@ export const securityIndexInputs =
   (areas: LayerAreaRepository, configured: SecurityIndexParameters) =>
   async ({ urbanArea, generatedAt, incidents }: IncidentExport): Promise<SecurityIndexInputs> => {
     const parameters = checkedParameters(securityIndexParametersSchema, configured, `The security index of ${urbanArea}`);
-    const counted = countedIncidents(incidents, parameters.h3Resolution);
-    const placed = counted.flatMap(({ placedIn }) => placedIn.map(({ cell }) => cell));
+    const placed = incidents.map((incident) => cellAt(pointOf(incident), parameters.h3Resolution));
     const { grid, census } = await loadLayerGrid(areas)(urbanArea, parameters, placed);
+    const counted = countedIncidents(incidents, grid.cells, parameters);
     return { parameters, counted, grid, census, compute: (altered) => computeSecurityIndex(grid, altered, parameters, generatedAt) };
   };
 
@@ -72,8 +90,9 @@ export const exportSecurityLayer =
     const { urbanArea, generatedAt } = incidentExport;
     const { parameters, counted, census, compute } = await securityIndexInputs(areas, configured)(incidentExport);
     const cells = compute(counted);
-    const placedIn = new Map(counted.map((incident) => [incident.id, incident.placedIn]));
-    const isOwn = (h3: string, id: string) => placedIn.get(id)!.some(({ cell }) => cell === h3);
+    // One known only by neighborhood is in no Cell for sure, so it is not said to be in any.
+    const byNeighborhood = new Set(incidentExport.incidents.filter(isPlacedByNeighborhood).map(({ id }) => id));
+    const cellOf = new Map(counted.filter(({ id }) => !byNeighborhood.has(id)).map(({ id, placedIn }) => [id, placedIn[0]!.cell]));
 
     const result = securityLayerExportSchema.safeParse({
       version: SECURITY_LAYER_SCHEMA_VERSION,
@@ -84,7 +103,7 @@ export const exportSecurityLayer =
       cells: cells.map(({ contributions, ...cell }) => ({
         ...cell,
         incidentCount: contributions.length,
-        ownIncidentCount: contributions.filter(({ id }) => isOwn(cell.h3, id)).length,
+        ownIncidentCount: contributions.filter(({ id }) => cellOf.get(id) === cell.h3).length,
         topIncidents: contributions.slice(0, TOP_INCIDENTS),
       })),
       zones: zonesOf(cells),

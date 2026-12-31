@@ -182,13 +182,13 @@ Si termina con algún `failure`, o avisa de una sección que falta, resolverlo a
 
 8. **Procesar lo actual y revisar los pendientes:** los pasos 3 y 4 de la actualización habitual. El `worker` también guardó Publicaciones desde el 2026-12-01, que `backfill` no procesa.
 
-9. **Revisar los valores del Índice de seguridad,** que son provisorios hasta esta carga:
+9. **Revisar los valores del Índice de seguridad.** Se hizo el 2026-12-30: los elegidos y lo medido están en la [ADR 0001](adr/0001-hexagonal-grid-as-calculation-unit.md). Para volver a medir:
 
    ```sh
    pnpm -F @habitat/pipeline pipeline analyze
    ```
 
-   Solo lee la base. Qué hay que decidir y cómo comparar los tamaños de Celda está en los comentarios de [#11](https://github.com/lucianorarrua/habitat-index/issues/11). Cambiar un valor es un cambio de código: va por PR, y después hay que traer `main` y correr `pnpm -F @habitat/pipeline pipeline export`.
+   Solo lee la base. Cambiar un valor es un cambio de código: va por PR, y después hay que traer `main` y correr `pnpm -F @habitat/pipeline pipeline export`.
 
 10. **Mirar el mapa y publicar:** los pasos 5 a 7 de la actualización habitual.
 

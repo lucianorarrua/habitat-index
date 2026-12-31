@@ -4,10 +4,10 @@ import traced from "./gran-santa-fe.json" with { type: "json" };
 
 /**
  * What its Layers share, so that a Cell of one is the same place in the other. The size and the ring weights were chosen
- * on the map with real data (#45), to review after the historical backfill (#11), see ADR 0001. The dwellings threshold
- * was reviewed in #45 and kept: the islands have from 0.3 to 4 and the edge of the built-up area more than 35 (#44).
+ * on the map with the 24 months of the historical backfill (#11), see ADR 0001. The dwellings threshold was reviewed then
+ * and kept: the islands have from 0.3 to 4 and the edge of the built-up area more than 35 (#44).
  */
-const LAYER_GRID = { h3Resolution: 8, neighborRingWeights: [0.5], minDwellingsPerKm2: 10 };
+const LAYER_GRID = { h3Resolution: 9, neighborRingWeights: [0.7, 0.5, 0.25], minDwellingsPerKm2: 10 };
 
 /**
  * Gran Santa Fe: the union of the Santa Fe municipality (which takes in Alto Verde, La Guardia and
@@ -24,13 +24,14 @@ export const GRAN_SANTA_FE: UrbanArea = {
   mainLocality: "Santa Fe",
   cities: GRAN_SANTA_FE_CITIES,
   places: GRAN_SANTA_FE_PLACES,
-  // The minimum of data was chosen as the grid was. Half-life, cutoff and Bands: initial values, also provisional.
+  // Reviewed with the 24 months of the historical backfill, as the grid was (ADR 0001).
   securityIndex: {
     ...LAYER_GRID,
     minWeightedData: 2,
     halfLifeMonths: 12,
     cutoffMonths: 24,
-    bandScale: { kind: "quantiles", count: 5 },
+    bandScale: { kind: "shares", shares: [10, 15, 25, 25, 25] },
+    neighborhoodRadiusMeters: 800,
   },
   // The minimum and both limits are provisional, until they are reviewed with all the listings (ADR 0007).
   housingCost: {
