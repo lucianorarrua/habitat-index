@@ -4,7 +4,7 @@ import { type Room, shiftByPage } from "../src/free-area.ts";
 const ROOM: Room = { top: 119, height: 633, windowWidth: 390, windowHeight: 844 };
 
 describe("how far the page moves what is on the map, whose centre stays in the middle of its room", () => {
-  it("is half of what the credits under it take", () => {
+  it("is half of the room that what is under it takes", () => {
     expect(shiftByPage(ROOM, { ...ROOM, height: 617 })).toBe(-8);
     expect(shiftByPage(ROOM, { ...ROOM, height: 649 })).toBe(8);
   });

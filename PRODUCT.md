@@ -36,7 +36,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 - Vocabulario de `GLOSSARY.md`: Hecho, Publicación, Tipo de delito, Gravedad, Núcleo urbano, Capa, Franja, Zona, Barrio, Aviso. En la interfaz, una Celda se llama «hexágono». Interfaz en español rioplatense.
 - Nunca se muestran nombres, apodos ni edades, ni el título original del medio.
 - La Gravedad es un número público de la taxonomía v1 (1 a 10); el tipo `otro` no tiene.
-- Atribución siempre visible: OpenStreetMap (ODbL), la fuente del polígono del núcleo, la del censo y las de la Capa elegida: Georef (CC-BY 4.0) en la de seguridad, en la de costo, «avisos publicados en un buscador inmobiliario», y en la de Habitabilidad, las dos. Es la única fuente que se describe por su tipo y no por su nombre (ADR 0007).
+- Atribución: en el escritorio, completa y siempre visible. En el celular y la tableta se ven siempre «© OpenStreetMap» y «OpenMapTiles», con sus enlaces, y «Fuentes» abre el texto completo (lo decidió el mantenedor el 31/12/2026, #102). El texto completo nombra a OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap, MapLibre, la fuente del polígono del núcleo, la del censo y las de la Capa elegida: Georef (CC-BY 4.0) en la de seguridad, en la de costo, «avisos publicados en un buscador inmobiliario», y en la de Habitabilidad, las dos. Es la única fuente que se describe por su tipo y no por su nombre (ADR 0007).
 - Fuera de alcance: otros factores de habitabilidad (transporte, servicios, escuelas), alquileres, avisos individuales y evolución mensual de los precios.
 
 ## Brand Commitments

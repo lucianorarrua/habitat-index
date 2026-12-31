@@ -95,7 +95,7 @@ export function IncidentMap({ incidents, showsMarks, title, layerName, layer, sh
         pitchWithRotate: false,
         touchPitch: false,
         locale: LOCALE,
-        // The page shows its own credits, always in full.
+        // The page shows its own credits.
         attributionControl: false,
       });
     } catch (error) {
