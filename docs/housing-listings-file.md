@@ -48,6 +48,8 @@ Cualquier otro campo se ignora: conviene no guardar lo que no se usa, como la di
 
 Con cualquier error, la exportación anterior queda como estaba.
 
+`analyze-housing-cost`, que mide qué mínimo de avisos conviene, lee el mismo archivo y lo rechaza por los mismos motivos.
+
 ## Avisos inventados, para desarrollo
 
 ```sh
