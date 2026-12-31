@@ -61,11 +61,14 @@ export function HabitabilityMethodology({ load, onRetry }: { load: Load<Crossed>
           ))}
         </Table>
         <p>
-          Los tercios se arman con todos los hexágonos que tienen ese dato, aunque les falte el otro. Por eso algunos colores aparecen más que otros.
-          El nivel sigue el orden de la Franja: si un hexágono está en una Franja con más hechos que otro, o con un precio más alto, su nivel es igual
-          o más alto. Pero son dos divisiones distintas, y una misma Franja puede quedar repartida entre dos niveles.
+          Los tercios se arman con todos los hexágonos que tienen ese dato, aunque les falte el otro. El nivel sigue el orden de la Franja: si un
+          hexágono está en una Franja con más hechos que otro, o con un precio más alto, su nivel es igual o más alto. Pero son dos divisiones
+          distintas, y una misma Franja puede quedar repartida entre dos niveles.
         </p>
-        <p>Tres niveles de hechos por tres de precio dan nueve combinaciones, cada una con su color:</p>
+        <p>
+          Tres niveles de hechos por tres de precio dan nueve combinaciones, cada una con su color. Unas aparecen más que otras, porque los hechos y el
+          precio no se reparten igual:
+        </p>
         <div className="text-label">
           <CrossTable textColor="text-ink" />
         </div>
