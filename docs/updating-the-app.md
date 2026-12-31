@@ -222,7 +222,7 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
 
 Los precios se pueden publicar durante el mes de sus avisos y los 3 siguientes, en hora de Santa Fe: los de diciembre, hasta el 31 de marzo. Desde el 1 de abril, `pnpm publish:pages` no publica nada, tampoco los Hechos, y el error dice de qué mes son. Hay dos salidas:
 
-- **Volver a calcularlos** con avisos nuevos: el paso 2.
+- **Volver a calcularlos** con avisos nuevos: los pasos 1 y 2.
 - **Publicar solo la Capa de seguridad:** borrar `apps/web/public/data/gran-santa-fe/housing-cost-layer.json` y publicar de nuevo.
 
 Los precios que ya están publicados no se retiran solos al vencer: siguen en el sitio hasta la próxima publicación.
