@@ -183,6 +183,12 @@
     input[type="checkbox"] {
       appearance: auto;
     }
+
+    /* Firefox does not go back to its own drawing of these two, and would lose their colours. */
+    input[type="range"]::-moz-range-track,
+    input[type="range"]::-moz-range-thumb {
+      background: ButtonText;
+    }
   }
 }
 
