@@ -194,7 +194,7 @@ Si termina con algún `failure`, o avisa de una sección que falta, resolverlo a
 
 ## C. Precios de vivienda
 
-La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **El lector que arma ese archivo no está en este repo:** va en uno aparte y privado, que todavía no está hecho ([#3](https://github.com/lucianorarrua/habitat-index/issues/3)). Para desarrollo hay un generador de avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
+La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con un archivo de avisos. **El lector que arma ese archivo no está en este repo:** va en uno aparte y privado. Para desarrollo hay un generador de avisos inventados, que no se pueden publicar. Mientras no exista la exportación, la web muestra solo la Capa de seguridad.
 
 1. **Dejar el archivo de avisos fuera del repo,** por ejemplo en `~/habitat-listings/`. No se sube ni se publica. El formato está en [`housing-listings-file.md`](housing-listings-file.md).
 
@@ -206,7 +206,7 @@ La Capa del Índice de costo de vivienda se calcula aparte, una vez por mes, con
 
    Dice cuántos avisos contaron, cuántos quedaron afuera y por qué, y cuántas Celdas tienen precio con todas las viviendas, con casas y con departamentos. Si muchos quedaron afuera por el mismo motivo, conviene revisar el archivo antes de seguir. Si termina con error, queda la exportación anterior.
 
-3. **Revisar el mínimo de avisos,** la primera vez con una lectura completa. Es de 5 y es provisorio; el criterio para fijarlo está en la ADR 0007, y este comando lo mide con el mismo archivo:
+3. **Revisar el mínimo de avisos,** si cambian mucho los avisos o la forma de calcular. Es de 3, fijado con la primera lectura completa; el criterio está en la ADR 0007, y este comando lo mide con el mismo archivo:
 
    ```sh
    pnpm -F @habitat/pipeline pipeline analyze-housing-cost ~/habitat-listings/2026-12.json

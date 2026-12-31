@@ -33,10 +33,10 @@ export const GRAN_SANTA_FE: UrbanArea = {
     bandScale: { kind: "shares", shares: [10, 15, 25, 25, 25] },
     neighborhoodRadiusMeters: 800,
   },
-  // The minimum and both limits are provisional, until they are reviewed with all the listings (ADR 0007).
+  // The minimum and both limits were set with the first whole reading of the listings (ADR 0007).
   housingCost: {
     ...LAYER_GRID,
-    minWeightedListings: 5,
+    minWeightedListings: 3,
     minUsdPerM2: 100,
     maxUsdPerM2: 6000,
     bandScale: { kind: "quantiles", count: 5 },
