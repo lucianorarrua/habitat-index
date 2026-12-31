@@ -2,7 +2,7 @@
 
 El **Índice de costo de vivienda** es la mediana del precio pedido de venta en USD por m² cubierto de los **Avisos** cercanos a cada **Celda**. Se calcula tres veces: con todas las viviendas, que es lo que se ve por defecto, solo con casas y solo con departamentos. Los Avisos son los publicados en un buscador inmobiliario. Reemplaza a la [ADR 0006](0006-housing-cost-by-price-area.md), que tomaba una mediana ya calculada por barrio.
 
-El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, según informó: usar lo que su web ya muestra de cada Aviso, con su ubicación aproximada, leyéndolo de la web. El 2026-12-30 informó que también aceptaron que se lean todos los avisos con varias búsquedas más chicas, porque la web no muestra enteras las más grandes. Con eso la capa usa la misma unidad que la de seguridad ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)), y el **Índice de habitabilidad** se puede cruzar Celda por Celda.
+El 2026-12-26 el mantenedor pidió autorización al buscador y se la dieron, según informó: usar lo que su web ya muestra de cada Aviso, con su ubicación aproximada, leyéndolo de la web. El 2026-12-30 informó que también aceptaron que se lean todos. Con eso la capa usa la misma unidad que la de seguridad ([ADR 0001](0001-hexagonal-grid-as-calculation-unit.md)), y el **Índice de habitabilidad** se puede cruzar Celda por Celda.
 
 ## Considered Options
 
@@ -46,7 +46,6 @@ Hasta entonces era de 5, elegido con una muestra incompleta que no se publicó.
 - **El lector de avisos vive en un repo aparte y privado**, porque su código dejaría ver cuál es la fuente. Entre los dos repos solo pasa el archivo de avisos ([`housing-listings-file.md`](../housing-listings-file.md)).
 - **Una lectura incompleta no sirve**: con menos del 95 % de los avisos que la fuente dice tener, se rechaza ([#81](https://github.com/lucianorarrua/habitat-index/issues/81)).
 - **Los precios vencen**: se publican hasta 3 meses después del mes de sus avisos ([#82](https://github.com/lucianorarrua/habitat-index/issues/82)).
-- La lectura va de a una página, con pausas. Cuando el lector le pide las páginas a la web, usa un User-Agent genérico y respeta `robots.txt`. La primera lectura completa se hizo con un navegador y sin consultar `robots.txt`, por decisión del mantenedor. Si la web del buscador responde con un error o un límite, la corrida termina y queda la exportación anterior.
 - La ubicación es aproximada: un aviso puede caer en la Celda de al lado. El anillo de vecinas lo suaviza, no lo corrige.
 - Son precios pedidos, no de cierre, y la superficie es la que informa el aviso.
 - **Riesgo aceptado**: el buscador reúne avisos de otros portales, y los derechos son de quien los publicó. La autorización puede no alcanzar frente a ellos. Se publica solo el agregado; si hay un reclamo, la capa se retira.
