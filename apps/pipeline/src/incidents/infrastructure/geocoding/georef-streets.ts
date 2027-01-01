@@ -2,8 +2,9 @@ import { getUnlessRejected, type HttpClient } from "../../../http/http-client.ts
 import { certainCityOf, type City, samePlaceName } from "../../domain/locality.ts";
 import type { GeocodedPlace } from "../../domain/placement.ts";
 import type { Geocoder } from "../../domain/ports.ts";
+import { metersBetween } from "./distance.ts";
 import { GEOREF_API, type GeorefAddress, STREET_PLACES } from "./georef.ts";
-import { type AskedStreet, exactPlaces, streetMatch } from "./place-text.ts";
+import { type AskedStreet, exactPlaces, mayBeNamesake, streetMatch } from "./place-text.ts";
 
 type ListedStreet = { nombre: string; localidad_censal: { nombre: string | null } | null };
 type Answer = { total?: number; calles?: ListedStreet[]; direcciones?: GeorefAddress[] };
@@ -22,7 +23,6 @@ type Candidates = { whole: string[]; part: string[] };
 
 /** Both roadways of an avenue cross a street at a point each: farther apart than this they are two places. */
 const SAME_CORNER_METERS = 300;
-const METERS_PER_DEGREE = 111_000;
 
 /** More pairs than these only come from a name too common to tell which street it is. */
 const MAX_CORNERS = 9;
@@ -38,9 +38,10 @@ const asAsked = (name: string) => name.replace(/ Y /g, " ");
  * reads the address that a text gives after the name of the place: "Comisaría 3, Balcarce 1358".
  *
  * Only a door or a corner is a place here, never the street alone, and only when exactly one of the streets that the name
- * may mean has it: with two, or with none, it answers `null`. A name's spelling is not forgiven (see `streetMatch`), a
- * passage is never taken for the street of its name, nor a street for another one when it exists but has no such door.
- * It looks only in the city that the locality names for sure.
+ * may mean has it: with two, or with none, it answers `null`. Only letters that sound alike may differ in a name, and it may
+ * be a part of the other (see `streetMatch`), but for a door not when it may be another person's (see `mayBeNamesake`). A
+ * passage is taken when the text says so, or when it alone has the whole name; a street is never taken for a passage, nor
+ * for another street of that whole name which has no such door. It looks only in the city that the locality names for sure.
  */
 export function georefStreetGeocoder({ http, province, cities, baseUrl = GEOREF_API }: GeorefStreetsOptions): Geocoder {
   async function ask(resource: string, params: Record<string, string>): Promise<Answer> {
@@ -82,15 +83,13 @@ export function georefStreetGeocoder({ http, province, cities, baseUrl = GEOREF_
       return isInCity && isAsked(address) && typeof lat === "number" && typeof lon === "number" ? [{ longitude: lon, latitude: lat }] : [];
     });
     if (!point) return null;
-    const metersTo = (other: GeocodedPlace["point"]) =>
-      Math.hypot((other.longitude - point.longitude) * Math.cos((point.latitude * Math.PI) / 180), other.latitude - point.latitude) * METERS_PER_DEGREE;
-    return others.every((other) => metersTo(other) <= SAME_CORNER_METERS) ? point : null;
+    return others.every((other) => metersBetween(point, other) <= SAME_CORNER_METERS) ? point : null;
   }
 
   async function door(street: AskedStreet, number: string, city: City): Promise<GeocodedPlace | null> {
     const { whole, part } = await streetsNamed(street, city);
     const found: GeocodedPlace["point"][] = [];
-    for (const name of whole.length > 0 ? whole : part) {
+    for (const name of whole.length > 0 ? whole : part.filter((other) => !mayBeNamesake(street.name, other))) {
       const point = await find(`${asAsked(name)} ${number}`, city, ({ calle, altura }) => calle?.nombre === name && altura?.valor === Number(number));
       if (point) found.push(point);
     }
@@ -120,7 +119,7 @@ export function georefStreetGeocoder({ http, province, cities, baseUrl = GEOREF_
   }
 
   return {
-    name: "georef",
+    name: "georef-streets",
     async locate({ locationText, neighborhood, locality, precision }) {
       const city = locality === null ? null : certainCityOf(cities, locality);
       if (!city || !locationText || !STREET_PLACES.has(precision)) return null;

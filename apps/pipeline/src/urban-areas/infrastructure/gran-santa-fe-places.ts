@@ -436,14 +436,14 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Hospital Italiano"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7171125, latitude: -31.634272 },
   },
   {
-    // way/627875221. "Barrios behind the hospital" are not at it.
+    // way/627875221.
     kind: "landmark",
     names: ["Hospital Sayago"],
     city: "Santa Fe",
-    except: ["barrios"],
     point: { longitude: -60.7247105, latitude: -31.5853663 },
   },
   {
@@ -480,6 +480,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Casa de Gobierno"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7107227, latitude: -31.658146 },
   },
   {
@@ -487,13 +488,15 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Plaza 25 de Mayo", "Plaza de Mayo"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7105072, latitude: -31.6573698 },
   },
   {
     // way/219126276.
     kind: "landmark",
-    names: ["Palacio Municipal"],
+    names: ["Palacio Municipal", "Municipalidad de Santa Fe"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7122704, latitude: -31.6497558 },
   },
   {
@@ -501,6 +504,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Teatro Municipal"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7078747, latitude: -31.6523619 },
   },
   {
@@ -522,6 +526,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Plaza San Martín"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7099714, latitude: -31.6466081 },
   },
   {
@@ -529,6 +534,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Plaza España"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7024357, latitude: -31.6422999 },
   },
   {
@@ -550,6 +556,7 @@ export const GRAN_SANTA_FE_PLACES: KnownPlace[] = [
     kind: "landmark",
     names: ["Cementerio Municipal", "Crematorio Municipal"],
     city: "Santa Fe",
+    isCommonName: true,
     point: { longitude: -60.7193562, latitude: -31.6159634 },
   },
   {

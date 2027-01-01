@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { georefStreetGeocoder, type LocationPrecision } from "../../src/incidents/index.ts";
+import { georefFound, georefStreetGeocoder, type LocationPrecision } from "../../src/incidents/index.ts";
 import { GRAN_SANTA_FE } from "../../src/urban-areas/index.ts";
 import { fakeHttp } from "../fake-http.ts";
 
@@ -79,6 +79,22 @@ describe("a street looked up by Georef's own name for it", () => {
     expect(await locate(text, "intersection")).toEqual({ point: { longitude: -60.7, latitude: -31.6 }, precision: "intersection" });
   });
 
+  it.each([
+    ["General José María Paz al 6500", "Paz", "AV GRL PAZ", 6500],
+    ["Gral. José Paz al 6500", "Paz", "AV GRL PAZ", 6500],
+    ["Lehmann al 100", "Lehmann", "GDOR LEHMANN", 100],
+  ])("places %j at the door of the street with a title that it also says, or with no other first name", async (text, asked, name, number) => {
+    const { locate } = georef("Santa Fe", { [asked]: [name] }, { [`${name} ${number}`]: [{ streets: [name], number, at: [-60.7, -31.6] }] });
+
+    expect(await locate(text)).toMatchObject({ precision: "address" });
+  });
+
+  it("places a corner on a street with a title, since the crossing tells which one it is", async () => {
+    const { locate } = georef("Santa Fe", { Lehmann: ["GDOR LEHMANN"], Mendoza: ["MENDOZA"] }, { "GDOR LEHMANN y MENDOZA": [{ streets: ["GDOR LEHMANN", "MENDOZA"], at: [-60.7, -31.6] }] });
+
+    expect(await locate("Rodolfo Lehmann y Mendoza", "intersection")).toMatchObject({ precision: "intersection" });
+  });
+
   it("places a corner given in parentheses after the place", async () => {
     const streets = { "7 de Marzo": ["AV 7 DE MARZO"], "Luján": ["AV NUESTRA SENORA DEL LUJAN"] };
     const { locate } = georef("Santo Tomé", streets, { "AV 7 DE MARZO y AV NUESTRA SENORA DEL LUJAN": [{ streets: ["AV 7 DE MARZO", "AV NUESTRA SENORA DEL LUJAN"], at: [-60.764, -31.6666] }] });
@@ -154,6 +170,8 @@ describe("a street that may be another one", () => {
     ["one of two streets with that surname and that door", "Leiva al 4100", "address", { Leiva: ["MANUEL LEIVA", "GDOR LUCIANO LEIVA"] }, { ...door("MANUEL LEIVA", 4100), ...door("GDOR LUCIANO LEIVA", 4100) }],
     ["another street, when the one asked has no such door,", "Leiva al 4100", "address", { Leiva: ["LEIVA", "MANUEL LEIVA"] }, door("MANUEL LEIVA", 4100)],
     ["the namesake of another first name", "Juan Bautista Molina al 3200", "address", { Molina: ["TIRSO MOLINA"] }, door("TIRSO MOLINA", 3200)],
+    ["the titled namesake of another first name", "Marcos Paz al 6500", "address", { Paz: ["AV GRL PAZ"] }, door("AV GRL PAZ", 6500)],
+    ["the titled namesake of another first name and title", "Doctor Marcos Paz al 6500", "address", { Paz: ["AV GRL PAZ"] }, door("AV GRL PAZ", 6500)],
     ["one that is spelled alike", "Alberti al 400", "address", { Alberti: ["ALBERDI"] }, door("ALBERDI", 400)],
     ["a passage with no name", "Pasaje Público al 5900", "address", { "Público": ["PJE PUBLICO"] }, door("PJE PUBLICO", 5900)],
     ["a door at a distance", "a tres cuadras de la parroquia San Cayetano (Padre Genesio 1644)", "address", { "Padre Genesio": ["PADRE GENESIO"] }, door("PADRE GENESIO", 1644)],
@@ -195,4 +213,25 @@ describe("a street that may be another one", () => {
     expect(await locate("Circunvalación Oeste", "street")).toBeNull();
     expect(http.requests).toEqual([]);
   });
+});
+
+describe("an answer of Georef's, kept for later", () => {
+  const url = `${API}/direcciones?${new URLSearchParams({ direccion: "SARMIENTO y ALBERTI", localidad_censal: "Santa Fe", provincia: "Santa Fe", max: "10" })}`;
+  const answer = (...corners: [string, string][]) =>
+    Buffer.from(
+      JSON.stringify({
+        total: corners.length,
+        direcciones: corners.map(([one, other]) => ({ altura: { valor: null }, calle: { nombre: one }, calle_cruce_1: { nombre: other }, calle_cruce_2: { nombre: null }, ubicacion: { lat: -31.6, lon: -60.7 } })),
+        parametros: { direccion: { calles: ["SARMIENTO", "ALBERTI"] } },
+      }),
+    );
+
+  it("has the place when any of its addresses is on the streets asked, not only the first", () => {
+    expect(georefFound(url, answer(["SGT CABRAL", "ALBERDI"], ["SARMIENTO", "ALBERTI"]))).toBe(true);
+    expect(georefFound(url, answer(["SGT CABRAL", "ALBERDI"]))).toBe(false);
+  });
+});
+
+it("gives its own name to what it places, which tells it from Georef asked as the Publication words it", () => {
+  expect(georefStreetGeocoder({ http: fakeHttp().client, province: "Santa Fe", cities: [] }).name).toBe("georef-streets");
 });

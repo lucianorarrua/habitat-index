@@ -55,6 +55,8 @@ export type KnownPlace = {
   within?: string;
   /** Words that, next to its name, mean another place: the "viejo" hospital of that name. */
   except?: string[];
+  /** Whether other towns have a place of that name, as a "Plaza España": it is this one only when the locality says so. */
+  isCommonName?: boolean;
   point: Point;
 };
 
