@@ -8,7 +8,7 @@ import { addressTexts, sameStreet } from "./place-text.ts";
 export const GEOREF_API = "https://apis.datos.gob.ar/georef/api";
 
 type Street = { nombre: string | null };
-type GeorefAddress = {
+export type GeorefAddress = {
   altura: { valor: number | null } | null;
   calle: Street | null;
   calle_cruce_1: Street | null;
@@ -51,8 +51,8 @@ function addressIn({ direcciones, parametros }: GeorefResponse, areas: string[])
 }
 
 /**
- * Whether Georef's answer has what was asked: an address, as `addressIn` reads it, though the request does not tell the
- * neighborhood; or, of any other resource, anything at all. Throws when it is no answer of Georef's.
+ * Whether Georef's answer has what was asked: an address, any of those it lists, as `addressIn` reads it, though the request
+ * does not tell the neighborhood; or, of any other resource, anything at all. Throws when it is no answer of Georef's.
  */
 export function georefFound(url: string, body: Buffer): boolean {
   const answer = JSON.parse(body.toString("utf8")) as GeorefResponse;
@@ -60,7 +60,7 @@ export function georefFound(url: string, body: Buffer): boolean {
   const { pathname, searchParams } = new URL(url);
   if (!pathname.endsWith("/direcciones")) return answer.total > 0;
   const town = searchParams.get("localidad_censal");
-  return addressIn(answer, town ? [town] : []) !== null;
+  return (answer.direcciones ?? []).some((address) => addressIn({ ...answer, direcciones: [address] }, town ? [town] : []) !== null);
 }
 
 export type GeorefOptions = {
@@ -75,7 +75,7 @@ export type GeorefOptions = {
 };
 
 /** Only a street with a door number or a crossing street is a place Georef can point at. */
-const STREET_PLACES: ReadonlySet<LocationPrecision> = new Set(["address", "intersection", "street"]);
+export const STREET_PLACES: ReadonlySet<LocationPrecision> = new Set(["address", "intersection", "street"]);
 
 /** The country's capital: Georef only lists it by its official name, which no Publication uses. */
 const BUENOS_AIRES_CITY = {

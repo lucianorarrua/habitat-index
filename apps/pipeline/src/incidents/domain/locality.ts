@@ -1,5 +1,8 @@
 /** A city of the urban area with what a Publication may give as the town (see `UrbanArea`). */
-export type City = { name: string; districts: string[]; neighborhoods: string[] };
+export type City = { name: string; districts: string[]; neighborhoods: string[]; streets?: KnownStreet[] };
+
+/** What Publications call a street, and Georef's names for the streets it may be. */
+type KnownStreet = { names: string[]; georefNames: string[] };
 
 /** Keeps the capitals, which tell a name from other words. */
 export const withoutAccents = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");

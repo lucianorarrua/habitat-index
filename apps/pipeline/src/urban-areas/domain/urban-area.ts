@@ -36,7 +36,13 @@ export type UrbanArea = {
  * A city of the urban area and what a Publication may give as the town in its place: its districts (and other names of
  * the city), which mean no other town, as Colastiné, and its neighborhoods, which may share their name with one.
  */
-export type City = { name: string; districts: string[]; neighborhoods: string[] };
+export type City = { name: string; districts: string[]; neighborhoods: string[]; streets?: KnownStreet[] };
+
+/**
+ * What a city's Publications call a street that Georef does not list by that name, and Georef's names for the streets it
+ * may be: a bare "bulevar", in Santa Fe, is either of two.
+ */
+export type KnownStreet = { names: string[]; georefNames: string[] };
 
 /** A place with a verified point: a landmark, a neighborhood, or the corner of two streets. */
 export type KnownPlace = {
@@ -49,6 +55,8 @@ export type KnownPlace = {
   within?: string;
   /** Words that, next to its name, mean another place: the "viejo" hospital of that name. */
   except?: string[];
+  /** Whether other towns have a place of that name, as a "Plaza España": it is this one only when the locality says so. */
+  isCommonName?: boolean;
   point: Point;
 };
 
