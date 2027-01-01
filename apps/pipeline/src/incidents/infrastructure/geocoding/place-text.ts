@@ -204,6 +204,7 @@ const ABBREVIATIONS = new Map([
   ["nac", "nacional"],
   ["prov", "provincial"],
   ["rca", "republica"],
+  ["reg", "regimiento"],
   ["rn", "ruta nacional"],
   ["rp", "ruta provincial"],
 ]);
@@ -293,6 +294,71 @@ export function sameStreet(asked: string, found: string, areas: string[] = []): 
   const sameWord = (a: string, b: string) =>
     a === b || ((sharesAWord || Math.min(a.length, b.length) >= TYPO_LENGTH) && oneLetterMore(a, b));
   return part.every((word) => whole.some((other) => sameWord(word, other)));
+}
+
+/**
+ * Whether the street that a list gives has the name asked for: whole ("Zavalla" and "DR ZAVALLA"), only a part of it
+ * ("Pedro Díaz Colodrero" and "COLODRERO"), or not at all. Stricter than `sameStreet`: only letters that sound alike may differ.
+ */
+export function streetMatch(asked: string, listed: string): "whole" | "part" | null {
+  const wanted = streetName(asked);
+  const given = streetName(listed);
+  if ([...wanted.numbers].sort().join() !== [...given.numbers].sort().join()) return null;
+  const [part, whole] = wanted.words.length <= given.words.length ? [wanted.words, given.words] : [given.words, wanted.words];
+  if (part.length === 0) return whole.length === 0 && wanted.numbers.length > 0 ? "whole" : null;
+  if (!part.every((word) => whole.includes(word)) || part.every((word) => SAINT_WORDS.has(word))) return null;
+  return part.length === whole.length ? "whole" : "part";
+}
+
+/** A street as a text names it, without its kind of way, and whether it is said to be a passage. */
+export type AskedStreet = { name: string; isPassage: boolean };
+export type ExactPlace = { street: AskedStreet; number: string } | { corner: [AskedStreet, AskedStreet] };
+
+/** "calle 18" is a numbered street's name, which keeps it. */
+const KIND_OF_WAY = new RegExp(`^(calles?|avenidas?|avda|av|bulevar|boulevard|bulevard|bvar|bv|peatonal|paseo|diagonal|pasaje|pje)(?!\\p{L})\\.?\\s+(?:del?\\s+)?(?=\\D|${DATE})`, "iu");
+/** What a text says before a street's name, all in lower case: "hotel ubicado en la zona de Rivadavia". */
+const BEFORE_STREET = new RegExp(`^(?:(?!(?:${WAY}|peatonal)(?!\\p{L}))\\p{Ll}+\\s+)+(?=\\p{Lu}|\\d|(?:${WAY}|peatonal)(?!\\p{L}))`, "u");
+/** A name has nothing in lower case but its articles, its "de" and a month: "Lavalle con Candioti" is not one. */
+const IS_NAME = new RegExp(`^(?:(?:\\p{Lu}|\\d)[\\p{L}\\d.°º]*|del?|la|las|los|el|y|(?:${MONTH}))(?:\\s+(?:(?:\\p{Lu}|\\d)[\\p{L}\\d.°º]*|del?|la|las|los|el|y|${MONTH}))*$`, "u");
+/** How far the place is from the one named next, or where that one only helps to find it: nothing after it is the place. */
+const AWAY = /(?<!\p{L})(?:cuadras?|\d+\s+metros|kil[oó]metros?|km|camino\s+a|entre)(?!\p{L})/iu;
+/** A name's ordinal, which Georef writes as a number: "Primera Junta" and "1ra Junta" are its "1 JUNTA". */
+const FIRST = /^(?:primer[oa]?|1\s*(?:ra|ro|er|°|º|ª)\.?)\s+(?=\p{Lu})/iu;
+
+/** The street that a text names, after anything said before it, or null when what is left is no name. */
+function askedStreet(text: string): AskedStreet | null {
+  const before = BEFORE_STREET.exec(text)?.[0] ?? "";
+  if (AWAY.test(before)) return null;
+  const street = text.slice(before.length);
+  const [kind = ""] = KIND_OF_WAY.exec(street) ?? [];
+  const name = street.slice(kind.length).replace(FIRST, "1 ").trim();
+  // "Comisaría 3" is no door of a street.
+  return IS_NAME.test(name) && !LANDMARK.test(name) && !NO_STREET.test(name) ? { name, isPassage: /^(?:pasaje|pje)/i.test(kind) } : null;
+}
+
+function exactPlace(text: string): ExactPlace | null {
+  const door = streetAndNumber(text);
+  if (door) {
+    const street = askedStreet(door.street);
+    return street && !TWO_STREETS.test(door.street) ? { street, number: door.number } : null;
+  }
+  const streets = cornerStreets(text.replace(RING_ROAD_SIDE, "$1"));
+  const [one, other] = streets?.map(askedStreet) ?? [];
+  return one && other ? { corner: [one, other] } : null;
+}
+
+/**
+ * The doors and corners that a text gives, the best first: those of its `addressTexts` or, when they give none, those that
+ * come after the name of a place, as in "Comisaría 3, Balcarce 1358" or "galería Macarena (San Martín al 2900)". What
+ * comes after a distance is no address of the place: "a tres cuadras de la parroquia (Padre Genesio 1644)".
+ */
+export function exactPlaces(locationText: string, neighborhood: string | null): ExactPlace[] {
+  const placesIn = (texts: string[]) => texts.flatMap((text) => exactPlace(text) ?? []);
+  const direct = placesIn(addressTexts(locationText, neighborhood));
+  if (direct.length > 0) return direct;
+  const [place, ...parts] = locationText.split(/[,;()]/);
+  if (AWAY.test(place!)) return [];
+  return placesIn(parts.map((part) => cleaned(part.trim().replace(/^(?:en|sobre)\s+/i, ""))));
 }
 
 /** What a text says before a neighborhood's name: "vivienda en barrio Abasto", "zona del Triángulo". "zona norte" names none. */

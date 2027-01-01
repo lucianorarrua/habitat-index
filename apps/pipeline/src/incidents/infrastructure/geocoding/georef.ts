@@ -8,7 +8,7 @@ import { addressTexts, sameStreet } from "./place-text.ts";
 export const GEOREF_API = "https://apis.datos.gob.ar/georef/api";
 
 type Street = { nombre: string | null };
-type GeorefAddress = {
+export type GeorefAddress = {
   altura: { valor: number | null } | null;
   calle: Street | null;
   calle_cruce_1: Street | null;
@@ -75,7 +75,7 @@ export type GeorefOptions = {
 };
 
 /** Only a street with a door number or a crossing street is a place Georef can point at. */
-const STREET_PLACES: ReadonlySet<LocationPrecision> = new Set(["address", "intersection", "street"]);
+export const STREET_PLACES: ReadonlySet<LocationPrecision> = new Set(["address", "intersection", "street"]);
 
 /** The country's capital: Georef only lists it by its official name, which no Publication uses. */
 const BUENOS_AIRES_CITY = {
