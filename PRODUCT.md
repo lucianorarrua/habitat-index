@@ -21,7 +21,7 @@ Cada Hecho del mapa está ubicado en una dirección o una intersección y abre t
 ## Operating Context
 
 - Los datos son archivos estáticos por **Núcleo urbano** que exporta el pipeline: el mapa muestra la última exportación, no tiempo real (ADR 0003).
-- Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador. Los dos cuentan para el Índice de seguridad: el que se conoce solo por el Barrio, repartido entre las Celdas cercanas a su punto.
+- Un Hecho ubicado solo por calle o barrio se exporta, pero no lleva marcador. Los dos cuentan para el Índice de seguridad: el que se conoce solo por el Barrio, repartido entre las Celdas cercanas a su punto. No cuenta el que quedó en cualquier punto de su calle aunque la nota da una altura o una esquina.
 - La mayor parte del mapa queda sin **Franja**: son **Celdas** con datos insuficientes o no residenciales.
 - Los Hechos pendientes de revisión no se exportan.
 - Los precios salen de los avisos publicados en un buscador inmobiliario, activos el día de la corrida, una vez por mes (ADR 0007). No se publica ningún aviso, solo la mediana y la cantidad por Celda.

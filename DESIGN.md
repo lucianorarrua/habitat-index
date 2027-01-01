@@ -359,7 +359,7 @@ Con la Capa de seguridad. El de costo está en su sección.
 - **«Los 5 que más aportan»**, de mayor a menor: baldosa, título, fecha, lugar y su aporte a la suma. Si hay 5 o menos, «Cuánto aporta cada uno». Si alguno no está en la exportación de Hechos, el título no cambia y al pie se dice: «Falta 1 en la lista: el índice lo cuenta, pero no está en los datos actuales de hechos.»
 - Al final, «Cómo se calcula el índice».
 
-Cada Hecho abre su detalle, que arriba suma **«Volver al hexágono»**; la Celda sigue marcada en el mapa. Los filtros no cambian este panel. Un Hecho sin marcador se abre igual, y su detalle dice «Ubicación aproximada: no tiene marcador en el mapa» o «Los filtros lo dejan afuera del mapa».
+Cada Hecho abre su detalle, que arriba suma **«Volver al hexágono»**; la Celda sigue marcada en el mapa. Los filtros no cambian este panel. Un Hecho sin marcador se abre igual, y su detalle dice «Ubicación aproximada: no tiene marcador en el mapa» (y, si la nota da una altura o una esquina, «Solo encontramos la calle, así que no cuenta en el Índice de seguridad») o «Los filtros lo dejan afuera del mapa».
 
 **Sin Franja,** el encabezado es Junta con texto Tinta, y no hay suma ponderada:
 - **Datos insuficientes:** «No hay suficientes hechos publicados cerca para comparar». Debajo, «No quiere decir que no haya pasado nada: puede que los medios no lo hayan contado», y los Hechos cercanos que trae la exportación, sin su aporte, o que no hay ninguno.
@@ -378,6 +378,7 @@ Muestra los Hechos de ubicación aproximada, que no llevan marcador. Se abre sol
 - **Lista de Barrios:** alfabética, en una hoja «Hechos sin marcador». Al pie dice cuántos Hechos no nombran ninguno y por eso no están ahí.
 - **Panel:** encabezado Junta con «Barrio» y «Según lo nombran las publicaciones»; de título, el nombre. Debajo, cuántos Hechos no tienen marcador, por qué, y cuántos del mismo Barrio sí están en el mapa. Después, los que no lo tienen, del más reciente al más antiguo.
 - Respeta los filtros. Cada Hecho abre su detalle, con «Volver al barrio».
+- Los Hechos sin marcador que no nombran ningún barrio van juntos en «Sin barrio», al final de la lista; su detalle dice «Volver a los hechos».
 - En el mapa no se marca nada: no hay polígonos de Barrios.
 
 ### Capa del Índice de costo de vivienda

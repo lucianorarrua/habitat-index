@@ -129,6 +129,7 @@ const TEXT = [
   "Un parque o una laguna puede figurar como residencial.",
   "Los ubicados solo por Barrio",
   "Los pendientes de revisión.",
+  "Los que tienen una altura o una esquina que no encontramos.",
   "Celda con datos insuficientes",
   "Hubo hechos, faltan datos para compararlo",
   "Celda no residencial",

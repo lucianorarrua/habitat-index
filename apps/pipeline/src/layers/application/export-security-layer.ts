@@ -24,8 +24,9 @@ const pointOf = ({ coordinates: [longitude, latitude] }: ExportedIncident): Poin
 
 /**
  * The exported Incidents that count for the index. One placed only at its neighborhood is spread over the Cells around,
- * since its point is not where it happened, or left out when the radius is 0. One a reviewer confirmed with the crime
- * type `otro`, which has no severity, is always left out.
+ * since its point is not where it happened, or left out when the radius is 0. Always left out are one that lies anywhere on
+ * its street though its note says where, which would weigh on a Cell it may be far from, and one a reviewer confirmed
+ * with the crime type `otro`, which has no severity.
  */
 export function countedIncidents(
   incidents: ExportedIncident[],
@@ -44,7 +45,7 @@ export function countedIncidents(
     const { id, crimeType, occurredOn } = incident;
     const { severity } = CRIME_TYPES[crimeType];
     const byNeighborhood = isPlacedByNeighborhood(incident);
-    if (severity === null || (byNeighborhood && neighborhoodRadiusMeters === 0)) return [];
+    if (severity === null || incident.isAnywhereOnStreet || (byNeighborhood && neighborhoodRadiusMeters === 0)) return [];
     const point = pointOf(incident);
     return [{ id, severity, occurredOn, placedIn: byNeighborhood ? spread(point) : [{ cell: cellAt(point, h3Resolution), share: 1 }] }];
   });

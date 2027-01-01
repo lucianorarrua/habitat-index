@@ -1,5 +1,5 @@
 import { type Db, schema, type SQL, sql } from "@habitat/db";
-import { type CrimeType, TIME_ZONE } from "@habitat/shared";
+import { type CrimeType, isAnywhereOnStreet, TIME_ZONE } from "@habitat/shared";
 import type { DismissalReason, IncidentStatus, LocationPrecision, ReviewReason, Vehicle } from "../domain/extraction.ts";
 import type { ExportableIncident, SupportingPublication } from "../domain/incident.ts";
 import type { ExtractedIncidentRecord, IncidentRepository } from "../domain/ports.ts";
@@ -77,6 +77,7 @@ export function drizzleIncidentRepository(db: Db): IncidentRepository {
         locality: row.localityHint,
         vehicle: row.vehicle as Vehicle | null,
         geocodedPrecision: (row.geocodedPrecision ?? "none") as LocationPrecision,
+        isAnywhereOnStreet: isAnywhereOnStreet(row.locationPrecision as LocationPrecision | null, row.geocodedPrecision as LocationPrecision | null),
         coordinates: { longitude: row.location![0], latitude: row.location![1] },
         publications,
       }));

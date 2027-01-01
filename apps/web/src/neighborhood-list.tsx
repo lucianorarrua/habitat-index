@@ -3,21 +3,21 @@ import { countIncidents, formatNumber } from "./text.ts";
 
 type Props = {
   neighborhoods: Neighborhood[];
-  /** How many Incidents without a mark name no neighborhood, and so are in none of these. */
-  unnamed: number;
+  /** The Incidents that name no neighborhood, listed last. */
+  unnamed: Neighborhood;
   onSelect: (neighborhood: Neighborhood) => void;
 };
 
 /** The neighborhoods with Incidents that have no mark, each one a way into its panel. */
 export function NeighborhoodList({ neighborhoods, unnamed, onSelect }: Props) {
-  const listed = neighborhoods.filter(({ withoutMark }) => withoutMark.length > 0);
-  const named = listed.reduce((total, { withoutMark }) => total + withoutMark.length, 0);
+  const listed = [...neighborhoods, unnamed].filter(({ withoutMark }) => withoutMark.length > 0);
+  const total = listed.reduce((sum, { withoutMark }) => sum + withoutMark.length, 0);
 
   return (
     <>
       <p className="mb-4 text-ink-soft tabular-nums">
-        {countIncidents(named + unnamed)} con los filtros elegidos. {named + unnamed === 1 ? "No tiene" : "No tienen"} marcador porque solo se
-        conoce la calle o el barrio. {listed.length > 0 && "Elegí un barrio para verlos."}
+        {countIncidents(total)} con los filtros elegidos. {total === 1 ? "No tiene" : "No tienen"} marcador porque solo se
+        conoce la calle o el barrio. {listed.length > 0 && "Elegí un barrio para verlos; los que no nombran ninguno están al final."}
       </p>
       <ul>
         {listed.map((neighborhood) => (
@@ -32,12 +32,6 @@ export function NeighborhoodList({ neighborhoods, unnamed, onSelect }: Props) {
           </li>
         ))}
       </ul>
-      {unnamed > 0 && (
-        <p className="border-t border-joint pt-4 tabular-nums">
-          {countIncidents(unnamed)} {unnamed === 1 ? "no nombra" : "no nombran"} ningún barrio, así que no {unnamed === 1 ? "está" : "están"} en
-          ningún panel de barrio.
-        </p>
-      )}
     </>
   );
 }

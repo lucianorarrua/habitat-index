@@ -43,7 +43,10 @@ export type Given = {
   type?: CrimeType;
   /** The day it happened; `today` when not said. */
   on?: string;
+  /** The precision the geocoder reaches. */
   precision?: LocationPrecision;
+  /** The precision its note gives; the same when not said. */
+  notePrecision?: LocationPrecision;
   ruledOut?: boolean;
   unconfirmedCause?: boolean;
 };
@@ -59,10 +62,10 @@ export function givenIncidents(pipeline: Pipeline, { llm, georef, today }: { llm
       llm.script(key, {
         incidents: incidents
           .filter(({ on = today }) => on === day)
-          .map(({ at, type = "robo", precision = "address", ruledOut = false, unconfirmedCause = false }, i) => {
+          .map(({ at, type = "robo", precision = "address", notePrecision = precision, ruledOut = false, unconfirmedCause = false }, i) => {
             const locationText = `${key} lugar ${i}`;
             georef.knows(locationText, typeof at === "string" ? centerOf(at) : at, precision);
-            return { crimeType: type, title: locationText, locationText, locationPrecision: precision, ruledOut, unconfirmedCause };
+            return { crimeType: type, title: locationText, locationText, locationPrecision: notePrecision, ruledOut, unconfirmedCause };
           }),
       });
       urls.push(await publish(key, key, day));

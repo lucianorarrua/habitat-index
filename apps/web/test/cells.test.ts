@@ -33,6 +33,7 @@ const naming = (...places: { neighborhood?: string; locationText?: string }[]): 
     locality: null,
     vehicle: null,
     geocodedPrecision: "street",
+    isAnywhereOnStreet: false,
     coordinates: CENTRE_POINT,
     publications: [{ url: "https://example.com/1", source: "Diario", publishedOn: "2026-12-01" }],
   }));

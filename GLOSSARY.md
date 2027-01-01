@@ -134,7 +134,7 @@ Razón por la que una **Publicación** no respalda ningún **Hecho**, de una lis
 _Code_: DiscardReason (`no_delito` → `not_crime`, `agregado` → `aggregate`, `estadistica` → `statistics`, `opinion` → `opinion`, `sin_hecho_ubicable` → `no_locatable_incident`, `accidente_vial` → `road_accident`, `excluido_taxonomia` → `excluded_by_taxonomy`, `otro` → `other`)
 
 **Precisión de ubicación**:
-Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**. Se registra dos veces: la que da la **Publicación** y la que alcanzó el geocodificador, que puede ser menor; el mapa usa la segunda.
+Nivel de detalle con que se conoce el lugar de un **Hecho**: dirección, intersección, calle o **Barrio**. Se registra dos veces: la que da la **Publicación** y la que alcanzó el geocodificador, que puede ser menor; el mapa usa la segunda. Si la nota da una dirección o una intersección y solo se encontró la calle, el **Hecho** no cuenta para el **Índice de seguridad**, porque su punto puede estar lejos del lugar.
 _Code_: LocationPrecision (`address`, `intersection`, `street`, `neighborhood`, `none`); `locationPrecision` y `geocodedPrecision`
 
 **Localidad**:

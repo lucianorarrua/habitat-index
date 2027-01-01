@@ -2,7 +2,7 @@ import type { ExportedIncident } from "@habitat/shared";
 import { type Ref, useId } from "react";
 import { CardTitle, FloatingCard } from "./floating-card.tsx";
 import { IncidentRow } from "./incident-row.tsx";
-import type { Neighborhood } from "./neighborhoods.ts";
+import { type Neighborhood, UNNAMED_KEY } from "./neighborhoods.ts";
 import { countIncidents, crimeText, dateText, formatNumber, placeText } from "./text.ts";
 import { usePanelFocus } from "./use-panel-focus.ts";
 
@@ -19,7 +19,8 @@ type Props = {
 export function NeighborhoodPanel({ ref, neighborhood, returningTo, onSelect, onClose }: Props) {
   const titleId = useId();
   const { title, list } = usePanelFocus(returningTo);
-  const { name, withoutMark, withMark } = neighborhood;
+  const { key, name, withoutMark, withMark } = neighborhood;
+  const isUnnamed = key === UNNAMED_KEY;
 
   return (
     <FloatingCard
@@ -30,8 +31,8 @@ export function NeighborhoodPanel({ ref, neighborhood, returningTo, onSelect, on
       onClose={onClose}
       header={
         <p className="flex-1">
-          <span className="block font-semibold">Barrio</span>
-          Según lo nombran las publicaciones
+          <span className="block font-semibold">{isUnnamed ? "Hechos sin marcador" : "Barrio"}</span>
+          {isUnnamed ? "Las publicaciones no nombran el barrio" : "Según lo nombran las publicaciones"}
         </p>
       }
     >
@@ -39,7 +40,7 @@ export function NeighborhoodPanel({ ref, neighborhood, returningTo, onSelect, on
         {name}
       </CardTitle>
       <p className="mb-4 tabular-nums">
-        {withoutMarkText(withoutMark.length)} {withMarkText(withMark)}
+        {withoutMarkText(withoutMark.length)} {!isUnnamed && withMarkText(withMark)}
       </p>
       <ul ref={list}>
         {withoutMark.map((incident) => (

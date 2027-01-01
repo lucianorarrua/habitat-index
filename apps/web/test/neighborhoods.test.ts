@@ -1,7 +1,7 @@
 import type { ExportedIncident } from "@habitat/shared";
 import { describe, expect, it } from "vitest";
 import { inPeriod } from "../src/filters.ts";
-import { groupByNeighborhood, neighborhoodKey } from "../src/neighborhoods.ts";
+import { groupByNeighborhood, neighborhoodKey, UNNAMED_KEY } from "../src/neighborhoods.ts";
 
 const incident = (neighborhood: string | null, over: Partial<ExportedIncident> = {}): ExportedIncident => ({
   id: "1",
@@ -14,6 +14,7 @@ const incident = (neighborhood: string | null, over: Partial<ExportedIncident> =
   locality: null,
   vehicle: null,
   geocodedPrecision: "neighborhood",
+  isAnywhereOnStreet: false,
   coordinates: [-60.7, -31.6],
   publications: [{ url: "https://example.com/1", source: "Diario", publishedOn: "2026-12-01" }],
   ...over,
@@ -77,7 +78,7 @@ describe("the Incidents of each neighborhood", () => {
     expect(neighborhoods[0]!.withoutMark.map(({ id }) => id)).toEqual(["new", "old"]);
   });
 
-  it("counts apart the ones without a mark that name no neighborhood", () => {
+  it("puts apart the ones that name no neighborhood", () => {
     const { neighborhoods, unnamed } = group([
       incident(null),
       incident(" "),
@@ -85,7 +86,8 @@ describe("the Incidents of each neighborhood", () => {
       incident(null, { geocodedPrecision: "address" }),
       incident("Roma"),
     ]);
-    expect(unnamed).toBe(3);
+    expect(unnamed).toMatchObject({ key: UNNAMED_KEY, withMark: 1 });
+    expect(unnamed.withoutMark).toHaveLength(3);
     expect(neighborhoods.map(({ name }) => name)).toEqual(["Roma"]);
   });
 
@@ -102,7 +104,7 @@ describe("the Incidents of each neighborhood", () => {
       ["María Selva", 1],
       ["Roma", 0],
     ]);
-    expect(unnamed).toBe(0);
+    expect(unnamed.withoutMark).toEqual([]);
   });
 
   it.each([

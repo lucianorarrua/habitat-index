@@ -29,7 +29,7 @@ export type SecurityIndexAnalysis = {
     /** The days of the first and the last one measured; null when there is none. */
     from: string | null;
     to: string | null;
-    /** The exported ones left out of both: past the cutoff, or of a crime type with no severity. */
+    /** The exported ones left out of both: past the cutoff, of a crime type with no severity, or anywhere on their street though the note says where. */
     weighNothing: number;
   };
   parameters: SecurityIndexParameters;

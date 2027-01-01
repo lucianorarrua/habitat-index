@@ -78,6 +78,7 @@ describe("export an urban area's Incidents", () => {
         locality: "Santa Fe",
         vehicle: null,
         geocodedPrecision: "intersection",
+        isAnywhereOnStreet: false,
         coordinates: [...PLACES.downtownSantaFe],
         publications: [
           { url: aire, source: "Aire de Santa Fe", publishedOn: "2026-12-01" },
@@ -148,6 +149,7 @@ describe("export an urban area's Incidents", () => {
       locality: null,
       vehicle: null,
       geocodedPrecision: "address",
+      isAnywhereOnStreet: false,
       coordinates: [-60.7, -31.633],
       publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2026-12-01" }],
     };
@@ -233,6 +235,7 @@ describe("export an urban area's Incidents", () => {
       locality: null,
       vehicle: null,
       geocodedPrecision: "address",
+      isAnywhereOnStreet: false,
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: occurredOn }],
     });
@@ -269,6 +272,7 @@ describe("export an urban area's Incidents", () => {
       locality: null,
       vehicle: null,
       geocodedPrecision: "address",
+      isAnywhereOnStreet: false,
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: [{ url: "https://example.com/a", source: "Aire", publishedOn: "2025-09-23" }],
     };
@@ -294,6 +298,7 @@ describe("export an urban area's Incidents", () => {
       locality: null,
       vehicle: null,
       geocodedPrecision: "address",
+      isAnywhereOnStreet: false,
       coordinates: { longitude: -60.7, latitude: -31.633 },
       publications: urls.map((url) => ({ url, source: "Aire", publishedOn: "2026-12-01" })),
     });
