@@ -24,6 +24,9 @@ export type Neighborhood = {
 
 const collator = new Intl.Collator("es", { numeric: true, caseFirst: "upper" });
 
+/** The key of the group of those that name no neighborhood, which no name has. */
+export const UNNAMED_KEY = neighborhoodKey(null);
+
 /** The spelling used the most, without the word "barrio"; among equals, the one with more accents. */
 function displayName(spellings: string[]): string {
   const uses = new Map<string, number>();
@@ -35,10 +38,10 @@ function displayName(spellings: string[]): string {
 
 /**
  * Groups the Incidents that pass the filters by the neighborhood they name, in alphabetical order. Every neighborhood
- * of the export is there, even when the filters empty it, so that its name does not depend on them. `unnamed` counts
- * the Incidents without a mark that name none, and so are in no neighborhood.
+ * of the export is there, even when the filters empty it, so that its name does not depend on them. `unnamed` is
+ * one more group, apart, with the Incidents that name none.
  */
-export function groupByNeighborhood(incidents: ExportedIncident[], filtered: ExportedIncident[]): { neighborhoods: Neighborhood[]; unnamed: number } {
+export function groupByNeighborhood(incidents: ExportedIncident[], filtered: ExportedIncident[]): { neighborhoods: Neighborhood[]; unnamed: Neighborhood } {
   const spellings = new Map<string, string[]>();
   for (const { neighborhood } of incidents) {
     const key = neighborhoodKey(neighborhood);
@@ -46,15 +49,13 @@ export function groupByNeighborhood(incidents: ExportedIncident[], filtered: Exp
   }
   const byKey = new Map<string, Neighborhood>([...spellings].map(([key, names]) => [key, { key, name: displayName(names), withoutMark: [], withMark: 0 }]));
 
-  let unnamed = 0;
+  const unnamed: Neighborhood = { key: UNNAMED_KEY, name: "Sin barrio", withoutMark: [], withMark: 0 };
   for (const incident of filtered) {
-    const neighborhood = byKey.get(neighborhoodKey(incident.neighborhood));
-    const hasMark = isPrecise(incident.geocodedPrecision);
-    if (!neighborhood) unnamed += hasMark ? 0 : 1;
-    else if (hasMark) neighborhood.withMark++;
+    const neighborhood = byKey.get(neighborhoodKey(incident.neighborhood)) ?? unnamed;
+    if (isPrecise(incident.geocodedPrecision)) neighborhood.withMark++;
     else neighborhood.withoutMark.push(incident);
   }
   const neighborhoods = [...byKey.values()].sort((a, b) => collator.compare(a.name, b.name));
-  for (const { withoutMark } of neighborhoods) withoutMark.sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+  for (const { withoutMark } of [...neighborhoods, unnamed]) withoutMark.sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
   return { neighborhoods, unnamed };
 }

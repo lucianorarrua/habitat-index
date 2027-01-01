@@ -49,7 +49,7 @@ export const exportedIncidentSchema = z.object({
   vehicle: z.enum(VEHICLES).nullable(),
   /** The precision the geocoder reached. */
   geocodedPrecision: z.enum(EXPORTED_PRECISIONS),
-  /** Whether a Publication gives an address or an intersection, but only the street was found: its point is anywhere on the street. */
+  /** Whether the report its place comes from gives an address or an intersection, but only the street was found: its point is anywhere on the street. */
   isAnywhereOnStreet: z.boolean(),
   coordinates: z.tuple([longitude, latitude]),
   publications: z.array(exportedPublicationSchema).min(1),

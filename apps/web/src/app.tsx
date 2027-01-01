@@ -31,9 +31,9 @@ import { LOAD_ERROR_MESSAGE, loadIncidents } from "./incidents.ts";
 import { placeKey, samePlace } from "./marks.ts";
 import { NeighborhoodList } from "./neighborhood-list.tsx";
 import { NeighborhoodPanel } from "./neighborhood-panel.tsx";
-import { groupByNeighborhood, neighborhoodKey } from "./neighborhoods.ts";
+import { groupByNeighborhood, neighborhoodKey, UNNAMED_KEY } from "./neighborhoods.ts";
 import { Notice } from "./notice.tsx";
-import { BACK_LABEL, type Choice, hasColours, onIndexOn, onLayerChange, type Panel, withPanel } from "./panels.ts";
+import { backLabel, type Choice, hasColours, onIndexOn, onLayerChange, type Panel, withPanel } from "./panels.ts";
 import { LAYER_LOAD_ERROR_MESSAGE, LAYER_LOADING_MESSAGE, layerMismatchMessage } from "./security-layer.ts";
 import { Segments } from "./segments.tsx";
 import { Sheet } from "./sheet.tsx";
@@ -156,7 +156,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
   const selectedMark = selected && visible.includes(selected) ? selected : undefined;
   // Without a precise place, sharing a point only means sharing the centre of a street or a neighborhood.
   const siblings = useMemo(() => (selectedMark ? samePlace(visible, selectedMark) : selected ? [selected] : NONE), [visible, selected, selectedMark]);
-  const neighborhood = panel?.kind === "neighborhood" ? neighborhoods.find(({ key }) => key === panel.key) : undefined;
+  const neighborhood = panel?.kind !== "neighborhood" ? undefined : panel.key === UNNAMED_KEY ? unnamed : neighborhoods.find(({ key }) => key === panel.key);
 
   const hasOther = useMemo(() => load.status === "ready" && load.data.incidents.some((incident) => groupOf(incident.crimeType) === "other"), [load]);
 
@@ -521,7 +521,7 @@ export function App({ urbanArea, layer, onReloadLayer, housing, onReloadHousing 
             onIndexChange={(index) => setPanel({ ...panel, id: siblings[index]!.id })}
             onClose={closePanel}
             onOpenNeighborhood={openNeighborhoodOf}
-            back={panel.from && { label: BACK_LABEL[panel.from.kind], onBack: () => open({ ...panel.from!, returningTo: panel.id }) }}
+            back={panel.from && { label: backLabel(panel.from), onBack: () => open({ ...panel.from!, returningTo: panel.id }) }}
           />
         )}
         {neighborhood && panel?.kind === "neighborhood" && (

@@ -17,7 +17,7 @@ export function securityAnalysisText(report: SecurityIndexAnalysis): string {
   const radiusText = (meters: number) => (meters === 0 ? "left out" : `spread over ${meters} m`);
   const lines = [
     `${incidents.measured} Incidents of ${report.urbanArea}${period}, as of ${report.generatedAt}.`,
-    `${incidents.weighNothing} more are exported but weigh nothing: past the cutoff, or of a crime type with no severity.`,
+    `${incidents.weighNothing} more are exported but weigh nothing: past the cutoff, of a crime type with no severity, or at any point of their street though the note says where.`,
     `Parameters: H3 resolution ${parameters.h3Resolution}; neighbor rings ${parameters.neighborRingWeights.join(", ") || "none"}; minimum of data ${parameters.minWeightedData}; ` +
       `half-life ${parameters.halfLifeMonths} months; cutoff ${parameters.cutoffMonths} months; Bands: ${scaleText(parameters.bandScale)}; non-residential under ${parameters.minDwellingsPerKm2} dwellings per km²; Incidents known only by neighborhood ${radiusText(parameters.neighborhoodRadiusMeters)}; severities of taxonomy v${report.taxonomyVersion}.`,
     `${cells.banded} of ${cells.total} Cells have a Band.`,

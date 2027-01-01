@@ -44,6 +44,7 @@ Elegidos por el mantenedor el 2026-12-30, después de la carga histórica (#11),
 
 - **Tamaño y suavizado**: el detalle de las celdas chicas es real, porque anticipa un poco mejor dónde caen los hechos siguientes. Con tres anillos, el alcance es parecido al de antes (cerca de 1 km). Con dos hay más detalle, pero queda más ciudad sin franja y el mapa cambia más con pocos hechos.
 - **Hechos solo por barrio**: son 636, el 17 %. Sin ellos, los barrios donde las notas casi nunca dan una calle parecían más seguros: en Alto Verde no contaban 77 de 91 hechos, y en Colastiné Norte, 42 de 73. El reparto es una aproximación, porque no hay polígonos de los barrios.
+- **Hechos en cualquier punto de su calle** (decidido el 2027-01-01, #112): si la nota da una altura o una esquina y solo se encontró la calle, el Hecho se puede leer pero no cuenta, porque sumaría entero a una Celda que puede estar lejos. Los que la nota ubica solo por la calle siguen contando.
 - **Mínimo**: se midió con las celdas anteriores. Con 2, ninguna le debe a un solo hecho más de la mitad de su suma. Subirlo a 5 dejaba 38 de 234 sin franja y pasaba otras 76 a una más segura, porque las franjas son relativas.
 - **Gravedades**: no se tocan. Con los valores elegidos, subir o bajar en 1 todas las intermedias cambia de franja al 2,8 % o al 4,2 % de las celdas, siempre por una sola.
 - **Umbral de viviendas**: ningún hecho que cuenta cae en una celda no residencial, medido con las celdas anteriores.

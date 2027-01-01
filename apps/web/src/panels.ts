@@ -1,4 +1,5 @@
 import type { LayerName } from "./layer-controls.tsx";
+import { UNNAMED_KEY } from "./neighborhoods.ts";
 import type { Load } from "./use-export.ts";
 
 /** The neighborhood (Barrio) panel. `returningTo` is the Incident whose detail the visitor comes back from. */
@@ -19,7 +20,10 @@ export type IncidentPanelState = { kind: "incident"; id: string; from?: ListPane
 /** What the floating card shows: one thing at a time (DESIGN.md, "Layout"). */
 export type Panel = IncidentPanelState | ZonePanelState | ListPanel;
 
-export const BACK_LABEL: Record<ListPanel["kind"], string> = { neighborhood: "Volver al barrio", cell: "Volver al hexágono" };
+export function backLabel(panel: ListPanel): string {
+  if (panel.kind === "cell") return "Volver al hexágono";
+  return panel.key === UNNAMED_KEY ? "Volver a los hechos" : "Volver al barrio";
+}
 
 /**
  * Whether a Layer has colours on the map, which is what a Cell's panel explains: the security one, only when it is on
