@@ -4,7 +4,7 @@ import { CRIME_TYPE_CODES } from "./taxonomy.ts";
 import { VEHICLES } from "./vehicle.ts";
 
 /** Format of the static Incidents file that the pipeline exports per urban area and the web reads. */
-export const EXPORT_SCHEMA_VERSION = 5;
+export const EXPORT_SCHEMA_VERSION = 6;
 
 /** What an exported file in the format of another version fails with, for all those that `export` writes. */
 export const OUTDATED_EXPORT_MESSAGE = "it was exported in another format. Export it again with `pnpm -F @habitat/pipeline pipeline export`";
@@ -49,6 +49,8 @@ export const exportedIncidentSchema = z.object({
   vehicle: z.enum(VEHICLES).nullable(),
   /** The precision the geocoder reached. */
   geocodedPrecision: z.enum(EXPORTED_PRECISIONS),
+  /** Whether a Publication gives an address or an intersection, but only the street was found: its point is anywhere on the street. */
+  isAnywhereOnStreet: z.boolean(),
   coordinates: z.tuple([longitude, latitude]),
   publications: z.array(exportedPublicationSchema).min(1),
 });

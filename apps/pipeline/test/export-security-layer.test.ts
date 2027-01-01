@@ -174,6 +174,22 @@ describe("export the security Layer", () => {
       expect(cell(DOWNTOWN)).toMatchObject({ weightedSum: 6, incidentCount: 2, ownIncidentCount: 1 });
     });
 
+    it("leaves out those at any point of their street though the note says where, not those whose note only names the street", async () => {
+      await given([
+        { at: DOWNTOWN, precision: "street", notePrecision: "address", type: "homicidio" },
+        { at: DOWNTOWN, precision: "street", notePrecision: "intersection", type: "homicidio" },
+        { at: DOWNTOWN, precision: "street" },
+        { at: DOWNTOWN, precision: "address", notePrecision: "intersection" },
+      ]);
+
+      const { cell } = await exportLayer();
+
+      const { incidents } = await read("incidents.json");
+      expect(incidents.filter((i: { isAnywhereOnStreet: boolean }) => i.isAnywhereOnStreet)).toHaveLength(2);
+      expect(incidents).toHaveLength(4);
+      expect(cell(DOWNTOWN)).toMatchObject({ incidentCount: 2, weightedSum: 8 });
+    });
+
     it("leaves out one of the type otro that a reviewer confirmed: it has no severity", async () => {
       const [other] = await given([{ at: DOWNTOWN, type: "otro" }]);
       await pipeline.resolveIncident(other!.id, { action: "confirm" });

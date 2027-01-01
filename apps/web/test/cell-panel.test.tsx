@@ -16,6 +16,7 @@ const incident = (id: string): ExportedIncident => ({
   locality: null,
   vehicle: null,
   geocodedPrecision: "street",
+  isAnywhereOnStreet: false,
   coordinates: [-60.7, -31.6333],
   publications: [{ url: "https://example.com/1", source: "Diario", publishedOn: "2026-12-01" }],
 });

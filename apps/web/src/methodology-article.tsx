@@ -99,7 +99,7 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
           por eso cada Hecho del mapa enlaza las publicaciones que lo cuentan. Si varios medios cuentan lo mismo, es un solo Hecho.
         </p>
         <p>
-          Cuentan los que se pudieron ubicar en una dirección, una esquina o una calle. Si solo se conoce la calle, el Hecho cuenta en un punto
+          Cuentan los que se pudieron ubicar en una dirección, una esquina o una calle. Si la nota solo dice la calle, el Hecho cuenta en un punto
           de ella, que puede no ser el lugar exacto.
         </p>
         {countsByNeighborhood && (
@@ -117,6 +117,10 @@ function SecurityMethodology({ layer, area, onRetry }: SecurityProps) {
               no tienen marcador».
             </li>
           )}
+          <li>
+            <strong>Los que tienen una altura o una esquina que no encontramos.</strong> Quedan en cualquier punto de su calle, que puede estar
+            lejos del lugar. Se pueden leer en el mapa, en «Ver los que no tienen marcador».
+          </li>
           <li>
             <strong>Los pendientes de revisión.</strong> Son los que tienen una duda sin resolver: una muerte que pudo ser un accidente, un
             posible repetido, una fecha o un lugar que no se conocen. Tampoco aparecen en el mapa.

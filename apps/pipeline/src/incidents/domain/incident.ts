@@ -18,6 +18,8 @@ export type ExportableIncident = {
   vehicle: Vehicle | null;
   /** The precision the geocoder reached: only an address or an intersection gets a marker. */
   geocodedPrecision: LocationPrecision;
+  /** Whether its note gives an address or an intersection, but only the street was found. */
+  isAnywhereOnStreet: boolean;
   coordinates: Point;
   publications: SupportingPublication[];
 };

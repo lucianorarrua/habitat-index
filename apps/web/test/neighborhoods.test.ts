@@ -14,6 +14,7 @@ const incident = (neighborhood: string | null, over: Partial<ExportedIncident> =
   locality: null,
   vehicle: null,
   geocodedPrecision: "neighborhood",
+  isAnywhereOnStreet: false,
   coordinates: [-60.7, -31.6],
   publications: [{ url: "https://example.com/1", source: "Diario", publishedOn: "2026-12-01" }],
   ...over,

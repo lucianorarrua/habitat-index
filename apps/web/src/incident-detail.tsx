@@ -98,7 +98,10 @@ export function IncidentDetail({ ref, incidents, index, isFilteredOut, onIndexCh
         )}
       </dl>
       {!isPrecise(incident.geocodedPrecision) ? (
-        <p className="mb-6">Ubicación aproximada: no tiene marcador en el mapa.</p>
+        <p className="mb-6">
+          Ubicación aproximada: no tiene marcador en el mapa.
+          {incident.isAnywhereOnStreet && " Solo encontramos la calle, así que no cuenta en el Índice de seguridad."}
+        </p>
       ) : (
         isFilteredOut && <p className="mb-6">Los filtros lo dejan afuera del mapa.</p>
       )}
