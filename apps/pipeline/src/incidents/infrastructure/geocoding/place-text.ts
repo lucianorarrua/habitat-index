@@ -336,13 +336,27 @@ export function streetMatch(asked: string, listed: string): "whole" | "part" | n
 }
 
 /**
- * Whether a street that shares only a part of the name may be another person's: it has a title that the text does not say,
- * and the text has a word that it lacks. "Marcos Paz" is not "AV GRL PAZ", though "Díaz Colodrero" is "COLODRERO".
+ * Whether a street that shares only a part of the name may be another person's, by what the text says and the street lacks.
+ * Either it has a title that the text does not say: "Marcos Paz" is not "AV GRL PAZ", though "Díaz Colodrero" is
+ * "COLODRERO". Or it has initials that are not those of the words it lacks, in their order: "Estanislao López" is not
+ * "J P LOPEZ", though "Juan Pablo López" is.
  */
 export function mayBeNamesake(asked: string, listed: string): boolean {
   const wanted = streetName(asked);
   const given = streetName(listed);
-  return given.titles.some((title) => !wanted.titles.includes(title)) && wanted.words.some((word) => !given.words.includes(word));
+  const extra = wanted.words.filter((word) => !given.words.includes(word));
+  if (extra.length === 0) return false;
+  if (given.titles.some((title) => !wanted.titles.includes(title))) return true;
+  // The "y" of "AV LOPEZ Y PLANES" joins two names.
+  const initials: string[] = normalizePlaceName(listed).match(/(?<![a-z0-9])[a-xz](?![a-z0-9])/g) ?? [];
+  if (initials.length === 0) return false;
+  // As they are written, since "Cecilia" and "Santiago" start with the same sound.
+  const missing = (normalizePlaceName(asked).match(/[a-z]{2,}/g) ?? []).filter((word) => extra.includes(bySound(ABBREVIATIONS.get(word) ?? word)));
+  let next = 0;
+  return missing.some((word) => {
+    next = initials.indexOf(word[0]!, next) + 1;
+    return next === 0;
+  });
 }
 
 /** A street as a text names it, without its kind of way, and whether it is said to be a passage. */

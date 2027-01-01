@@ -39,9 +39,10 @@ const asAsked = (name: string) => name.replace(/ Y /g, " ");
  *
  * Only a door or a corner is a place here, never the street alone, and only when exactly one of the streets that the name
  * may mean has it: with two, or with none, it answers `null`. Only letters that sound alike may differ in a name, and it may
- * be a part of the other (see `streetMatch`), but for a door not when it may be another person's (see `mayBeNamesake`). A
- * passage is taken when the text says so, or when it alone has the whole name; a street is never taken for a passage, nor
- * for another street of that whole name which has no such door. It looks only in the city that the locality names for sure.
+ * be a part of the other (see `streetMatch`), but for a door not when it may be another person's (see `mayBeNamesake`): that
+ * one only leaves the others in doubt. A passage is taken when the text says so, or when it alone has the whole name; a
+ * street is never taken for a passage, nor for another street of that whole name which has no such door. It looks only in
+ * the city that the locality names for sure.
  */
 export function georefStreetGeocoder({ http, province, cities, baseUrl = GEOREF_API }: GeorefStreetsOptions): Geocoder {
   async function ask(resource: string, params: Record<string, string>): Promise<Answer> {
@@ -88,12 +89,15 @@ export function georefStreetGeocoder({ http, province, cities, baseUrl = GEOREF_
 
   async function door(street: AskedStreet, number: string, city: City): Promise<GeocodedPlace | null> {
     const { whole, part } = await streetsNamed(street, city);
-    const found: GeocodedPlace["point"][] = [];
-    for (const name of whole.length > 0 ? whole : part.filter((other) => !mayBeNamesake(street.name, other))) {
+    const found: { name: string; point: GeocodedPlace["point"] }[] = [];
+    for (const name of whole.length > 0 ? whole : part) {
       const point = await find(`${asAsked(name)} ${number}`, city, ({ calle, altura }) => calle?.nombre === name && altura?.valor === Number(number));
-      if (point) found.push(point);
+      if (point) found.push({ name, point });
     }
-    return found.length === 1 ? { point: found[0]!, precision: "address" } : null;
+    const [only, ...others] = found;
+    // A namesake's door is no answer, but it still leaves in doubt the door of another street.
+    if (!only || others.length > 0 || (whole.length === 0 && mayBeNamesake(street.name, only.name))) return null;
+    return { point: only.point, precision: "address" };
   }
 
   async function corner(streets: [AskedStreet, AskedStreet], city: City): Promise<GeocodedPlace | null> {

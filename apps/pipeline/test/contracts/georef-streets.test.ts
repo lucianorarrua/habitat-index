@@ -83,7 +83,10 @@ describe("a street looked up by Georef's own name for it", () => {
     ["General José María Paz al 6500", "Paz", "AV GRL PAZ", 6500],
     ["Gral. José Paz al 6500", "Paz", "AV GRL PAZ", 6500],
     ["Lehmann al 100", "Lehmann", "GDOR LEHMANN", 100],
-  ])("places %j at the door of the street with a title that it also says, or with no other first name", async (text, asked, name, number) => {
+    ["Juan Pablo López al 2400", "López", "J P LOPEZ", 2400],
+    ["Pablo López al 2400", "López", "J P LOPEZ", 2400],
+    ["Cecilia Grierson al 2400", "Grierson", "C GRIERSON", 2400],
+  ])("places %j at the door of the street with a title that it also says, or with no other first name or initials", async (text, asked, name, number) => {
     const { locate } = georef("Santa Fe", { [asked]: [name] }, { [`${name} ${number}`]: [{ streets: [name], number, at: [-60.7, -31.6] }] });
 
     expect(await locate(text)).toMatchObject({ precision: "address" });
@@ -172,6 +175,11 @@ describe("a street that may be another one", () => {
     ["the namesake of another first name", "Juan Bautista Molina al 3200", "address", { Molina: ["TIRSO MOLINA"] }, door("TIRSO MOLINA", 3200)],
     ["the titled namesake of another first name", "Marcos Paz al 6500", "address", { Paz: ["AV GRL PAZ"] }, door("AV GRL PAZ", 6500)],
     ["the titled namesake of another first name and title", "Doctor Marcos Paz al 6500", "address", { Paz: ["AV GRL PAZ"] }, door("AV GRL PAZ", 6500)],
+    ["a third street, when a titled one may be it,", "Estanislao López al 2400", "address", { "López": ["AV GRL LOPEZ", "J P LOPEZ"] }, { ...door("AV GRL LOPEZ", 2400), ...door("J P LOPEZ", 2400) }],
+    ["the street of someone with other initials", "Estanislao López al 2400", "address", { "López": ["J P LOPEZ"] }, door("J P LOPEZ", 2400)],
+    ["the street of someone with an initial that only sounds alike", "Santiago Grierson al 2400", "address", { Grierson: ["C GRIERSON"] }, door("C GRIERSON", 2400)],
+    ["the street of someone with the same initials in another order", "Pablo Juan López al 2400", "address", { "López": ["J P LOPEZ"] }, door("J P LOPEZ", 2400)],
+    ["another street, when one with other initials may be it,", "Estanislao López al 2400", "address", { "López": ["LOPEZ", "J P LOPEZ"] }, { ...door("LOPEZ", 2400), ...door("J P LOPEZ", 2400) }],
     ["one that is spelled alike", "Alberti al 400", "address", { Alberti: ["ALBERDI"] }, door("ALBERDI", 400)],
     ["a passage with no name", "Pasaje Público al 5900", "address", { "Público": ["PJE PUBLICO"] }, door("PJE PUBLICO", 5900)],
     ["a door at a distance", "a tres cuadras de la parroquia San Cayetano (Padre Genesio 1644)", "address", { "Padre Genesio": ["PADRE GENESIO"] }, door("PADRE GENESIO", 1644)],
